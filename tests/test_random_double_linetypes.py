@@ -260,9 +260,11 @@ class RandomDoubleLinetypeTests(TempDirTestCase):
         count = len(accepted.entities)
         accepted.import_group(self.folder / 'plain.jww', group, group, settings_policy='destination')
         self.assertEqual(len(accepted.entities), count + len(plain.entities))
-        destination = CadDocument.open(FIXTURES / 'sxf_zenbu2.jww')
-        before = [entity_record(e) for e in destination.entities]
-        for policy in ('strict', 'destination'):
+        # strict: a copy of the same drawing, so the headers are the same and only the linetypes refuse.
+        shutil.copyfile(FIXTURES / 'sxf_random.jww', self.folder / 'random_copy.jww')
+        for policy, target in (('strict', self.folder / 'random_copy.jww'), ('destination', FIXTURES / 'sxf_zenbu2.jww')):
+            destination = CadDocument.open(target)
+            before = [entity_record(e) for e in destination.entities]
             with self.subTest(policy=policy):
                 with self.assertRaisesRegex(ValueError, 'Random/double-length linetypes cannot be imported'):
                     destination.import_group(self.folder / 'random.jww', group, group, settings_policy=policy)
