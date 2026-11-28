@@ -323,8 +323,8 @@ class RandomDoubleLinetypeTests(TempDirTestCase):
         from unittest import mock
         import jwwkit.model.preflight as preflight
         source = self.folder / 'block_source.jww'
-        # Build a source whose definition has a child of linetype 11 (no public sample has one): the check is
-        # widened only while the source is built, as if Jw_cad had drawn it.
+        # Build, with jwwkit, a source whose definition has a child of linetype 11 (no public sample has one): the
+        # check is widened only while the source is built. Its bytes are not compared with a drawing from Jw_cad.
         def widened(document, kind, *, version=None, nested=False):
             return kind in preflight.EXTENDED_KINDS
         with mock.patch.object(preflight, 'extended_linetypes', widened):
