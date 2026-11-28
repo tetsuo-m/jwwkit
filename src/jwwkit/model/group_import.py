@@ -12,7 +12,7 @@ from jwwkit.writer.header import group_index, scale_offsets, name_spans
 from jwwkit.writer.preserved import entity_record
 from jwwkit.model.common_entities import CadBlockDefinition, model_entity
 from jwwkit.model.editing import transform, children
-from jwwkit.model.preflight import check, EXTENDED_KINDS, EXTENDED_LINETYPES
+from jwwkit.model.preflight import check
 from jwwkit.model.block_names import block_name_info, definition_name
 
 def settings_policy_value(value):
@@ -146,11 +146,6 @@ def prepare(destination,path,source_group,target_group,*,sync_scale=False,
         raise ValueError('Unparsed drawing-wide settings differ; cannot guarantee default color/width/text/linetype preservation')
     selected=[e for e in source.entities if e.attributes['layer_group']==source_group]
     if not selected:raise ValueError('Source group is empty')
-    # #68: the random/double-length line definitions of the source and the destination headers may differ, and the
-    # elements would then look different without notice: refused, as for the copy into a template drawing.
-    for e in selected:
-        if e.entity_type in EXTENDED_KINDS and entity_record(e)['base']['pen_style'] in EXTENDED_LINETYPES:
-            raise ValueError('Random/double-length linetypes cannot be imported from another drawing (the two drawings may define them differently)')
     if source._source_records['images']:raise ValueError('Image-bearing source requires dependency selection analysis')
     source_defs=definition_records(source);destination_defs=definition_records(destination)
     required={e.geometry['def_number'] for e in selected if e.entity_type=='BLOCK'}

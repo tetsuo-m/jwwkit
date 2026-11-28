@@ -246,42 +246,53 @@ class RandomDoubleLinetypeTests(TempDirTestCase):
         with self.assertRaisesRegex(ValueError, NOT_DEFINED + ': 11'):
             doc.save(self.folder / 'dimension_part.jww')
 
-    def test_group_import_refuses_them(self):
-        """The two headers may define the random/double-length lines differently: import_group refuses them."""
-        source = CadDocument.open(FIXTURES / 'sxf_random.jww')
-        group = source.entities[0].attributes['layer_group']
-        plain = CadDocument.open(FIXTURES / 'sxf_random.jww')
-        for i in range(len(plain.entities)):
-            plain.set_entity_attributes(i, linetype=1)
-        plain.save(self.folder / 'plain.jww')
-        shutil.copyfile(FIXTURES / 'sxf_random.jww', self.folder / 'random.jww')
-        # The same group without 11-19 is imported: the refusal below comes from the linetypes.
-        accepted = CadDocument.open(FIXTURES / 'sxf_zenbu2.jww')
-        count = len(accepted.entities)
-        accepted.import_group(self.folder / 'plain.jww', group, group, settings_policy='destination')
-        self.assertEqual(len(accepted.entities), count + len(plain.entities))
-        # strict: a copy of the same drawing, so the headers are the same and only the linetypes refuse.
-        shutil.copyfile(FIXTURES / 'sxf_random.jww', self.folder / 'random_copy.jww')
-        for policy, target in (('strict', self.folder / 'random_copy.jww'), ('destination', FIXTURES / 'sxf_zenbu2.jww')):
-            destination = CadDocument.open(target)
-            before = [entity_record(e) for e in destination.entities]
-            with self.subTest(policy=policy):
-                with self.assertRaisesRegex(ValueError, 'Random/double-length linetypes cannot be imported'):
-                    destination.import_group(self.folder / 'random.jww', group, group, settings_policy=policy)
-                self.assertEqual([entity_record(e) for e in destination.entities], before)
-        # Circles and arcs too: a source where only one kind keeps 11-19.
-        shutil.copyfile(FIXTURES / 'sxf_random_enko.jww', self.folder / 'enko_copy.jww')
-        for kind in ('CIRCLE', 'ARC'):
-            with self.subTest(kind=kind):
-                one = CadDocument.open(FIXTURES / 'sxf_random_enko.jww')
-                for i, e in enumerate(one.entities):
-                    if e.entity_type != kind:
-                        one.set_entity_attributes(i, linetype=1)
-                one.save(self.folder / f'only_{kind}.jww')
-                g = next(e for e in one.entities if e.entity_type == kind).attributes['layer_group']
-                destination = CadDocument.open(self.folder / 'enko_copy.jww')
-                with self.assertRaisesRegex(ValueError, 'Random/double-length linetypes cannot be imported'):
-                    destination.import_group(self.folder / f'only_{kind}.jww', g, g)
+    def test_group_import_takes_them_under_the_settings_policy(self):
+        """import_group treats 11-19 as any other linetype: the header settings follow settings_policy (#68)."""
+        from jwwkit.edit_result import write_edit_plan, execute_plan_result
+        from jwwkit.model.group_import import global_settings_bytes
+        for name in ('sxf_random.jww', 'sxf_random_enko.jww'):
+            shutil.copyfile(FIXTURES / name, self.folder / ('source_' + name))
+            source = CadDocument.open(self.folder / ('source_' + name))
+            group = source.entities[0].attributes['layer_group']
+            drawn = [entity_record(e) for e in source.entities if e.attributes['layer_group'] == group]
+            self.assertTrue(all(11 <= r['base']['pen_style'] <= 19 for r in drawn))
+
+            def imported(doc, count):
+                return [(r['type'], r['base']['pen_style']) for r in map(entity_record, doc.entities[count:])]
+            expected = [(r['type'], r['base']['pen_style']) for r in drawn]
+            # strict: between copies of the same drawing (the same header settings), they are imported as they are.
+            with self.subTest(name=name, policy='strict'):
+                shutil.copyfile(FIXTURES / name, self.folder / ('copy_' + name))
+                destination = CadDocument.open(self.folder / ('copy_' + name))
+                count = len(destination.entities)
+                destination.import_group(self.folder / ('source_' + name), group, group)
+                self.assertEqual(imported(destination, count), expected)
+                destination.save(self.folder / ('strict_' + name))
+                self.assertEqual(imported(CadDocument.open(self.folder / ('strict_' + name)), count), expected)
+            # strict: to a drawing whose settings differ, refused for the settings, as before.
+            with self.subTest(name=name, policy='strict, other drawing'):
+                other = CadDocument.open(FIXTURES / 'sxf_zenbu2.jww')
+                before = [entity_record(e) for e in other.entities]
+                with self.assertRaisesRegex(ValueError, 'Unparsed drawing-wide settings differ'):
+                    other.import_group(self.folder / ('source_' + name), group, group)
+                self.assertEqual([entity_record(e) for e in other.entities], before)
+            # destination: imported, the destination's settings kept byte for byte, and the warning given.
+            with self.subTest(name=name, policy='destination'):
+                target = self.folder / ('target_' + name)
+                shutil.copyfile(FIXTURES / 'sxf_zenbu2.jww', target)
+                destination = CadDocument.open(target)
+                count = len(destination.entities)
+                settings = global_settings_bytes(destination)
+                output, plan = self.folder / ('destination_' + name), self.folder / ('plan_' + name + '.json')
+                action = dict(op='import_group', kwargs=dict(path=str(self.folder / ('source_' + name)), source_group=group,
+                                                             target_group=group, settings_policy='destination'))
+                planned = write_edit_plan(destination, [], [action], output, plan)
+                self.assertEqual(planned['status'], 'planned', planned.get('rejections'))
+                done = execute_plan_result(plan, approved_sha256=planned['plan']['sha256'])
+                self.assertIn('DESTINATION_RENDERING_SETTINGS', [w['code'] for w in done['warnings']])
+                again = CadDocument.open(output)
+                self.assertEqual(imported(again, count), expected)
+                self.assertEqual(global_settings_bytes(again), settings)
 
     def test_a_hatch_takes_them(self):
         from jwwkit.line_document import JwwDocument
