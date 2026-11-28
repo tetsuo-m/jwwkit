@@ -48,8 +48,8 @@
     },
     {
       "path": "docs/api_list.md",
-      "size": 135135,
-      "sha256": "51755b18a60f2013c0921246a7a8476e7756fbe3257ed2d73e07d9f192179866"
+      "size": 135213,
+      "sha256": "5a0d8c435272f589909e954531e9ef847f360d01a28469b98c7ee857447e4815"
     },
     {
       "path": "docs/common_edit_result_coverage.md",
@@ -158,8 +158,8 @@
     },
     {
       "path": "docs/usage_guide.md",
-      "size": 91878,
-      "sha256": "2292d6a7e67a0468c00b7c90b8aa52d2d3c5be7063624e665d1a5f6020be9cc0"
+      "size": 92088,
+      "sha256": "86e981271ffe0770ed14cf61b7f5425f1ee57fcf07cbdd23489068ace3a06940"
     },
     {
       "path": "docs/workflow_settings.md",
@@ -348,8 +348,8 @@
     },
     {
       "path": "src/jwwkit/guides/docs/api_list.md",
-      "size": 135135,
-      "sha256": "51755b18a60f2013c0921246a7a8476e7756fbe3257ed2d73e07d9f192179866"
+      "size": 135213,
+      "sha256": "5a0d8c435272f589909e954531e9ef847f360d01a28469b98c7ee857447e4815"
     },
     {
       "path": "src/jwwkit/guides/docs/common_edit_result_coverage.md",
@@ -423,8 +423,8 @@
     },
     {
       "path": "src/jwwkit/guides/docs/usage_guide.md",
-      "size": 91878,
-      "sha256": "2292d6a7e67a0468c00b7c90b8aa52d2d3c5be7063624e665d1a5f6020be9cc0"
+      "size": 92088,
+      "sha256": "86e981271ffe0770ed14cf61b7f5425f1ee57fcf07cbdd23489068ace3a06940"
     },
     {
       "path": "src/jwwkit/guides/docs/workflow_settings.md",
@@ -1418,8 +1418,8 @@
     },
     {
       "path": "VERIFICATION.md",
-      "size": 120491,
-      "sha256": "bc273632df451ee782cabf7346edb2d276b26b45004576780e739e4008ff4bd8"
+      "size": 120536,
+      "sha256": "816d70c6e595859c3523ab3e9070db100977328d6c41ef6309a32ecee833e9d5"
     }
   ]
 }
