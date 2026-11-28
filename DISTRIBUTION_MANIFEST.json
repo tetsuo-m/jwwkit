@@ -38,8 +38,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size": 40653,
-      "sha256": "556277a4e6927de4c0f8ad60c3fbb09ab09839fa3e18a3798cf8142327d7afdd"
+      "size": 41004,
+      "sha256": "5540493d6bbbaa33d2802521c055f5d17be83a6abc176f01abf7f50ae4aa09ab"
     },
     {
       "path": "CLAUDE.md",
@@ -48,8 +48,8 @@
     },
     {
       "path": "docs/api_list.md",
-      "size": 134773,
-      "sha256": "e7db21223a6a6fcac3aa73a22796b07f0cd159a96cafc9d88db87f9012b4083c"
+      "size": 134884,
+      "sha256": "4db74131b163ad9556b64c0849c4eb484733dee9ad0296bb986e1faedf6afc51"
     },
     {
       "path": "docs/common_edit_result_coverage.md",
@@ -158,8 +158,8 @@
     },
     {
       "path": "docs/usage_guide.md",
-      "size": 91102,
-      "sha256": "3ff5f75a0af1142afadaa90515535f32bb31b0b3c553de463500d325825b4f22"
+      "size": 91418,
+      "sha256": "2636516f123d7bc8d57a236594033eef97b1adc0306cf46f972761ee053321e3"
     },
     {
       "path": "docs/workflow_settings.md",
@@ -348,8 +348,8 @@
     },
     {
       "path": "src/jwwkit/guides/docs/api_list.md",
-      "size": 134773,
-      "sha256": "e7db21223a6a6fcac3aa73a22796b07f0cd159a96cafc9d88db87f9012b4083c"
+      "size": 134884,
+      "sha256": "4db74131b163ad9556b64c0849c4eb484733dee9ad0296bb986e1faedf6afc51"
     },
     {
       "path": "src/jwwkit/guides/docs/common_edit_result_coverage.md",
@@ -423,8 +423,8 @@
     },
     {
       "path": "src/jwwkit/guides/docs/usage_guide.md",
-      "size": 91102,
-      "sha256": "3ff5f75a0af1142afadaa90515535f32bb31b0b3c553de463500d325825b4f22"
+      "size": 91418,
+      "sha256": "2636516f123d7bc8d57a236594033eef97b1adc0306cf46f972761ee053321e3"
     },
     {
       "path": "src/jwwkit/guides/docs/workflow_settings.md",
@@ -528,8 +528,8 @@
     },
     {
       "path": "src/jwwkit/model/group_import.py",
-      "size": 18004,
-      "sha256": "5094749cdbd5db02f2cfc4455182c50ebf8ee4f321d668d5e58a89fe990511a3"
+      "size": 18548,
+      "sha256": "8e6ed00fe1fb96a628366a5e2078f3a8fcef514e4c8aef2176a9bfb41f062fbf"
     },
     {
       "path": "src/jwwkit/model/images_edit.py",
@@ -773,8 +773,8 @@
     },
     {
       "path": "src/jwwkit/writer/template_document.py",
-      "size": 23653,
-      "sha256": "928b4863170a59a6e74f7c86266be5cc9ea0a91395f704038096156ce7ac7848"
+      "size": 23731,
+      "sha256": "563fbf18d7810c20333acb2b49b83ae7a3d210c9bfe5867beeb2d95d475110fd"
     },
     {
       "path": "tests/fixtures/approved_text_equivalence.json",
@@ -1303,8 +1303,8 @@
     },
     {
       "path": "tests/test_random_double_linetypes.py",
-      "size": 15098,
-      "sha256": "63d72623ce29523bd76909a84b8e96d1b768e3077ff4b58c6ac910d72ef4886c"
+      "size": 17255,
+      "sha256": "145712b53f31c7c9ffcaa1ebe020b0ec77ddb53eed7c863f9214bc8387eb2115"
     },
     {
       "path": "tests/test_read_cycles.py",
@@ -1419,7 +1419,7 @@
     {
       "path": "VERIFICATION.md",
       "size": 119612,
-      "sha256": "e71902b798d940518bcc3ad3c1230348a4c4406f58ca2b7a466a9fdd6db36fa5"
+      "sha256": "8793a9b0747c8dd0667f7552609c60f6640046e04f5c664a31b31d01000e2d7d"
     }
   ]
 }
