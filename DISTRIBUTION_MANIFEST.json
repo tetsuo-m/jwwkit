@@ -1303,8 +1303,8 @@
     },
     {
       "path": "tests/test_random_double_linetypes.py",
-      "size": 19205,
-      "sha256": "5e68b4ebee631f977b7a1785d5e8b7b301de09123f68f4b3d20425d9e0f6ca4b"
+      "size": 22551,
+      "sha256": "eb7925ca719985980c811dd9de37237abba2b6c71a2ff75b522c5c71f7896c47"
     },
     {
       "path": "tests/test_read_cycles.py",
@@ -1419,7 +1419,7 @@
     {
       "path": "VERIFICATION.md",
       "size": 120536,
-      "sha256": "816d70c6e595859c3523ab3e9070db100977328d6c41ef6309a32ecee833e9d5"
+      "sha256": "9cce4eaf62c4356dc092e203846c4c3e68289a822f01b927140a1f9231c56b51"
     }
   ]
 }
