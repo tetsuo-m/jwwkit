@@ -294,6 +294,56 @@ class RandomDoubleLinetypeTests(TempDirTestCase):
                 self.assertEqual(imported(again, count), expected)
                 self.assertEqual(global_settings_bytes(again), settings)
 
+    def test_strict_import_refuses_a_drawing_whose_random_double_definitions_alone_differ(self):
+        """The reason import_group takes 11-19: strict already refuses headers whose definitions differ (#68)."""
+        import ezjww
+        source = self.folder / 'source.jww'
+        shutil.copyfile(FIXTURES / 'sxf_random.jww', source)
+        group = CadDocument.open(source).entities[0].attributes['layer_group']
+        data = (FIXTURES / 'sxf_random.jww').read_bytes()
+        drawn = ezjww.read_header(str(FIXTURES / 'sxf_random.jww'))['line_types']
+        # The first, a middle and the last byte of the random/double-length line definitions of this sample.
+        for offset in (4472, 4544, 4635):
+            with self.subTest(offset=offset):
+                changed = bytearray(data); changed[offset] ^= 1
+                target = self.folder / f'definitions_{offset}.jww'
+                target.write_bytes(bytes(changed))
+                read = ezjww.read_header(str(target))['line_types']
+                self.assertTrue(any(read[k] != drawn[k] for k in ('random', 'double_length')))
+                self.assertEqual(read['standard'], drawn['standard'])
+                destination = CadDocument.open(target)
+                before = [entity_record(e) for e in destination.entities]
+                with self.assertRaisesRegex(ValueError, 'Unparsed drawing-wide settings differ'):
+                    destination.import_group(source, group, group)
+                self.assertEqual([entity_record(e) for e in destination.entities], before)
+                self.assertEqual(target.read_bytes(), bytes(changed))
+
+    def test_import_refuses_them_in_a_definition_it_would_create(self):
+        """A block definition import_group creates in the destination is checked as a block: 11-19 refused there."""
+        from unittest import mock
+        import jwwkit.model.preflight as preflight
+        source = self.folder / 'block_source.jww'
+        # Build a source whose definition has a child of linetype 11 (no public sample has one): the check is
+        # widened only while the source is built, as if Jw_cad had drawn it.
+        def widened(document, kind, *, version=None, nested=False):
+            return kind in preflight.EXTENDED_KINDS
+        with mock.patch.object(preflight, 'extended_linetypes', widened):
+            built = CadDocument.open(FIXTURES / 'sxf_random.jww')
+            built.replace_entities_with_block([0], 'KIGOU', base_point=(0, 0))
+            built.save(source)
+        reopened = CadDocument.open(source)
+        children = [entity_record(c)['base']['pen_style'] for d in reopened.block_definitions
+                    if d.name_info.display_name == 'KIGOU' for c in d.entities]
+        self.assertEqual(children, [11])
+        group = reopened.entities[0].attributes['layer_group']
+        target = self.folder / 'block_destination.jww'
+        shutil.copyfile(FIXTURES / 'sxf_random.jww', target)
+        destination = CadDocument.open(target)
+        before = ([entity_record(e) for e in destination.entities], len(destination.block_definitions))
+        with self.assertRaisesRegex(ValueError, NOT_DEFINED + ': 11'):
+            destination.import_group(source, group, group)
+        self.assertEqual(([entity_record(e) for e in destination.entities], len(destination.block_definitions)), before)
+
     def test_a_hatch_takes_them(self):
         from jwwkit.line_document import JwwDocument
         built = JwwDocument()
