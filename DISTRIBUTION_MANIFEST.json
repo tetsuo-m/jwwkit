@@ -38,8 +38,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size": 41004,
-      "sha256": "5540493d6bbbaa33d2802521c055f5d17be83a6abc176f01abf7f50ae4aa09ab"
+      "size": 41179,
+      "sha256": "06cb03f1923376c91d414da806385cb5f544b6bd4bf53708d689f4d544398d94"
     },
     {
       "path": "CLAUDE.md",
@@ -48,8 +48,8 @@
     },
     {
       "path": "docs/api_list.md",
-      "size": 135149,
-      "sha256": "ef5ab9d5fcc6a04d575536d2407743259fbf24190903cf3e8dfa294c55d3fea8"
+      "size": 135135,
+      "sha256": "51755b18a60f2013c0921246a7a8476e7756fbe3257ed2d73e07d9f192179866"
     },
     {
       "path": "docs/common_edit_result_coverage.md",
@@ -158,8 +158,8 @@
     },
     {
       "path": "docs/usage_guide.md",
-      "size": 91652,
-      "sha256": "10692528a24d598b042e08602b0153253013b92cd96620cad77d84b6ef275f91"
+      "size": 91878,
+      "sha256": "2292d6a7e67a0468c00b7c90b8aa52d2d3c5be7063624e665d1a5f6020be9cc0"
     },
     {
       "path": "docs/workflow_settings.md",
@@ -348,8 +348,8 @@
     },
     {
       "path": "src/jwwkit/guides/docs/api_list.md",
-      "size": 135149,
-      "sha256": "ef5ab9d5fcc6a04d575536d2407743259fbf24190903cf3e8dfa294c55d3fea8"
+      "size": 135135,
+      "sha256": "51755b18a60f2013c0921246a7a8476e7756fbe3257ed2d73e07d9f192179866"
     },
     {
       "path": "src/jwwkit/guides/docs/common_edit_result_coverage.md",
@@ -423,8 +423,8 @@
     },
     {
       "path": "src/jwwkit/guides/docs/usage_guide.md",
-      "size": 91652,
-      "sha256": "10692528a24d598b042e08602b0153253013b92cd96620cad77d84b6ef275f91"
+      "size": 91878,
+      "sha256": "2292d6a7e67a0468c00b7c90b8aa52d2d3c5be7063624e665d1a5f6020be9cc0"
     },
     {
       "path": "src/jwwkit/guides/docs/workflow_settings.md",
@@ -528,8 +528,8 @@
     },
     {
       "path": "src/jwwkit/model/group_import.py",
-      "size": 18548,
-      "sha256": "8e6ed00fe1fb96a628366a5e2078f3a8fcef514e4c8aef2176a9bfb41f062fbf"
+      "size": 18004,
+      "sha256": "5094749cdbd5db02f2cfc4455182c50ebf8ee4f321d668d5e58a89fe990511a3"
     },
     {
       "path": "src/jwwkit/model/images_edit.py",
@@ -1303,8 +1303,8 @@
     },
     {
       "path": "tests/test_random_double_linetypes.py",
-      "size": 18169,
-      "sha256": "c3c1b04095d7f07a6bbc1df9cde233a9b4c434567426d11c1f8dc7614aa23006"
+      "size": 19205,
+      "sha256": "5e68b4ebee631f977b7a1785d5e8b7b301de09123f68f4b3d20425d9e0f6ca4b"
     },
     {
       "path": "tests/test_read_cycles.py",
@@ -1418,8 +1418,8 @@
     },
     {
       "path": "VERIFICATION.md",
-      "size": 119612,
-      "sha256": "8793a9b0747c8dd0667f7552609c60f6640046e04f5c664a31b31d01000e2d7d"
+      "size": 120491,
+      "sha256": "bc273632df451ee782cabf7346edb2d276b26b45004576780e739e4008ff4bd8"
     }
   ]
 }
