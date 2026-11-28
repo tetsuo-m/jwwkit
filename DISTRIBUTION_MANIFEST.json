@@ -1303,8 +1303,8 @@
     },
     {
       "path": "tests/test_random_double_linetypes.py",
-      "size": 22551,
-      "sha256": "eb7925ca719985980c811dd9de37237abba2b6c71a2ff75b522c5c71f7896c47"
+      "size": 22593,
+      "sha256": "043ec241dd2c7c61fd1b4441364ec4095727ea225aee11f271e172751cd4c29d"
     },
     {
       "path": "tests/test_read_cycles.py",
