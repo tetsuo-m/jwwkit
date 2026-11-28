@@ -246,6 +246,37 @@ class RandomDoubleLinetypeTests(TempDirTestCase):
         with self.assertRaisesRegex(ValueError, NOT_DEFINED + ': 11'):
             doc.save(self.folder / 'dimension_part.jww')
 
+    def test_group_import_refuses_them(self):
+        """The two headers may define the random/double-length lines differently: import_group refuses them."""
+        source = CadDocument.open(FIXTURES / 'sxf_random.jww')
+        group = source.entities[0].attributes['layer_group']
+        plain = CadDocument.open(FIXTURES / 'sxf_random.jww')
+        for i in range(len(plain.entities)):
+            plain.set_entity_attributes(i, linetype=1)
+        plain.save(self.folder / 'plain.jww')
+        shutil.copyfile(FIXTURES / 'sxf_random.jww', self.folder / 'random.jww')
+        # The same group without 11-19 is imported: the refusal below comes from the linetypes.
+        accepted = CadDocument.open(FIXTURES / 'sxf_zenbu2.jww')
+        count = len(accepted.entities)
+        accepted.import_group(self.folder / 'plain.jww', group, group, settings_policy='destination')
+        self.assertEqual(len(accepted.entities), count + len(plain.entities))
+        destination = CadDocument.open(FIXTURES / 'sxf_zenbu2.jww')
+        before = [entity_record(e) for e in destination.entities]
+        for policy in ('strict', 'destination'):
+            with self.subTest(policy=policy):
+                with self.assertRaisesRegex(ValueError, 'Random/double-length linetypes cannot be imported'):
+                    destination.import_group(self.folder / 'random.jww', group, group, settings_policy=policy)
+                self.assertEqual([entity_record(e) for e in destination.entities], before)
+
+    def test_a_hatch_takes_them(self):
+        from jwwkit.line_document import JwwDocument
+        built = JwwDocument()
+        lines = built.add_rectangle_hatch((0, 0, 100, 50), linetype=11)
+        self.assertGreater(len(lines), 1)
+        built.save(self.folder / 'hatch.jww')
+        again = styles(CadDocument.open(self.folder / 'hatch.jww'))
+        self.assertEqual(again, [('LINE', 11)] * len(lines))
+
     def test_the_drawing_comparison_still_reports_them_unsupported(self):
         """compare_drawings is not changed here (#80)."""
         from jwwkit.drawing_comparison import compare_drawings
