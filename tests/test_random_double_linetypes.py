@@ -269,6 +269,19 @@ class RandomDoubleLinetypeTests(TempDirTestCase):
                 with self.assertRaisesRegex(ValueError, 'Random/double-length linetypes cannot be imported'):
                     destination.import_group(self.folder / 'random.jww', group, group, settings_policy=policy)
                 self.assertEqual([entity_record(e) for e in destination.entities], before)
+        # Circles and arcs too: a source where only one kind keeps 11-19.
+        shutil.copyfile(FIXTURES / 'sxf_random_enko.jww', self.folder / 'enko_copy.jww')
+        for kind in ('CIRCLE', 'ARC'):
+            with self.subTest(kind=kind):
+                one = CadDocument.open(FIXTURES / 'sxf_random_enko.jww')
+                for i, e in enumerate(one.entities):
+                    if e.entity_type != kind:
+                        one.set_entity_attributes(i, linetype=1)
+                one.save(self.folder / f'only_{kind}.jww')
+                g = next(e for e in one.entities if e.entity_type == kind).attributes['layer_group']
+                destination = CadDocument.open(self.folder / 'enko_copy.jww')
+                with self.assertRaisesRegex(ValueError, 'Random/double-length linetypes cannot be imported'):
+                    destination.import_group(self.folder / f'only_{kind}.jww', g, g)
 
     def test_a_hatch_takes_them(self):
         from jwwkit.line_document import JwwDocument
