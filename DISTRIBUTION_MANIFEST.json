@@ -38,8 +38,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size": 42244,
-      "sha256": "4972b92eb0799ef4f9e472baa7af120f7867e18d5d50b92aaa340bc3dc235987"
+      "size": 42645,
+      "sha256": "ea50a008423ef8316ef1948c21505c59c0a6c4794b2227f1083821bc0c0c764d"
     },
     {
       "path": "CLAUDE.md",
@@ -183,13 +183,13 @@
     },
     {
       "path": "pyproject.toml",
-      "size": 1071,
-      "sha256": "95607fecb24dcdd3c78f1d726a9437ea003bdd371409ee6492492ecba4b24cac"
+      "size": 1074,
+      "sha256": "ae4a226269c2df68057fa947b643ec6aa716f8a63d92d0a10452a72251355533"
     },
     {
       "path": "README.md",
-      "size": 17205,
-      "sha256": "f5966f3521308958900e0f4cb61a15f3ad908f5d9141e28cb4b2a6b213976703"
+      "size": 17813,
+      "sha256": "7d1f249a03a9042180cbb9da9e67fda350f7875bd4be96be2a5558c0346a94f7"
     },
     {
       "path": "requirements.txt",
@@ -1428,8 +1428,8 @@
     },
     {
       "path": "VERIFICATION.md",
-      "size": 125036,
-      "sha256": "8ec262c8dedbf9c328d86519ceb56a98cc96f369ce88aaea2570e4e56c710c9a"
+      "size": 128297,
+      "sha256": "64915168bbae5e21c9e55e0d727403aded4d0189437d577cad95881f025f3354"
     }
   ]
 }
