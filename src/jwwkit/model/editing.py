@@ -16,17 +16,29 @@ def element(document, index):
     return document.entities[index]
 
 
-def commit(document, index, original, record):
-    """原レコードと関連付けを残し、編集後の属性・幾何だけ更新する。"""
+def checked(document, original, record):
+    """編集後のレコードを確かめ、原レコードと関連付けを残した編集後の要素を作る（並びにはまだ入れない）。
+    #76: the checks read the header, group scales, block definition numbers and this record only, never the other
+    elements, so storing once after many of these gives the same results as storing after each one."""
     if record.get('type') == 'DIMENSION' and record['base']['pen_style'] == 0:
         validate_change(document, record, entity_record(original))
     else:
         document._validate_addition(record)
     updated = model_entity(record)
-    result = replace(original, attributes=updated.attributes, geometry=updated.geometry)
+    return replace(original, attributes=updated.attributes, geometry=updated.geometry)
+
+
+def store(document, index, result):
+    """1 個の要素を並びへ入れる（並び全体を作り直す）。"""
     entities = list(document.entities)
     entities[index] = result
     document.entities = tuple(entities)
+
+
+def commit(document, index, original, record):
+    """原レコードと関連付けを残し、編集後の属性・幾何だけ更新する。"""
+    result = checked(document, original, record)
+    store(document, index, result)
     return result
 
 
@@ -61,10 +73,17 @@ def move_entities(document, indices, delta, *, units='paper'):
     """明示選択を原子的に移動。別レコードの寸法引出線を推測で選択しない。"""
     indices = selection(document, indices)
     # 元の文書へ確定するのは全要素の検証・変換が成功した後だけ。
-    staged = replace(document)
-    moved = tuple(move_entity(staged, index, delta, units=units) for index in indices)
-    document.entities = staged.entities
-    return moved
+    # #76: each element is checked and moved in the given order as by move_entity, into a copy of the list,
+    # and the list is stored once at the end (not rebuilt after each element).
+    entities = list(document.entities)
+    results = []
+    for index in indices:
+        result = moved(document, entities[index], delta, units=units)
+        entities[index] = result
+        results.append(result)
+    if results:
+        document.entities = tuple(entities)
+    return tuple(results)
 
 
 def children(record):
@@ -267,13 +286,20 @@ def transform(record, factor, delta):
         raise ValueError('換算後の値が有限ではありません')
 
 
-def move_entity(document, index, delta, *, units='paper'):
-    original = element(document, index)
+def moved(document, original, delta, *, units='paper'):
+    """move_entity の確かめと変換（並びにはまだ入れない）。"""
     paper = document.convert_point(delta, layer_group=original.attributes['layer_group'],
                                    from_units=units, to_units='paper')
     record = entity_record(original)
     transform(record, 1, paper)
-    return commit(document, index, original, record)
+    return checked(document, original, record)
+
+
+def move_entity(document, index, delta, *, units='paper'):
+    original = element(document, index)
+    result = moved(document, original, delta, units=units)
+    store(document, index, result)
+    return result
 
 
 def uint(value, maximum, label):
@@ -285,6 +311,37 @@ def uint(value, maximum, label):
 def set_entity_attributes(document, index, *, color=None, linetype=None,
                           width=None, layer=None, layer_group=None, preserve='paper'):
     original = element(document, index)
+    result = attributes_changed(document, original, color=color, linetype=linetype, width=width,
+                                layer=layer, layer_group=layer_group, preserve=preserve)
+    if result is not original:
+        store(document, index, result)
+    return result
+
+
+ATTRIBUTE_KEYWORDS = frozenset(('color', 'linetype', 'width', 'layer', 'layer_group', 'preserve'))
+
+
+def set_entities_attributes(document, indices, **options):
+    """Private (#76, plan execution): set_entity_attributes on each index in the given order, each one reading the
+    element as the calls before left it (an index given twice is changed twice), stored once at the end.
+    A refusal raises the same error as that call, and the document's list is left as it was."""
+    entities = list(document.entities)
+    results, changed = [], False
+    for index in indices:
+        if type(index) is not int or not 0 <= index < len(entities):
+            raise IndexError('要素番号が範囲外です')
+        result = attributes_changed(document, entities[index], **options)
+        changed = changed or result is not entities[index]
+        entities[index] = result
+        results.append(result)
+    if changed:  # as the calls: an element left as it is (PR #79) does not rebuild the list
+        document.entities = tuple(entities)
+    return tuple(results)
+
+
+def attributes_changed(document, original, *, color=None, linetype=None,
+                       width=None, layer=None, layer_group=None, preserve='paper'):
+    """set_entity_attributes の確かめと変更（並びにはまだ入れない）。変えないときは original を返す。"""
     from .preflight import color_code,linetype_code
     if color is not None:color=color_code(document,color,rgb=original.entity_type in ('SOLID','CIRCLE_SOLID'))
     if linetype is not None and original.entity_type not in ('TEXT','POINT','BLOCK','CIRCLE_SOLID'):
@@ -362,7 +419,7 @@ def set_entity_attributes(document, index, *, color=None, linetype=None,
         # PR #79: the group/layer already given (nothing changes) is kept as for any other element, so a tidy-up
         # that sends everything to one layer does not stop here. The stored values stay as they are.
         return original
-    return commit(document, index, original, record)
+    return checked(document, original, record)
 
 
 def find_entities(document, *, layer=None, layer_group=None, entity_type=None,
