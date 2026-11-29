@@ -1168,8 +1168,8 @@
     },
     {
       "path": "tests/fixtures/sxf_linetypes/README.md",
-      "size": 4407,
-      "sha256": "4668cf4a5ebab1df167ba847811ae8c452f7748bc3d84d3b549a6e998c9cdc84"
+      "size": 4607,
+      "sha256": "a654c38c39c3ecebafe9669946b0b6515969f37c115fd44d1a2bbf437e0be9bc"
     },
     {
       "path": "tests/fixtures/sxf_linetypes/sxf_random.jww",
@@ -1428,8 +1428,8 @@
     },
     {
       "path": "VERIFICATION.md",
-      "size": 124285,
-      "sha256": "ec2d58ab81ad0356b71722f1f2b05dde9fca8ec3317a94c199382f2375c154a0"
+      "size": 124933,
+      "sha256": "6f79c9d7075bdb6880950288decc291fd2332be74c75eb58e2768d022d7e3812"
     }
   ]
 }
