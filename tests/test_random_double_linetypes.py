@@ -2,6 +2,7 @@
 
 The samples in tests/fixtures/sxf_linetypes were drawn by the owner in Jw_cad 10.03.6 (see its README).
 """
+import copy
 import hashlib
 import shutil
 import unittest
@@ -16,6 +17,8 @@ SHA256 = {
     'sxf_random.jww': '75a8844a8090eacb3cdf41b37fd221e804b1f3a656ec86fe3e07720f52943a56',
     'sxf_random_enko.jww': '2566d0feac2b6b56f0198d8d81c73e65a9ede0e302e158caa8015889bb628283',
     'sxf_zenbu2.jww': '75b1b0d6aebf9bb5c67c9b8f4683e513516560adfd654aab2a82264f35462a9b',
+    'sxf_random_gun2_sou1.jww': 'a36c0bfcb522ba3b7851179a7cb68bb472d31ecdd88d489e687a2d4002fa2241',
+    'sxf_random_enko_gun2_sou1.jww': 'a6f6759d1a2a282ea7a7f73f3b4c3074e8bf98369eaf3026f3db304c7974fa40',
 }
 EXTENDED = list(range(11, 20))
 NOT_DEFINED = 'Linetype is not defined in this drawing'
@@ -353,12 +356,124 @@ class RandomDoubleLinetypeTests(TempDirTestCase):
         again = styles(CadDocument.open(self.folder / 'hatch.jww'))
         self.assertEqual(again, [('LINE', 11)] * len(lines))
 
-    def test_the_drawing_comparison_still_reports_them_unsupported(self):
-        """compare_drawings is not changed here (#80)."""
-        from jwwkit.drawing_comparison import compare_drawings
-        path = FIXTURES / 'sxf_random.jww'
-        result = compare_drawings(path, path)
-        self.assertEqual(len([u for u in result['unsupported'] if u['side'] == 'left']), 9)
+    def test_the_drawing_comparison_takes_them_in_the_same_range(self):
+        """#80: compare_drawings takes 11-19 where #68 accepts them (before #80 they were reported unsupported)."""
+        from dataclasses import replace
+        from unittest import mock
+        from jwwkit.drawing_comparison import compare_drawings, _rows, _scope
+        from jwwkit.model.common_entities import model_entity
+        import jwwkit.model.preflight as preflight
+        for name in ('sxf_random.jww', 'sxf_random_enko.jww'):
+            with self.subTest(name=name):
+                result = compare_drawings(FIXTURES / name, FIXTURES / name)
+                self.assertTrue(result['complete'])
+                self.assertEqual(result['summary']['unchanged'], len(CadDocument.open(FIXTURES / name).entities))
+
+        def unsupported(doc):
+            return [(r['type'], r['reason']) for r in _rows(doc, _scope(None), 'real', (0, 0, 0)) if r['status'] != 'supported']
+
+        def with_record(doc, index, change):
+            record = entity_record(doc.entities[index]); change(record)
+            updated = model_entity(record)
+            entities = list(doc.entities)
+            entities[index] = replace(entities[index], attributes=updated.attributes, geometry=updated.geometry)
+            doc.entities = tuple(entities)
+            return doc
+        # Out of the range, as before: v600, a dimension part, a block child.
+        v600 = CadDocument.open(fixture(600))
+        line = next(i for i, e in enumerate(v600.entities) if e.entity_type == 'LINE')
+        v600 = with_record(v600, line, lambda r: r['base'].__setitem__('pen_style', 11))
+        self.assertIn(('LINE', 'Unverified standard line style number'), unsupported(v600))
+        dims = CadDocument.open(Path(__file__).resolve().parent / 'fixtures' / 'jwcad_dimensions' / 'd1.jww')
+        index = next(i for i, e in enumerate(dims.entities) if e.entity_type == 'DIMENSION')
+        dims = with_record(dims, index, lambda r: r['line']['base'].__setitem__('pen_style', 11))
+        self.assertEqual(unsupported(dims)[0][0], 'DIMENSION')
+        self.assertIn('Unverified standard line style number', unsupported(dims)[0][1])
+
+        def widened(document, kind, *, version=None, nested=False):
+            return kind in preflight.EXTENDED_KINDS
+        with mock.patch.object(preflight, 'extended_linetypes', widened):
+            built = CadDocument.open(FIXTURES / 'sxf_random.jww')
+            built.replace_entities_with_block([0], 'KIGOU', base_point=(0, 0))
+            built.save(self.folder / 'block.jww')
+        block = CadDocument.open(self.folder / 'block.jww')
+        self.assertEqual([t for t, _ in unsupported(block)], ['BLOCK'])
+        self.assertIn('Unverified standard line style number', unsupported(block)[0][1])
+        # A solid with 11-19 (not in the range): unsupported.
+        solid = CadDocument.open(FIXTURES / 'sxf_random.jww')
+        solid.add_solid([(0, 0), (1, 0), (1, 1), (0, 1)])
+        solid = with_record(solid, len(solid.entities) - 1, lambda r: r['base'].__setitem__('pen_style', 11))
+        self.assertEqual(unsupported(solid), [('SOLID', 'Unverified standard line style number')])
+
+    def test_the_jwcad_samples_moved_only_group_and_layer(self):
+        """The two samples Jw_cad moved (to group 2, layer 1, see the README): what Jw_cad changed."""
+        import ezjww
+        from test_jwcad_dimensions import tops
+
+        def flat(value, path=''):
+            if isinstance(value, dict):
+                for k, v in value.items():
+                    yield from flat(v, f'{path}.{k}')
+            elif isinstance(value, list):
+                for n, v in enumerate(value):
+                    yield from flat(v, f'{path}[{n}]')
+            else:
+                yield path, value
+        for name in ('sxf_random', 'sxf_random_enko'):
+            with self.subTest(name=name):
+                before, after = FIXTURES / f'{name}.jww', FIXTURES / f'{name}_gun2_sou1.jww'
+                a, b = dict(flat(ezjww.read_header(str(before)))), dict(flat(ezjww.read_header(str(after))))
+                self.assertEqual({k for k in a.keys() | b.keys() if a.get(k) != b.get(k)}, {
+                    '.write_layer_group', '.layer_groups[0].write_layer', '.layer_groups[2].write_layer',
+                    '.layer_groups[0].state', '.layer_groups[2].state',
+                    '.layer_groups[0].layers[0].state', '.layer_groups[0].layers[1].state',
+                    '.layer_groups[2].layers[0].state', '.layer_groups[2].layers[1].state'})
+                self.assertEqual((b['.write_layer_group'], b['.layer_groups[2].write_layer']), (2, 1))
+                _, old = tops(before.read_bytes()); _, new = tops(after.read_bytes())
+                self.assertEqual(len(old), len(new))
+                for (_, x), (_, y) in zip(old, new):
+                    self.assertEqual((y['base']['layer_group'], y['base']['layer']), (2, 1))
+                    expected = copy.deepcopy(x)
+                    expected['base'].update(layer_group=2, layer=1)
+                    if x['type'] != 'TEXT':
+                        expected['base']['flag'] |= 2
+                    self.assertEqual(y, expected)
+
+    def test_the_layer_tidy_moves_them_like_jwcad(self):
+        """#80: tidying the drawing after the sample Jw_cad moved (group 2, layer 1) gives Jw_cad's bytes except
+        the header (jwwkit does not touch it), Jw_cad's flag 2 and the group/layer of the six setting texts."""
+        import struct
+        from jwwkit import layer_tidy
+        from jwwkit.safe_edit import execute_plan
+        from test_jwcad_dimensions import tops
+        for name in ('sxf_random', 'sxf_random_enko'):
+            with self.subTest(name=name):
+                sample = FIXTURES / f'{name}_gun2_sou1.jww'
+                target = self.folder / f'target_{name}.jww'
+                shutil.copyfile(FIXTURES / f'{name}.jww', target)
+                out, plan = self.folder / f'tidied_{name}.jww', self.folder / f'plan_{name}.json'
+                receipt = layer_tidy.write_plan(sample, target, out, plan)
+                self.assertEqual(receipt['review']['left_alone'], [])
+                execute_plan(receipt['plan']['path'], approved_sha256=receipt['plan']['sha256'])
+                got, src, want = out.read_bytes(), target.read_bytes(), sample.read_bytes()
+                self.assertEqual(len(got), len(want))
+                rec, records = tops(got)
+                end = rec['header_end']
+                self.assertEqual(got[:end], src[:end])
+                allowed = set()
+                for offset, r in records:
+                    if r['type'] == 'TEXT':
+                        allowed |= {offset + 9, offset + 10, offset + 11, offset + 12}
+                    else:
+                        allowed |= {offset + 13, offset + 14}
+                diff = {i for i in range(end, len(got)) if got[i] != want[i]}
+                self.assertTrue(diff)
+                self.assertLessEqual(diff, allowed)
+                for offset, r in records:
+                    if r['type'] != 'TEXT':
+                        self.assertEqual((r['base']['layer_group'], r['base']['layer']), (2, 1))
+                        flag, = struct.unpack_from('<H', got, offset + 13)
+                        self.assertEqual(struct.unpack_from('<H', want, offset + 13)[0], flag | 2)
 
 
 if __name__ == '__main__':

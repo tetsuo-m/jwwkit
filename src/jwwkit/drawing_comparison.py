@@ -12,6 +12,7 @@ import itertools
 import json
 import math
 from jwwkit.cad_model import CadDocument
+from jwwkit.model.preflight import EXTENDED_LINETYPES, extended_linetypes
 
 __all__ = ['compare_drawings', 'write_comparison']
 _SUPPORTED = frozenset(('LINE', 'CIRCLE', 'ARC', 'POINT', 'TEXT', 'DIMENSION', 'BLOCK', 'SOLID', 'CIRCLE_SOLID'))
@@ -76,6 +77,11 @@ def _differences(a, b, path='', size_tolerance=0):
     if path.split('.')[-1] in ('size_x', 'size_y', 'spacing') and type(a) in (int, float) and type(b) in (int, float) and abs(a-b) <= size_tolerance:
         return []
     return [dict(field=path, before=a, after=b)]
+
+
+def _archicad_dimension(doc, entity):
+    from jwwkit.model.editing import archicad_dimension_shape, entity_record
+    return archicad_dimension_shape(doc, entity_record(entity))
 
 
 def _rows(doc, scope, units, transform, *, _entities=None, _scale=None, _stack=(), _budget=None):
@@ -160,11 +166,21 @@ def _rows(doc, scope, units, transform, *, _entities=None, _scale=None, _stack=(
         attrs['color_dependency']=({'explicit_RGB':g['color']} if kind in ('SOLID','CIRCLE_SOLID') and color==10 else copy.deepcopy(colors[color]))
         if isinstance(attrs['color_dependency'],dict) and 'unresolved_color_definition' in attrs['color_dependency']:
             row.update(status='unsupported',reason='Selected color number has no verified definition');continue
-        if kind not in ('TEXT','POINT','BLOCK','CIRCLE_SOLID') and base['pen_style']>=31:
-            style=base['pen_style'];attrs['SXF_style_dependency']=copy.deepcopy(sx_styles.get(style,{'unresolved_style':style}))
+        styled=kind not in ('TEXT','POINT','BLOCK','CIRCLE_SOLID');style=base['pen_style'];nested=_entities is not None
+        if styled and style>=31:
+            attrs['SXF_style_dependency']=copy.deepcopy(sx_styles.get(style,{'unresolved_style':style}))
             if style not in sx_styles:
                 row.update(status='unsupported',reason='Selected line style number has no verified definition');continue
-        elif kind not in ('TEXT','POINT','BLOCK','CIRCLE_SOLID') and not 1<=base['pen_style']<=9:
+        elif kind=='DIMENSION' and style==0 and not nested and _archicad_dimension(doc,entity):
+            # #80: the outer linetype 0 of the Archicad-export shape that #69 verified (the same check as editing).
+            # Its auxiliary lines/points hold coordinates (Jw_cad moves them, #73): their positions are compared.
+            attrs['archicad_dimension_shape']=True
+            row['active_child_paths']=[c['child_path'] for c in row['children']]
+        elif styled and style in EXTENDED_LINETYPES and extended_linetypes(doc,kind,nested=nested):
+            # #80: random/double-length lines in the range #68 accepts (v700 lines/arcs/circles of the drawing).
+            # As for 2-9, the number is compared; the header definitions are not decoded.
+            pass
+        elif styled and not 1<=style<=9:
             row.update(status='unsupported',reason='Unverified standard line style number');continue
         row.update(comparison_geometry=dict(points=pts,lengths=lengths,angles=angles),anchor=anchor,
                    comparison_attributes=attrs,content=content)
@@ -414,8 +430,8 @@ def compare_drawings(left, right, *, left_scope=None, right_scope=None, units='r
         limitations=['Complete refers only to selected supported scope, not byte/rendering equivalence.',
             'Images, unverified dimension modes/fill representations and unresolved/cyclic block dependencies remain unsupported.',
             'Definitions reachable from selected references are compared structurally in local paper-mm; orphan definitions are outside scope.',
-            'Mode0 dimension auxiliary positions are unused storage representation; child attributes are still compared.',
-            'Unknown global header settings and standard linetype/print state are not semantically decoded; header hashes only.',
+            'Mode0 dimension auxiliary positions are unused storage representation; child attributes are still compared. The Archicad-export shape (#69) is the exception: its auxiliary positions are compared.',
+            'Unknown global header settings and standard/random/double-length linetype/print state are not semantically decoded; header hashes only.',
             'Group/layer settings compared at common selected group/layer numbers; no inferred group mapping.',
             'No implicit flag/Unicode normalization; no original drawing changes or review JWW generation.'])
     _json(result)

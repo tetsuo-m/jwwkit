@@ -59,6 +59,8 @@ dist/
 !/tests/fixtures/sxf_linetypes/sxf_random.jww
 !/tests/fixtures/sxf_linetypes/sxf_random_enko.jww
 !/tests/fixtures/sxf_linetypes/sxf_zenbu2.jww
+!/tests/fixtures/sxf_linetypes/sxf_random_gun2_sou1.jww
+!/tests/fixtures/sxf_linetypes/sxf_random_enko_gun2_sou1.jww
 *.[jJ][wW][sS]
 *.[jJ][wW][cC]
 *.[jJ][wW][kK]

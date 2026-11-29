@@ -88,9 +88,12 @@ def child_correspondence(a,b,pt,at):
     if len(left)!=len(right):return None
     if a['type']=='DIMENSION':
         pairs=[]
+        # Positions used on either side are compared (the Archicad shape's auxiliaries, #80), so that the result
+        # does not depend on which drawing is on the left.
+        active=set(a['active_child_paths'])|set(b['active_child_paths'])
         for i,(x,y) in enumerate(zip(left,right)):
             if x['child_path']!=y['child_path']:return None
-            err=_geometry(x,y,pt,at) if x['child_path'] in a['active_child_paths'] else dict(unused_mode0_geometry=True)
+            err=_geometry(x,y,pt,at) if x['child_path'] in active else dict(unused_mode0_geometry=True)
             if err is None:return None
             pairs.append(dict(left=i,right=i,errors=err))
         return dict(child_pairs=pairs,nested_ambiguous=any(p['errors'].get('nested_ambiguous',False) for p in pairs))
