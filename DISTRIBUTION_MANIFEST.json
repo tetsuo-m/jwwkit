@@ -28,8 +28,8 @@
     },
     {
       "path": ".gitignore",
-      "size": 2988,
-      "sha256": "841b47ed071235e77a928c4e3965224348b1e4394dfbcf58d896822a748b5855"
+      "size": 3105,
+      "sha256": "2bb22b638264c82b72a35d431c7cca52701905fde1cb142b1fd279ec16cd4441"
     },
     {
       "path": "AGENTS.md",
@@ -38,8 +38,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size": 41179,
-      "sha256": "06cb03f1923376c91d414da806385cb5f544b6bd4bf53708d689f4d544398d94"
+      "size": 42244,
+      "sha256": "4972b92eb0799ef4f9e472baa7af120f7867e18d5d50b92aaa340bc3dc235987"
     },
     {
       "path": "CLAUDE.md",
@@ -48,8 +48,8 @@
     },
     {
       "path": "docs/api_list.md",
-      "size": 135213,
-      "sha256": "5a0d8c435272f589909e954531e9ef847f360d01a28469b98c7ee857447e4815"
+      "size": 135793,
+      "sha256": "98db65a7fadb946cd0bd05965713216b9c58abcbd9e7adea40e0cff4582dc85a"
     },
     {
       "path": "docs/common_edit_result_coverage.md",
@@ -88,8 +88,8 @@
     },
     {
       "path": "docs/drawing_comparison.md",
-      "size": 11707,
-      "sha256": "f57ccd94be99dabde99f7a98020b25e4d8494f35d24021b0a86e1d5f7795076f"
+      "size": 11907,
+      "sha256": "38e8b4b221d9df0d06b3148e7cdcf086587c1eb7af698b4d6a97fdfa1fd3f6f3"
     },
     {
       "path": "docs/edit_results.md",
@@ -158,8 +158,8 @@
     },
     {
       "path": "docs/usage_guide.md",
-      "size": 92088,
-      "sha256": "86e981271ffe0770ed14cf61b7f5425f1ee57fcf07cbdd23489068ace3a06940"
+      "size": 93011,
+      "sha256": "6c915808e9d72172d4f4993c48fa4e545d8efed5da7ffc9086d553c2b4f56e78"
     },
     {
       "path": "docs/workflow_settings.md",
@@ -253,8 +253,8 @@
     },
     {
       "path": "src/jwwkit/_comparison_composites.py",
-      "size": 11589,
-      "sha256": "6bdb0114c5d15f0c5f527ed5f8c542469223bca72166d31917479d808930f57c"
+      "size": 11817,
+      "sha256": "e97f6cc965b90a1d1c859efbb99eb37ac2658cd5f271082b1239c477f7f2cdf7"
     },
     {
       "path": "src/jwwkit/_edit_result_core.py",
@@ -328,8 +328,8 @@
     },
     {
       "path": "src/jwwkit/drawing_comparison.py",
-      "size": 27651,
-      "sha256": "42de9c312a5e506ceda85c58973b438563aad82e9383c5a95177d963f6fa1306"
+      "size": 28775,
+      "sha256": "a1c8a0ed89835d3486a6e15fb417e6ce20fe5821b4ed8f065aec120f1ecbaf3a"
     },
     {
       "path": "src/jwwkit/edit_result.py",
@@ -348,8 +348,8 @@
     },
     {
       "path": "src/jwwkit/guides/docs/api_list.md",
-      "size": 135213,
-      "sha256": "5a0d8c435272f589909e954531e9ef847f360d01a28469b98c7ee857447e4815"
+      "size": 135793,
+      "sha256": "98db65a7fadb946cd0bd05965713216b9c58abcbd9e7adea40e0cff4582dc85a"
     },
     {
       "path": "src/jwwkit/guides/docs/common_edit_result_coverage.md",
@@ -358,8 +358,8 @@
     },
     {
       "path": "src/jwwkit/guides/docs/drawing_comparison.md",
-      "size": 11707,
-      "sha256": "f57ccd94be99dabde99f7a98020b25e4d8494f35d24021b0a86e1d5f7795076f"
+      "size": 11907,
+      "sha256": "38e8b4b221d9df0d06b3148e7cdcf086587c1eb7af698b4d6a97fdfa1fd3f6f3"
     },
     {
       "path": "src/jwwkit/guides/docs/edit_results.md",
@@ -423,8 +423,8 @@
     },
     {
       "path": "src/jwwkit/guides/docs/usage_guide.md",
-      "size": 92088,
-      "sha256": "86e981271ffe0770ed14cf61b7f5425f1ee57fcf07cbdd23489068ace3a06940"
+      "size": 93011,
+      "sha256": "6c915808e9d72172d4f4993c48fa4e545d8efed5da7ffc9086d553c2b4f56e78"
     },
     {
       "path": "src/jwwkit/guides/docs/workflow_settings.md",
@@ -1168,8 +1168,8 @@
     },
     {
       "path": "tests/fixtures/sxf_linetypes/README.md",
-      "size": 2465,
-      "sha256": "f986da6098f3e5438a8a0474133c0ff0c20af6f277642007ef250b36374fa182"
+      "size": 4407,
+      "sha256": "4668cf4a5ebab1df167ba847811ae8c452f7748bc3d84d3b549a6e998c9cdc84"
     },
     {
       "path": "tests/fixtures/sxf_linetypes/sxf_random.jww",
@@ -1180,6 +1180,16 @@
       "path": "tests/fixtures/sxf_linetypes/sxf_random_enko.jww",
       "size": 18834,
       "sha256": "2566d0feac2b6b56f0198d8d81c73e65a9ede0e302e158caa8015889bb628283"
+    },
+    {
+      "path": "tests/fixtures/sxf_linetypes/sxf_random_enko_gun2_sou1.jww",
+      "size": 18834,
+      "sha256": "a6f6759d1a2a282ea7a7f73f3b4c3074e8bf98369eaf3026f3db304c7974fa40"
+    },
+    {
+      "path": "tests/fixtures/sxf_linetypes/sxf_random_gun2_sou1.jww",
+      "size": 17888,
+      "sha256": "a36c0bfcb522ba3b7851179a7cb68bb472d31ecdd88d489e687a2d4002fa2241"
     },
     {
       "path": "tests/fixtures/sxf_linetypes/sxf_zenbu2.jww",
@@ -1253,8 +1263,8 @@
     },
     {
       "path": "tests/test_jwcad_dimensions.py",
-      "size": 33719,
-      "sha256": "7cafb374f3686b73edf131ed621a5e688cc50aefde8fb045c63fc08109ccc3bb"
+      "size": 41112,
+      "sha256": "f26a8ec61d0601424a4eac3e8ff7b35621676ba5622290fd4c896740918d9928"
     },
     {
       "path": "tests/test_jwcad_write_target.py",
@@ -1303,8 +1313,8 @@
     },
     {
       "path": "tests/test_random_double_linetypes.py",
-      "size": 22593,
-      "sha256": "043ec241dd2c7c61fd1b4441364ec4095727ea225aee11f271e172751cd4c29d"
+      "size": 29796,
+      "sha256": "a64fc4a33ca867b752001307b3108f54ac33936a4fabe4fe5001493f905703af"
     },
     {
       "path": "tests/test_read_cycles.py",
@@ -1418,8 +1428,8 @@
     },
     {
       "path": "VERIFICATION.md",
-      "size": 120536,
-      "sha256": "9cce4eaf62c4356dc092e203846c4c3e68289a822f01b927140a1f9231c56b51"
+      "size": 124285,
+      "sha256": "ec2d58ab81ad0356b71722f1f2b05dde9fca8ec3317a94c199382f2375c154a0"
     }
   ]
 }
