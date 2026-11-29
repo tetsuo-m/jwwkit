@@ -24,13 +24,14 @@ jwwkitは、それらの図面資産を、AIやプログラムから安全に扱
 - **大きな図面**：65,535要素を超える図面に対応
 - **画像の同梱**：v700の図面で、画像を入れる・消す・入れ替える（写真の位置の情報などは、計画の結果で注意を出します）
 - **SXF拡張線色・線種**：読み取り、検索、属性変更などの編集
+- **Jw_cadのランダム線・倍長線**（線種の番号11〜19）：v700の図面の直下の線・円・弧の編集、検索、比較、見本に合わせた群・層の整理
 - **別の図面からのグループの取り込みと、2点による位置合わせ**：建築図だけを新しいものに差し替え、設備のグループはそのまま残す、といった使い方ができます
 - **図面どうしの比較**：設計変更の前後などで、追加・削除・属性の変化・文字の変化を一覧にします
 - **見本に合わせた群・層の整理**：建築だけを整理した見本の図面と形・位置で突き合わせ、設備図の建築の部分を見本と同じ群・層へ移します（見本に無い電気の記号などは、そのままか、指定した空き層へ）
 - **条件検索**：AND/OR/NOT、属性のフラグ、線の向き、長さ・半径、表示状態、文字の前方一致・正規表現、全角半角などの表記揺れ（指定した場合のみ）
 - **形状と位置からの検索**：要素の外形・中心・文字枠の取得、指定した点の近くにある要素・最も近い要素の検索
 - **Jw_cadの環境設定ファイル（.jwf）**の読み取りと比較
-- **他のCADが出力したJWW**：TFAS 14eの出力はそのまま、Rebroの出力は対象のクラス宣言欄の明示的な正規化の後に扱えます
+- **他のCADが出力したJWW**：TFAS 14eの出力はそのまま、Rebroの出力は対象のクラス宣言欄の明示的な正規化の後に扱えます。Archicad 29の書き出しは、Jw_cad 10.03.6でVer.7.00形式に保存し直すと扱えます（寸法図形の群・層の変更、比較、見本に合わせた群・層の整理も、確かめた形の寸法でできます）。保存し直す候補は `jwwkit check-folder` で見つけられます
 - **AIに使わせるための安全な編集手順（safe_edit）**：「計画 → 確認・承認 → 実行」の2段階で編集し、意図しない変更を防ぎます。編集の結果は、追加・変更・削除・拒否・注意を共通の形で返します
 - **AI向けの利用ガイド**：AIエージェントにこのライブラリを使わせるときの手引き（`jwwkit guide` で場所を表示）
 
@@ -163,4 +164,4 @@ JWW形式を扱うオープンソースには、ほかにも次のようなも�
 
 ## English summary
 
-jwwkit is an unofficial Python library for reading and **safely editing existing Jw_cad (.jww) drawings** without altering untouched elements (a no-edit save is byte-identical to the original). It supports registered figures (JWS), blocks, per-group scales, drawings with more than 65,535 elements, Jw_cad v6-format files, old JWW versions (v230/v300/v351/v420, read-only), embedded images (BMP/JPEG/PNG/GIF/TIFF, kept byte-for-byte; adding, deleting and replacing them in v700 drawings), moving the write layer group/layer (v700), tidying layer groups/layers to match a reference architectural drawing, SXF extended line colors/types, importing layer groups from another drawing with two-point alignment, drawing comparison, structured search, and a two-step plan/approve/execute editing workflow designed for AI agents. It is tested on Windows with Python 3.14 and 3.15 and with Jw_cad 10.03.6, and uses ezjww (MIT) for header reading and cross-checking. Not affiliated with the authors of Jw_cad — please do not contact them about this library. Always back up your drawings before editing.
+jwwkit is an unofficial Python library for reading and **safely editing existing Jw_cad (.jww) drawings** without altering untouched elements (a no-edit save is byte-identical to the original). It supports registered figures (JWS), blocks, per-group scales, drawings with more than 65,535 elements, Jw_cad v6-format files, old JWW versions (v230/v300/v351/v420, read-only), embedded images (BMP/JPEG/PNG/GIF/TIFF, kept byte-for-byte; adding, deleting and replacing them in v700 drawings), moving the write layer group/layer (v700), tidying layer groups/layers to match a reference architectural drawing, SXF extended line colors/types, Jw_cad random and double-length linetypes (v700), Archicad 29 exports re-saved by Jw_cad, importing layer groups from another drawing with two-point alignment, drawing comparison, structured search, and a two-step plan/approve/execute editing workflow designed for AI agents. It is tested on Windows with Python 3.14 and 3.15 and with Jw_cad 10.03.6, and uses ezjww (MIT) for header reading and cross-checking. Not affiliated with the authors of Jw_cad — please do not contact them about this library. Always back up your drawings before editing.
