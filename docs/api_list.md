@@ -601,7 +601,7 @@ compare_drawings(left, right, *, left_scope=None, right_scope=None, units='real'
 
 対応範囲・拒否条件：LINE/CIRCLE/ARC/POINT/TEXTと、mode0寸法（v420より前のSXFの部分のない寸法も、線と文字として扱う）・ブロック・ソリッド・確認済み円ソリッド。v230の図面は、ezjwwが線色の表を返さないため、線色の定義が確かめられずcomplete=False。寸法は内包を含め1件。ブロックは配置/定義全内容を比較し番号/日時の保存差を区別。到達可能な入れ子は局所構造で比較、画像/欠落/循環/未確認優先表現/未知塗り/曖昧/部分被覆はcomplete=False。units=real・許容0が既定、明示した右側剛体変換だけ。候補/複合展開上限、不正指定、入力変化は拒否。図面編集・確認JWWなし。詳細drawing_comparison.md。Archicadの書き出しをJw_cadで保存し直した寸法図形は、#69の形（editingのarchicad_dimension_shape）と一致するときだけ、外側の線種0を通し、補助線・補助点の位置も比べる。ランダム線・倍長線（11～19）は、v700の図面の直下の線・円・弧だけ比べ、線種の番号だけを比べる（頭の定めは比べない）。範囲の外は「比べられない」（#80）。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/drawing_comparison.py#L290)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/drawing_comparison.py#L306)。
 
 ```python
 result = compare_drawings('before.jww', 'after.jww')
@@ -2021,7 +2021,7 @@ write_comparison(result, output)
 
 対応範囲・拒否条件：schema1比較結果だけ。.json以外/既存出力/非有限値を拒否。図面やレジストリへ書き込まない。保留も含むためcompleteを必ず確認する。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/drawing_comparison.py#L425)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/drawing_comparison.py#L441)。
 
 ```python
 write_comparison(result, 'new_comparison.json')

@@ -582,11 +582,30 @@ class ArchicadDimensionTests(TempDirTestCase):
         self.assertIsNone(_geometry(left[i], right[i], 0.0, 0.0))
         self.assertIsNone(_geometry(right[i], left[i], 0.0, 0.0))
         # The value text is compared: a different value is a text change (layer_tidy leaves it as content_differs).
+        from jwwkit.layer_tidy import _content_same
         changed, i = rows_with(value)
         errors = _geometry(left[i], changed[i], 0.0, 0.0)
         self.assertIsNotNone(errors)
         _, contents, _ = changes(left[i], changed[i], errors, 0.0)
         self.assertEqual([c['field'] for c in contents], ['.text.content'])
+        self.assertFalse(_content_same(left[i], changed[i], errors))
+        self.assertTrue(_content_same(left[i], left[i], _geometry(left[i], left[i], 0.0, 0.0)))
+
+        # Either side: this shape against an ordinary dimension (outer linetype 1) whose one auxiliary line differs.
+        def ordinary_moved_aux(r):
+            r['base']['pen_style'] = 1
+            r['aux_lines'][0]['start_x'] += 1.0
+        other, i = rows_with(ordinary_moved_aux)
+        self.assertEqual(other[i]['status'], 'supported')
+        self.assertNotIn('archicad_dimension_shape', other[i]['comparison_attributes'])
+        self.assertIsNone(_geometry(left[i], other[i], 0.0, 0.0))
+        self.assertIsNone(_geometry(other[i], left[i], 0.0, 0.0))
+
+        # Inside a block (a nested record), this shape stays unsupported.
+        doc, dims = self.dimensions()
+        nested = _rows(doc, _scope(None), 'real', (0, 0, 0), _entities=[doc.entities[dims[0]]])
+        self.assertEqual(nested[0]['status'], 'unsupported')
+        self.assertEqual(nested[0]['reason'], 'Unverified standard line style number')
 
     def test_an_outer_linetype_changed_to_1_is_an_ordinary_dimension(self):
         from jwwkit.drawing_comparison import compare_drawings

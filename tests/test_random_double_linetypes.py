@@ -395,6 +395,12 @@ class RandomDoubleLinetypeTests(TempDirTestCase):
             built.save(self.folder / 'block.jww')
         block = CadDocument.open(self.folder / 'block.jww')
         self.assertEqual([t for t, _ in unsupported(block)], ['BLOCK'])
+        self.assertIn('Unverified standard line style number', unsupported(block)[0][1])
+        # A solid with 11-19 (not in the range): unsupported.
+        solid = CadDocument.open(FIXTURES / 'sxf_random.jww')
+        solid.add_solid([(0, 0), (1, 0), (1, 1), (0, 1)])
+        solid = with_record(solid, len(solid.entities) - 1, lambda r: r['base'].__setitem__('pen_style', 11))
+        self.assertEqual(unsupported(solid), [('SOLID', 'Unverified standard line style number')])
 
     def test_the_layer_tidy_moves_them(self):
         """#80: a sample made by moving every element to group 1, layer 2 (here with jwwkit): tidying the drawing
