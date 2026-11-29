@@ -2,6 +2,7 @@
 
 The samples in tests/fixtures/sxf_linetypes were drawn by the owner in Jw_cad 10.03.6 (see its README).
 """
+import copy
 import hashlib
 import shutil
 import unittest
@@ -16,6 +17,8 @@ SHA256 = {
     'sxf_random.jww': '75a8844a8090eacb3cdf41b37fd221e804b1f3a656ec86fe3e07720f52943a56',
     'sxf_random_enko.jww': '2566d0feac2b6b56f0198d8d81c73e65a9ede0e302e158caa8015889bb628283',
     'sxf_zenbu2.jww': '75b1b0d6aebf9bb5c67c9b8f4683e513516560adfd654aab2a82264f35462a9b',
+    'sxf_random_gun2_sou1.jww': 'a36c0bfcb522ba3b7851179a7cb68bb472d31ecdd88d489e687a2d4002fa2241',
+    'sxf_random_enko_gun2_sou1.jww': 'a6f6759d1a2a282ea7a7f73f3b4c3074e8bf98369eaf3026f3db304c7974fa40',
 }
 EXTENDED = list(range(11, 20))
 NOT_DEFINED = 'Linetype is not defined in this drawing'
@@ -402,25 +405,75 @@ class RandomDoubleLinetypeTests(TempDirTestCase):
         solid = with_record(solid, len(solid.entities) - 1, lambda r: r['base'].__setitem__('pen_style', 11))
         self.assertEqual(unsupported(solid), [('SOLID', 'Unverified standard line style number')])
 
-    def test_the_layer_tidy_moves_them(self):
-        """#80: a sample made by moving every element to group 1, layer 2 (here with jwwkit): tidying the drawing
-        after it gives the sample's elements."""
+    def test_the_jwcad_samples_moved_only_group_and_layer(self):
+        """The two samples Jw_cad moved (to group 2, layer 1, see the README): what Jw_cad changed."""
+        import ezjww
+        from test_jwcad_dimensions import tops
+
+        def flat(value, path=''):
+            if isinstance(value, dict):
+                for k, v in value.items():
+                    yield from flat(v, f'{path}.{k}')
+            elif isinstance(value, list):
+                for n, v in enumerate(value):
+                    yield from flat(v, f'{path}[{n}]')
+            else:
+                yield path, value
+        for name in ('sxf_random', 'sxf_random_enko'):
+            with self.subTest(name=name):
+                before, after = FIXTURES / f'{name}.jww', FIXTURES / f'{name}_gun2_sou1.jww'
+                a, b = dict(flat(ezjww.read_header(str(before)))), dict(flat(ezjww.read_header(str(after))))
+                self.assertEqual({k for k in a.keys() | b.keys() if a.get(k) != b.get(k)}, {
+                    '.write_layer_group', '.layer_groups[0].write_layer', '.layer_groups[2].write_layer',
+                    '.layer_groups[0].state', '.layer_groups[2].state',
+                    '.layer_groups[0].layers[0].state', '.layer_groups[0].layers[1].state',
+                    '.layer_groups[2].layers[0].state', '.layer_groups[2].layers[1].state'})
+                self.assertEqual((b['.write_layer_group'], b['.layer_groups[2].write_layer']), (2, 1))
+                _, old = tops(before.read_bytes()); _, new = tops(after.read_bytes())
+                self.assertEqual(len(old), len(new))
+                for (_, x), (_, y) in zip(old, new):
+                    self.assertEqual((y['base']['layer_group'], y['base']['layer']), (2, 1))
+                    expected = copy.deepcopy(x)
+                    expected['base'].update(layer_group=2, layer=1)
+                    if x['type'] != 'TEXT':
+                        expected['base']['flag'] |= 2
+                    self.assertEqual(y, expected)
+
+    def test_the_layer_tidy_moves_them_like_jwcad(self):
+        """#80: tidying the drawing after the sample Jw_cad moved (group 2, layer 1) gives Jw_cad's bytes except
+        the header (jwwkit does not touch it), Jw_cad's flag 2 and the group/layer of the six setting texts."""
+        import struct
         from jwwkit import layer_tidy
         from jwwkit.safe_edit import execute_plan
-        for name in ('sxf_random.jww', 'sxf_random_enko.jww'):
+        from test_jwcad_dimensions import tops
+        for name in ('sxf_random', 'sxf_random_enko'):
             with self.subTest(name=name):
-                sample = CadDocument.open(FIXTURES / name)
-                for i in range(len(sample.entities)):
-                    sample.set_entity_attributes(i, layer_group=1, layer=2)
-                sample.save(self.folder / ('sample_' + name))
-                target = self.folder / ('target_' + name)
-                shutil.copyfile(FIXTURES / name, target)
-                out, plan = self.folder / ('tidied_' + name), self.folder / ('plan_' + name + '.json')
-                receipt = layer_tidy.write_plan(self.folder / ('sample_' + name), target, out, plan)
+                sample = FIXTURES / f'{name}_gun2_sou1.jww'
+                target = self.folder / f'target_{name}.jww'
+                shutil.copyfile(FIXTURES / f'{name}.jww', target)
+                out, plan = self.folder / f'tidied_{name}.jww', self.folder / f'plan_{name}.json'
+                receipt = layer_tidy.write_plan(sample, target, out, plan)
                 self.assertEqual(receipt['review']['left_alone'], [])
                 execute_plan(receipt['plan']['path'], approved_sha256=receipt['plan']['sha256'])
-                self.assertEqual([entity_record(e) for e in CadDocument.open(out).entities],
-                                 [entity_record(e) for e in CadDocument.open(self.folder / ('sample_' + name)).entities])
+                got, src, want = out.read_bytes(), target.read_bytes(), sample.read_bytes()
+                self.assertEqual(len(got), len(want))
+                rec, records = tops(got)
+                end = rec['header_end']
+                self.assertEqual(got[:end], src[:end])
+                allowed = set()
+                for offset, r in records:
+                    if r['type'] == 'TEXT':
+                        allowed |= {offset + 9, offset + 10, offset + 11, offset + 12}
+                    else:
+                        allowed |= {offset + 13, offset + 14}
+                diff = {i for i in range(end, len(got)) if got[i] != want[i]}
+                self.assertTrue(diff)
+                self.assertLessEqual(diff, allowed)
+                for offset, r in records:
+                    if r['type'] != 'TEXT':
+                        self.assertEqual((r['base']['layer_group'], r['base']['layer']), (2, 1))
+                        flag, = struct.unpack_from('<H', got, offset + 13)
+                        self.assertEqual(struct.unpack_from('<H', want, offset + 13)[0], flag | 2)
 
 
 if __name__ == '__main__':
