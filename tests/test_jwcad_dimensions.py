@@ -310,6 +310,21 @@ class JwcadDimensionTests(TempDirTestCase):
         self.assertEqual(members(after), members(expected))
 
 
+class JwcadDimensionTidyTests(TempDirTestCase):
+    def test_the_layer_tidy_moves_the_jwcad_dimensions(self):
+        """#80 (kept as it was): the dimensions drawn in Jw_cad (#62) are tidied with all their elements."""
+        from jwwkit.layer_tidy import analyze
+        for sample, target in (('d2.jww', 'd1.jww'), ('d3.jww', 'd1.jww'), ('d5.jww', 'd2.jww'),
+                               ('d9.jww', 'd8.jww'), ('d11.jww', 'd10.jww')):
+            with self.subTest(sample=sample):
+                result = analyze(FIXTURES / sample, FIXTURES / target)
+                doc = CadDocument.open(FIXTURES / target)
+                self.assertEqual(result['review']['left_alone'], [])
+                dims = {i for i, e in enumerate(doc.entities) if e.entity_type == 'DIMENSION'}
+                self.assertTrue(dims)
+                self.assertLessEqual(dims, {int(k) for k in result['moves']})
+
+
 ARCHICAD = FIXTURES.parent / 'archicad_dimensions'
 ARCHICAD_SHA256 = {
     'ac2_resave.jww': 'ff0be0a0d62ef26fc459bce1d5b1edb730ef941537e528e8986bbcac424c8403',
@@ -345,34 +360,39 @@ class ArchicadDimensionTests(TempDirTestCase):
             with self.subTest(target=target):
                 src = (ARCHICAD / source).read_bytes(); want = (ARCHICAD / target).read_bytes()
                 got = self.move_all(source, f'moved_{target}', **kwargs)
-                self.assertEqual(len(got), len(want))
-                rec, records = tops(got)
-                end = rec['header_end']
-                # jwwkit does not touch the header (Jw_cad's screen state and per-save values).
-                self.assertEqual(got[:end], src[:end])
-                # In the records, only Jw_cad's selection flag (bit 2; also on the one ordinary text) and the
-                # group/layer of the six setting texts (not public elements, so not moved by this loop) differ.
-                allowed = set()
-                for offset, r in records:
-                    if r['type'] == 'TEXT' and r['text_type'] == 1:
-                        allowed |= {offset + 9, offset + 10, offset + 11, offset + 12}
-                    else:
-                        allowed |= {offset + 13, offset + 14}
-                diff = {i for i in range(end, len(got)) if got[i] != want[i]}
-                self.assertLessEqual(diff, allowed)
-                for offset, r in records:
-                    if not (r['type'] == 'TEXT' and r['text_type'] == 1):
-                        flag, = struct.unpack_from('<H', got, offset + 13)
-                        self.assertEqual(struct.unpack_from('<H', want, offset + 13)[0], flag | 2)
-                _, theirs = tops(want); _, before = tops(src)
-                dims = [(a, b, c) for (_, a), (_, b), (_, c) in zip(records, theirs, before) if a['type'] == 'DIMENSION']
-                self.assertEqual(len(dims), 8)
-                for mine, jw, orig in dims:
-                    self.assertEqual((mine['base']['layer_group'], mine['base']['layer']),
-                                     (jw['base']['layer_group'], jw['base']['layer']))
-                    self.assertEqual(mine['base']['pen_style'], 0)   # kept, as Jw_cad keeps it
-                    self.assertEqual(members(mine), members(orig))
-                    self.assertEqual(members(mine), members(jw))
+                self.assert_like_jwcad(got, src, want)
+
+    def assert_like_jwcad(self, got, src, want):
+        """got (jwwkit moved src) equals want (Jw_cad moved src) except the header, flag 2 of Jw_cad and the
+        group/layer of the setting texts."""
+        self.assertEqual(len(got), len(want))
+        rec, records = tops(got)
+        end = rec['header_end']
+        # jwwkit does not touch the header (Jw_cad's screen state and per-save values).
+        self.assertEqual(got[:end], src[:end])
+        # In the records, only Jw_cad's selection flag (bit 2; also on the one ordinary text) and the
+        # group/layer of the six setting texts (not public elements, so not moved by this loop) differ.
+        allowed = set()
+        for offset, r in records:
+            if r['type'] == 'TEXT' and r['text_type'] == 1:
+                allowed |= {offset + 9, offset + 10, offset + 11, offset + 12}
+            else:
+                allowed |= {offset + 13, offset + 14}
+        diff = {i for i in range(end, len(got)) if got[i] != want[i]}
+        self.assertLessEqual(diff, allowed)
+        for offset, r in records:
+            if not (r['type'] == 'TEXT' and r['text_type'] == 1):
+                flag, = struct.unpack_from('<H', got, offset + 13)
+                self.assertEqual(struct.unpack_from('<H', want, offset + 13)[0], flag | 2)
+        _, theirs = tops(want); _, before = tops(src)
+        dims = [(a, b, c) for (_, a), (_, b), (_, c) in zip(records, theirs, before) if a['type'] == 'DIMENSION']
+        self.assertEqual(len(dims), 8)
+        for mine, jw, orig in dims:
+            self.assertEqual((mine['base']['layer_group'], mine['base']['layer']),
+                             (jw['base']['layer_group'], jw['base']['layer']))
+            self.assertEqual(mine['base']['pen_style'], 0)   # kept, as Jw_cad keeps it
+            self.assertEqual(members(mine), members(orig))
+            self.assertEqual(members(mine), members(jw))
 
     def dimensions(self, source='ac2_resave.jww'):
         doc = CadDocument.open(ARCHICAD / source)
@@ -480,17 +500,104 @@ class ArchicadDimensionTests(TempDirTestCase):
         direct = self.move_all('ac2_resave.jww', 'direct.jww', layer_group=1, layer=2)
         self.assertEqual((self.folder / 'planned.jww').read_bytes(), direct)
 
-    def test_the_layer_tidy_leaves_them_alone_as_unsupported(self):
-        """layer_tidy matches by compare_drawings, which does not support the outer linetype 0 of these dimensions
-        ('Unverified standard line style number'): they are listed and left alone; the other elements move."""
-        from jwwkit.layer_tidy import analyze
-        result = analyze(ARCHICAD / 'ac2_gun1_sou2.jww', ARCHICAD / 'ac2_resave.jww')
+    def test_the_layer_tidy_moves_them_like_jwcad(self):
+        """#80: compare_drawings takes this shape, so layer_tidy moves the dimensions too (before #80 they were left
+        alone as unsupported). Tidying after a sample Jw_cad moved gives Jw_cad's bytes, as the direct move does."""
+        from jwwkit import layer_tidy
+        from jwwkit.safe_edit import execute_plan
+        for sample, target in (('ac2_gun1_sou2.jww', 'ac2_resave.jww'), ('ac2_sou3.jww', 'ac2_resave.jww'),
+                               ('ac2_gun2.jww', 'ac2_resave.jww'), ('ac2_modoshi.jww', 'ac2_gun1_sou2.jww')):
+            with self.subTest(sample=sample):
+                out, plan = self.folder / f'tidied_{sample}', self.folder / f'plan_{sample}.json'
+                receipt = layer_tidy.write_plan(ARCHICAD / sample, ARCHICAD / target, out, plan)
+                self.assertEqual(receipt['review']['left_alone'], [])
+                doc, dims = self.dimensions(target)
+                self.assertLessEqual(set(dims), {int(k) for k in layer_tidy.analyze(ARCHICAD / sample, ARCHICAD / target)['moves']})
+                execute_plan(receipt['plan']['path'], approved_sha256=receipt['plan']['sha256'])
+                self.assert_like_jwcad(out.read_bytes(), (ARCHICAD / target).read_bytes(), (ARCHICAD / sample).read_bytes())
+
+    def test_the_comparison_takes_this_shape(self):
+        from jwwkit.drawing_comparison import compare_drawings
+        same = compare_drawings(ARCHICAD / 'ac2_resave.jww', ARCHICAD / 'ac2_resave.jww')
+        self.assertTrue(same['complete'])
+        self.assertEqual(same['summary']['unchanged'], len(CadDocument.open(ARCHICAD / 'ac2_resave.jww').entities))
+        moved = compare_drawings(ARCHICAD / 'ac2_resave.jww', ARCHICAD / 'ac2_gun1_sou2.jww')
+        self.assertEqual(moved['unsupported'], [])
+        _, dims = self.dimensions()
+        for match in moved['matches']:
+            if match['left_indices'][0] in dims:
+                self.assertEqual(match['category'], 'attributes_changed')
+                fields = {c['field'] for c in match['attribute_changes']}
+                self.assertEqual(fields, {'.layer_group', '.layer', '.flag'})   # the outer record only, as Jw_cad
+        self.assertEqual(sum(m['left_indices'][0] in dims for m in moved['matches']), len(dims))
+
+    def test_the_comparison_keeps_its_bounds_for_this_shape(self):
+        """Out of the shape stays unsupported; the auxiliary positions and the value text take part in the match."""
+        from dataclasses import replace
+        from jwwkit.drawing_comparison import _rows, _scope, _geometry
+        from jwwkit._comparison_composites import changes
+        from jwwkit.model.common_entities import model_entity
+
+        def rows_with(change):
+            doc, dims = self.dimensions()
+            record = entity_record(doc.entities[dims[0]]); change(record)
+            updated = model_entity(record)
+            entities = list(doc.entities)
+            entities[dims[0]] = replace(entities[dims[0]], attributes=updated.attributes, geometry=updated.geometry)
+            doc.entities = tuple(entities)
+            return _rows(doc, _scope(None), 'real', (0, 0, 0)), dims[0]
+        plain, i = rows_with(lambda r: None)
+        self.assertEqual(plain[i]['status'], 'supported')
+        self.assertTrue(plain[i]['comparison_attributes']['archicad_dimension_shape'])
+
+        def one_aux_moved(r):
+            r['aux_lines'][0]['start_x'] += 1.0
+        def other_flag(r):
+            r['base']['flag'] = 0
+        def aux_point_linetype(r):
+            r['aux_points'][0]['base']['pen_style'] = 0
+        for name, change in (('one auxiliary line moved', one_aux_moved), ('outer flag 0', other_flag),
+                             ('auxiliary point linetype 0', aux_point_linetype)):
+            with self.subTest(case=name):
+                rows, i = rows_with(change)
+                self.assertEqual(rows[i]['status'], 'unsupported')
+                self.assertEqual(rows[i]['reason'], 'Unverified standard line style number')
+
+        def all_aux_moved(r):
+            for c in r['aux_lines']:
+                c['start_x'] += 1.0; c['end_x'] += 1.0
+            for c in r['aux_points']:
+                c['x'] += 1.0
+        def value(r):
+            r['text']['content'] = r['text']['content'] + '0'
+        # Auxiliaries off the dimension line are not this shape (the line stays here): unsupported.
+        rows, i = rows_with(all_aux_moved)
+        self.assertEqual(rows[i]['status'], 'unsupported')
+        # Auxiliary positions are compared, from either side: one auxiliary line moved in the comparison rows.
+        left, i = rows_with(lambda r: None)
+        right, _ = rows_with(lambda r: None)
+        moved_aux = right[i]['children'][2]
+        moved_aux['comparison_geometry']['points'] = [[x + 1.0, y] for x, y in moved_aux['comparison_geometry']['points']]
+        self.assertIsNotNone(_geometry(left[i], left[i], 0.0, 0.0))
+        self.assertIsNone(_geometry(left[i], right[i], 0.0, 0.0))
+        self.assertIsNone(_geometry(right[i], left[i], 0.0, 0.0))
+        # The value text is compared: a different value is a text change (layer_tidy leaves it as content_differs).
+        changed, i = rows_with(value)
+        errors = _geometry(left[i], changed[i], 0.0, 0.0)
+        self.assertIsNotNone(errors)
+        _, contents, _ = changes(left[i], changed[i], errors, 0.0)
+        self.assertEqual([c['field'] for c in contents], ['.text.content'])
+
+    def test_an_outer_linetype_changed_to_1_is_an_ordinary_dimension(self):
+        from jwwkit.drawing_comparison import compare_drawings
         doc, dims = self.dimensions()
-        left = {x['index']: x for x in result['review']['left_alone']}
-        self.assertEqual(sorted(i for i, x in left.items() if x['type'] == 'DIMENSION'), dims)
-        self.assertTrue(all(left[i]['kind'] == 'unsupported' for i in dims))
-        self.assertFalse(set(dims) & {int(k) for k in result['moves']})
-        self.assertTrue(result['moves'])
+        doc.set_entity_attributes(dims[0], linetype=1)
+        doc.save(self.folder / 'linetype1.jww')
+        result = compare_drawings(self.folder / 'linetype1.jww', self.folder / 'linetype1.jww')
+        self.assertTrue(result['complete'])
+        row = result['left_entities'][dims[0]]
+        self.assertNotIn('archicad_dimension_shape', row['comparison_attributes'])
+        self.assertTrue(result['left_entities'][dims[1]]['comparison_attributes']['archicad_dimension_shape'])
 
     def test_a_changed_outer_linetype_is_not_this_shape(self):
         """The samples all have the outer linetype 0. After a linetype-only change (kept from 0.5.1), the group/layer

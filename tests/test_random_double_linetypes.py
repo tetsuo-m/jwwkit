@@ -353,12 +353,68 @@ class RandomDoubleLinetypeTests(TempDirTestCase):
         again = styles(CadDocument.open(self.folder / 'hatch.jww'))
         self.assertEqual(again, [('LINE', 11)] * len(lines))
 
-    def test_the_drawing_comparison_still_reports_them_unsupported(self):
-        """compare_drawings is not changed here (#80)."""
-        from jwwkit.drawing_comparison import compare_drawings
-        path = FIXTURES / 'sxf_random.jww'
-        result = compare_drawings(path, path)
-        self.assertEqual(len([u for u in result['unsupported'] if u['side'] == 'left']), 9)
+    def test_the_drawing_comparison_takes_them_in_the_same_range(self):
+        """#80: compare_drawings takes 11-19 where #68 accepts them (before #80 they were reported unsupported)."""
+        from dataclasses import replace
+        from unittest import mock
+        from jwwkit.drawing_comparison import compare_drawings, _rows, _scope
+        from jwwkit.model.common_entities import model_entity
+        import jwwkit.model.preflight as preflight
+        for name in ('sxf_random.jww', 'sxf_random_enko.jww'):
+            with self.subTest(name=name):
+                result = compare_drawings(FIXTURES / name, FIXTURES / name)
+                self.assertTrue(result['complete'])
+                self.assertEqual(result['summary']['unchanged'], len(CadDocument.open(FIXTURES / name).entities))
+
+        def unsupported(doc):
+            return [(r['type'], r['reason']) for r in _rows(doc, _scope(None), 'real', (0, 0, 0)) if r['status'] != 'supported']
+
+        def with_record(doc, index, change):
+            record = entity_record(doc.entities[index]); change(record)
+            updated = model_entity(record)
+            entities = list(doc.entities)
+            entities[index] = replace(entities[index], attributes=updated.attributes, geometry=updated.geometry)
+            doc.entities = tuple(entities)
+            return doc
+        # Out of the range, as before: v600, a dimension part, a block child.
+        v600 = CadDocument.open(fixture(600))
+        line = next(i for i, e in enumerate(v600.entities) if e.entity_type == 'LINE')
+        v600 = with_record(v600, line, lambda r: r['base'].__setitem__('pen_style', 11))
+        self.assertIn(('LINE', 'Unverified standard line style number'), unsupported(v600))
+        dims = CadDocument.open(Path(__file__).resolve().parent / 'fixtures' / 'jwcad_dimensions' / 'd1.jww')
+        index = next(i for i, e in enumerate(dims.entities) if e.entity_type == 'DIMENSION')
+        dims = with_record(dims, index, lambda r: r['line']['base'].__setitem__('pen_style', 11))
+        self.assertEqual(unsupported(dims)[0][0], 'DIMENSION')
+        self.assertIn('Unverified standard line style number', unsupported(dims)[0][1])
+
+        def widened(document, kind, *, version=None, nested=False):
+            return kind in preflight.EXTENDED_KINDS
+        with mock.patch.object(preflight, 'extended_linetypes', widened):
+            built = CadDocument.open(FIXTURES / 'sxf_random.jww')
+            built.replace_entities_with_block([0], 'KIGOU', base_point=(0, 0))
+            built.save(self.folder / 'block.jww')
+        block = CadDocument.open(self.folder / 'block.jww')
+        self.assertEqual([t for t, _ in unsupported(block)], ['BLOCK'])
+
+    def test_the_layer_tidy_moves_them(self):
+        """#80: a sample made by moving every element to group 1, layer 2 (here with jwwkit): tidying the drawing
+        after it gives the sample's elements."""
+        from jwwkit import layer_tidy
+        from jwwkit.safe_edit import execute_plan
+        for name in ('sxf_random.jww', 'sxf_random_enko.jww'):
+            with self.subTest(name=name):
+                sample = CadDocument.open(FIXTURES / name)
+                for i in range(len(sample.entities)):
+                    sample.set_entity_attributes(i, layer_group=1, layer=2)
+                sample.save(self.folder / ('sample_' + name))
+                target = self.folder / ('target_' + name)
+                shutil.copyfile(FIXTURES / name, target)
+                out, plan = self.folder / ('tidied_' + name), self.folder / ('plan_' + name + '.json')
+                receipt = layer_tidy.write_plan(self.folder / ('sample_' + name), target, out, plan)
+                self.assertEqual(receipt['review']['left_alone'], [])
+                execute_plan(receipt['plan']['path'], approved_sha256=receipt['plan']['sha256'])
+                self.assertEqual([entity_record(e) for e in CadDocument.open(out).entities],
+                                 [entity_record(e) for e in CadDocument.open(self.folder / ('sample_' + name)).entities])
 
 
 if __name__ == '__main__':
