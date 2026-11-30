@@ -27,6 +27,37 @@ def _json(value):
     return json.dumps(value, ensure_ascii=True, sort_keys=True, allow_nan=False, separators=(',', ':'))
 
 
+def _check_json(value):
+    """#88: the check that _json(value) succeeds, without holding the whole text. The same encoder runs on one part
+    at a time in the order _json writes them (the sorted keys of the top mapping; the items of a list in order), so
+    the first failing part raises the same error as _json(value) would."""
+    if not (isinstance(value, dict) and all(type(k) is str for k in value)):
+        _json(value)
+        return
+    for key in sorted(value):
+        item = value[key]
+        if isinstance(item, (list, tuple)):
+            for part in item:
+                _json(part)
+        else:
+            _json(item)
+
+
+def _early(func):
+    """#88: run now, keep the value or the error for the place where it was computed before."""
+    try:
+        return True, func()
+    except Exception as exc:
+        return False, exc
+
+
+def _late(outcome):
+    ok, value = outcome
+    if not ok:
+        raise value
+    return value
+
+
 def _finite(value, name):
     if type(value) not in (int, float) or not math.isfinite(value):
         raise ValueError(name + ' must be finite and not bool')
@@ -84,7 +115,9 @@ def _archicad_dimension(doc, entity):
     return archicad_dimension_shape(doc, entity_record(entity))
 
 
-def _rows(doc, scope, units, transform, *, _entities=None, _scale=None, _stack=(), _budget=None):
+def _rows(doc, scope, units, transform, *, _entities=None, _scale=None, _stack=(), _budget=None, _copy=True):
+    # _copy=False (#88, compare_drawings only): the rows use the drawing's geometry and record without copying them.
+    # The comparison only reads them, and compare_drawings lets the drawing go before it returns.
     from jwwkit.model.common_entities import model_entity
     from jwwkit._comparison_composites import enrich
     if _budget is None:_budget=[0]
@@ -100,9 +133,9 @@ def _rows(doc, scope, units, transform, *, _entities=None, _scale=None, _stack=(
             continue
         _budget[0]+=1
         if _budget[0]>200000:raise ValueError('Composite expansion exceeds 200000 records; narrow scope')
-        g = copy.deepcopy(dict(entity.geometry)); kind = entity.entity_type
+        g = copy.deepcopy(dict(entity.geometry)) if _copy else dict(entity.geometry); kind = entity.entity_type
         row = dict(index=index, source_index=entity.source_index, type=kind, attributes=base,
-                   geometry_paper_mm=g, raw_record=copy.deepcopy(entity.raw), status='supported')
+                   geometry_paper_mm=g, raw_record=copy.deepcopy(entity.raw) if _copy else entity.raw, status='supported')
         rows.append(row)
         if kind not in _SUPPORTED or (kind == 'TEXT' and g['content'].startswith('^@BM')):
             row.update(status='unsupported', reason='Initial comparison excludes this root type or image dependency')
@@ -118,7 +151,7 @@ def _rows(doc, scope, units, transform, *, _entities=None, _scale=None, _stack=(
         if kind in ('DIMENSION','BLOCK','SOLID','CIRCLE_SOLID'):
             def children(records, child_scale, child_transform=transform, stack=_stack):
                 return _rows(doc,_scope(None),units,child_transform,_entities=[model_entity(r) for r in records],
-                             _scale=child_scale,_stack=stack,_budget=_budget)
+                             _scale=child_scale,_stack=stack,_budget=_budget,_copy=_copy)
             try:
                 pts,lengths,angles,anchor,extra,content=enrich(doc,row,scale,transform,point,children,_stack)
             except ValueError as exc:
@@ -328,7 +361,22 @@ def compare_drawings(left, right, *, left_scope=None, right_scope=None, units='r
     sa,sb=_scope(left_scope),_scope(right_scope)
     paths=[Path(left).resolve(),Path(right).resolve()];hashes=[_hash(p) for p in paths]
     docs=[CadDocument.open(p) for p in paths]
-    ra,rb=_rows(docs[0],sa,units,(0,0,0)),_rows(docs[1],sb,units,tr)
+    ra,rb=_rows(docs[0],sa,units,(0,0,0),_copy=False),_rows(docs[1],sb,units,tr,_copy=False)
+    # #88: what only the drawings give is taken now, and the drawings are let go before the matching. A value or an
+    # error is used at the place where it was computed before, so the result and the first error stay the same.
+    early_settings=_early(lambda:_settings(docs[0],docs[1],sa,sb))
+    def outside_references(doc,rows):
+        used=set()
+        def visit(r):
+            if r['status']=='supported' and r['type']=='BLOCK':used.add(r['definition_identity']['number'])
+            for child in r.get('children',[]):visit(child)
+        for row in rows:visit(row)
+        return [copy.deepcopy(d) for d in doc._source_records['block_defs'] if d['number'] not in used]
+    early_outside=_early(lambda:{side:outside_references(doc,rows) for side,doc,rows in zip(('left','right'),docs,(ra,rb))})
+    early_versions=_early(lambda:[d.version for d in docs])
+    early_scales=_early(lambda:[[dict(group=g,scale=d.get_group_scale(g)) for g in sc['groups']] for d,sc in zip(docs,(sa,sb))])
+    early_headers=_early(lambda:[dict(sha256=hashlib.sha256(d._source_bytes[:d._source_records['header_end']]).hexdigest()) for d in docs])
+    docs=None
     aa={r['index']:r for r in ra if r['status']=='supported'};bb={r['index']:r for r in rb if r['status']=='supported'}
     remaining_a=set(aa);remaining_b=set(bb);matches=[];ambiguous=[];partial=[]
     def add(ids,jds,kind='one_to_one',geometry_errors=None):
@@ -393,7 +441,7 @@ def compare_drawings(left, right, *, left_scope=None, right_scope=None, units='r
                 remaining_a.difference_update(ids);remaining_b.difference_update(jds)
     deleted=sorted(remaining_a);added=sorted(remaining_b)
     unsupported=[dict(side=side,index=r['index'],type=r['type'],reason=r['reason']) for side,rs in [('left',ra),('right',rb)] for r in rs if r['status']=='unsupported']
-    settings=_settings(docs[0],docs[1],sa,sb)
+    settings=_late(early_settings)
     if hashes!=[_hash(p) for p in paths]:raise ValueError('Input changed during comparison; discard result')
     counts=Counter(m['category'] for m in matches)
     summary={k:counts[k] for k in ('unchanged','attributes_changed','text_changed')};summary.update(added=len(added),deleted=len(deleted),ambiguous_components=len(ambiguous),partial_line_components=len(partial),unsupported_elements=len(unsupported),settings_changed_fields=len(settings),line_partition_equivalent=sum(m['correspondence']=='line_partition_equivalent' for m in matches))
@@ -410,23 +458,17 @@ def compare_drawings(left, right, *, left_scope=None, right_scope=None, units='r
     assert sum(classified_left.values())==len(ra) and sum(classified_right.values())==len(rb)
     from jwwkit._comparison_composites import definitions_report
     definition_report=definitions_report(ra,rb,pt,math.radians(at),st)
-    def outside_references(doc,rows):
-        used=set()
-        def visit(r):
-            if r['status']=='supported' and r['type']=='BLOCK':used.add(r['definition_identity']['number'])
-            for child in r.get('children',[]):visit(child)
-        for row in rows:visit(row)
-        return [copy.deepcopy(d) for d in doc._source_records['block_defs'] if d['number'] not in used]
-    definition_report['outside_selected_references']={side:outside_references(doc,rows) for side,doc,rows in zip(('left','right'),docs,(ra,rb))}
+    definition_report['outside_selected_references']=_late(early_outside)
+    versions=_late(early_versions)
     result=dict(schema=1,kind='independent_JWW_comparison',complete=not (unsupported or ambiguous or partial or definition_report['ambiguous']),
-        inputs=[dict(side=s,path=str(p),sha256=h,version=d.version) for s,p,h,d in zip(('left','right'),paths,hashes,docs)],
+        inputs=[dict(side=s,path=str(p),sha256=h,version=v) for s,p,h,v in zip(('left','right'),paths,hashes,versions)],
         options=dict(left_scope=sa,right_scope=sb,units=units,position_tolerance=pt,angle_tolerance_degrees=at,text_size_tolerance_paper_mm=st,right_transform=dict(rotation_degrees=tr[0],translation=list(tr[1:])),line_coverage=line_coverage),
         summary=summary,element_accounting=dict(left=dict(classified_left),right=dict(classified_right),left_selected=len(ra),right_selected=len(rb)),matches=sorted(matches,key=lambda r:(r['left_indices'],r['right_indices'])),added=added,deleted=deleted,
         ambiguous=ambiguous,partial_lines=partial,unsupported=unsupported,settings_differences=settings,definitions=definition_report,
         left_entities=ra,right_entities=rb,A_difference_indices=sorted(differences_a),B_difference_indices=sorted(differences_b),
-        group_scale_tables=[[dict(group=g,scale=d.get_group_scale(g)) for g in sc['groups']] for d,sc in zip(docs,(sa,sb))],
+        group_scale_tables=_late(early_scales),
         settings_scope_unpaired_groups=sorted(set(sa['groups'])^set(sb['groups'])),
-        header_observations=[dict(sha256=hashlib.sha256(d._source_bytes[:d._source_records['header_end']]).hexdigest()) for d in docs],
+        header_observations=_late(early_headers),
         limitations=['Complete refers only to selected supported scope, not byte/rendering equivalence.',
             'Images, unverified dimension modes/fill representations and unresolved/cyclic block dependencies remain unsupported.',
             'Definitions reachable from selected references are compared structurally in local paper-mm; orphan definitions are outside scope.',
@@ -434,7 +476,7 @@ def compare_drawings(left, right, *, left_scope=None, right_scope=None, units='r
             'Unknown global header settings and standard/random/double-length linetype/print state are not semantically decoded; header hashes only.',
             'Group/layer settings compared at common selected group/layer numbers; no inferred group mapping.',
             'No implicit flag/Unicode normalization; no original drawing changes or review JWW generation.'])
-    _json(result)
+    _check_json(result)
     return result
 
 
