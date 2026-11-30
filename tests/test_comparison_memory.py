@@ -103,10 +103,13 @@ class ComparisonMemoryTests(unittest.TestCase):
         doc = CadDocument.open(PAIRS[2][0])
         copied = dc._rows(doc, dc._scope(None), 'real', (0, 0, 0))
         shared = dc._rows(doc, dc._scope(None), 'real', (0, 0, 0), _copy=False)
+        self.assertTrue(copied)
+        self.assertEqual(len(copied), len(shared))
         for row, again, entity in zip(copied, shared, doc.entities):
             self.assertIsNot(row['raw_record'], entity.raw)
             self.assertEqual(row['raw_record'], entity.raw)
             self.assertIs(again['raw_record'], entity.raw)
+            self.assertEqual(row['geometry_paper_mm'], again['geometry_paper_mm'])
         self.assertEqual(dc._json(copied), dc._json(shared))
 
     def test_the_final_check_raises_the_first_error_of_the_whole_text(self):
