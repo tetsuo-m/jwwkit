@@ -518,8 +518,8 @@
     },
     {
       "path": "src/jwwkit/model/editing.py",
-      "size": 28251,
-      "sha256": "64131fb92143c74bb5098f95aaf9a7492131ae74884b4b2764ffebe0cf957f82"
+      "size": 28252,
+      "sha256": "1f8538698506cd17906e12117bae7c057f7a0d40ba8845371407a297dc47b772"
     },
     {
       "path": "src/jwwkit/model/group_audit.py",
@@ -713,8 +713,8 @@
     },
     {
       "path": "src/jwwkit/safe_edit.py",
-      "size": 39612,
-      "sha256": "0b50598388a52addd3e726d53f6b7d65cf880ea985c0bbb95305af4b52472a31"
+      "size": 39624,
+      "sha256": "7a46dde80bb695d4ddd1da46ed0592796e607f9efa6cac4fb30aec83ab944b26"
     },
     {
       "path": "src/jwwkit/spatial_search.py",
@@ -1198,8 +1198,8 @@
     },
     {
       "path": "tests/test_batch_commit.py",
-      "size": 7897,
-      "sha256": "47e934296b695e28a7919ce5950ff0736cfbcb0203321db5599ed8a3fe437496"
+      "size": 10234,
+      "sha256": "ad9d6cd00ebe13a0035f2c97360c6bcc754c5dc1aa92f897eb92a11893b6b160"
     },
     {
       "path": "tests/test_block_definition_limit.py",
