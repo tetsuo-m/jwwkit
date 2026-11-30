@@ -10,6 +10,7 @@ _OLD_OPS=frozenset(('set_text','move_entities','set_entity_attributes','delete_e
 _ADD_OPS=frozenset(('add_line','add_text','add_circle','add_arc','add_point','add_circle_solid','add_solid'))
 _GROUP_OPS=frozenset(('set_layer_name','set_group_name','set_group_scale','set_group_state','set_layer_state','set_write_target'))
 _SINGLE_OPS=frozenset(('set_text','set_entity_attributes','set_dimension_text','set_block_layer_priority'))
+from jwwkit.model.editing import ATTRIBUTE_KEYWORDS as _ATTRIBUTE_KEYWORDS
 _IMAGE_OPS=frozenset(('add_image','delete_image','replace_image'))  # embedded images (#57)
 _OPS=_OLD_OPS|_ADD_OPS|_GROUP_OPS|_IMAGE_OPS|{'set_dimension_text','set_block_layer_priority','add_block_definition','place_block','align_two_points','import_group'}
 _NEW_ENTITY_OPS=_ADD_OPS|{'copy_entities','place_jws','place_block','import_group','add_image'}
@@ -435,7 +436,12 @@ def _apply_edit_actions(cad,plan,*,import_results=None,operation_results=None):
             chosen=alias_indices(a['indices'])
             if op in _SINGLE_OPS or op in ('delete_entity','move_entity','recalculate_text_endpoint','delete_image','replace_image'):
                 if op in _COMMON_EXTRA_OPS:_require(len(chosen)==1,'Single method requires one resolved target')
-                for i in chosen:invoke(op,i,**kw)
+                if op=='set_entity_attributes' and operation_results is None and set(kw)<=_ATTRIBUTE_KEYWORDS:
+                    # #76: the same one-element change in the same order, the element list stored once at the end.
+                    from jwwkit.model.editing import _set_attributes_in_order
+                    if chosen:cad._require_editable();_set_attributes_in_order(cad,chosen,**kw)
+                else:
+                    for i in chosen:invoke(op,i,**kw)
             else:
                 result=invoke(op,chosen,**kw)
                 if op=='align_two_points':
