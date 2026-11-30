@@ -38,8 +38,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size": 44651,
-      "sha256": "5fc747dd915adeb2ab5c30a2eb642b8111cab68b51abdae6c64512e4f3cdf659"
+      "size": 44900,
+      "sha256": "0eb7fc4acedb2492b31d087fe3c167048d3d3f65146adbab498617990a40e7fa"
     },
     {
       "path": "CLAUDE.md",
@@ -1233,8 +1233,8 @@
     },
     {
       "path": "tests/test_comparison_memory.py",
-      "size": 4579,
-      "sha256": "3a0921f2f7d48d4540a4ec9dff988dd147fcb35dc659412056e2393f17a21897"
+      "size": 7981,
+      "sha256": "d1f334e8d0dcea7d262359d060cfab504b7cfba14edb420341b8dda9823b0aeb"
     },
     {
       "path": "tests/test_corpus_check.py",
@@ -1438,8 +1438,8 @@
     },
     {
       "path": "VERIFICATION.md",
-      "size": 128297,
-      "sha256": "64915168bbae5e21c9e55e0d727403aded4d0189437d577cad95881f025f3354"
+      "size": 131084,
+      "sha256": "7170ab37d87389dfe524190a3d202a4b7e0c883fd9b59ad3907b14d0963b01a3"
     }
   ]
 }
