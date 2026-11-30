@@ -43,12 +43,71 @@ class ComparisonMemoryTests(unittest.TestCase):
                     dc._rows = original
                 self.assertEqual(now, before)
 
-    def test_the_drawings_are_not_held_by_the_result(self):
-        """With no copies, the rows hold the drawing's records; still nothing of the drawing is changed by a
-        comparison, and a second comparison gives the same text."""
-        left, right = PAIRS[2]
-        first = dc._json(dc.compare_drawings(left, right))
-        self.assertEqual(dc._json(dc.compare_drawings(left, right)), first)
+    def test_the_drawings_are_let_go_before_the_matching(self):
+        """Both opened drawings are gone (no reference left) when the matching starts, and after the return."""
+        import weakref
+        original_open, original_signature = dc.CadDocument.open, dc._signature
+        opened, alive_at_matching = [], []
+
+        class Opener:
+            @staticmethod
+            def open(*args, **kwargs):
+                doc = original_open(*args, **kwargs)
+                opened.append(weakref.ref(doc))
+                return doc
+
+        def signature(row):
+            if not alive_at_matching:
+                alive_at_matching.append([r() is not None for r in opened])
+            return original_signature(row)
+        real = dc.CadDocument
+        dc.CadDocument, dc._signature = Opener, signature
+        try:
+            for left, right in PAIRS:
+                with self.subTest(left=left.name, right=right.name):
+                    opened.clear(); alive_at_matching.clear()
+                    result = dc.compare_drawings(left, right)
+                    self.assertEqual(len(opened), 2)
+                    self.assertEqual(alive_at_matching, [[False, False]])
+                    self.assertTrue(all(r() is None for r in opened))
+                    del result
+        finally:
+            dc.CadDocument, dc._signature = real, original_signature
+
+    def test_unused_block_definitions_are_reported_as_before(self):
+        """outside_selected_references (taken before the matching now): the definitions no selected reference uses,
+        in the drawing's order, as before; here one placed and two unused ones."""
+        import tempfile
+        from jwwkit import CadDocument
+        from jwwkit.model.line import Line
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder).resolve() / 'blocks.jww'
+            doc = CadDocument.open(FIXTURES / 'jwcad_saved' / 'jwcad10036_save_v700.jww')
+            numbers = [doc.add_block_definition(f'B{n}', [Line((0, 0), (n + 1, 0))]).number for n in range(3)]
+            doc.place_block(numbers[1], (10, 10))
+            doc.save(path)
+            result = dc.compare_drawings(path, path)
+            saved = CadDocument.open(path)
+            used = {numbers[1]}
+            expected = [d for d in saved._source_records['block_defs'] if d['number'] not in used
+                        and d['number'] not in {e.geometry.get('def_number') for e in saved.entities if e.entity_type == 'BLOCK'}]
+            outside = result['definitions']['outside_selected_references']
+            self.assertTrue(outside['left'])
+            self.assertEqual(outside['left'], expected)
+            self.assertEqual(outside['right'], expected)
+            self.assertEqual({d['number'] for d in outside['left']} & {numbers[0], numbers[2]}, {numbers[0], numbers[2]})
+
+    def test_rows_are_copied_by_default(self):
+        """layer_tidy calls _rows itself and keeps using its drawing: the default still copies the records."""
+        from jwwkit import CadDocument
+        doc = CadDocument.open(PAIRS[2][0])
+        copied = dc._rows(doc, dc._scope(None), 'real', (0, 0, 0))
+        shared = dc._rows(doc, dc._scope(None), 'real', (0, 0, 0), _copy=False)
+        for row, again, entity in zip(copied, shared, doc.entities):
+            self.assertIsNot(row['raw_record'], entity.raw)
+            self.assertEqual(row['raw_record'], entity.raw)
+            self.assertIs(again['raw_record'], entity.raw)
+        self.assertEqual(dc._json(copied), dc._json(shared))
 
     def test_the_final_check_raises_the_first_error_of_the_whole_text(self):
         good = dict(b=[1, 2.5, 'x'], a=dict(z=None, y=[True]), c='text')
@@ -62,6 +121,10 @@ class ComparisonMemoryTests(unittest.TestCase):
             [math.nan, object()],
             dict(a=(1, set())),
         ]
+        loop = []; loop.append(loop)
+        cases.append(dict(a=[1, loop]))                     # a circular reference
+        back = dict(x=1); back['b'] = [back]
+        cases.append(back)                                  # a reference back to the top mapping
         for value in cases:
             with self.subTest(value=repr(value)[:60]):
                 expected = error_of(lambda: dc._json(value))
