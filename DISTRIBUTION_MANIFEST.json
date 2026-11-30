@@ -1198,8 +1198,8 @@
     },
     {
       "path": "tests/test_batch_commit.py",
-      "size": 10234,
-      "sha256": "ad9d6cd00ebe13a0035f2c97360c6bcc754c5dc1aa92f897eb92a11893b6b160"
+      "size": 11858,
+      "sha256": "af355cb41a3e0812da7195bf621c896793ab7ef83756f4446aa58ee2c1835db3"
     },
     {
       "path": "tests/test_block_definition_limit.py",
