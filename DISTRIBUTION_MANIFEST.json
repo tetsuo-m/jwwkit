@@ -1233,8 +1233,8 @@
     },
     {
       "path": "tests/test_comparison_memory.py",
-      "size": 7981,
-      "sha256": "d1f334e8d0dcea7d262359d060cfab504b7cfba14edb420341b8dda9823b0aeb"
+      "size": 8147,
+      "sha256": "2e0ec752ee7eb7d53bde3add6d6c7ad41a40bc298f190858cecb3b8b6c500573"
     },
     {
       "path": "tests/test_corpus_check.py",
@@ -1438,8 +1438,8 @@
     },
     {
       "path": "VERIFICATION.md",
-      "size": 131084,
-      "sha256": "7170ab37d87389dfe524190a3d202a4b7e0c883fd9b59ad3907b14d0963b01a3"
+      "size": 131464,
+      "sha256": "2c87c0e046b46777d74dc1ee2a0007583ee87b4c46221a7543375c7dababd4d7"
     }
   ]
 }
