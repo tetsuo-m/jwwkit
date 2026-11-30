@@ -438,8 +438,8 @@ def _apply_edit_actions(cad,plan,*,import_results=None,operation_results=None):
                 if op in _COMMON_EXTRA_OPS:_require(len(chosen)==1,'Single method requires one resolved target')
                 if op=='set_entity_attributes' and operation_results is None and set(kw)<=_ATTRIBUTE_KEYWORDS:
                     # #76: the same one-element change in the same order, the element list stored once at the end.
-                    from jwwkit.model.editing import set_entities_attributes
-                    cad._require_editable();set_entities_attributes(cad,chosen,**kw)
+                    from jwwkit.model.editing import _set_attributes_in_order
+                    if chosen:cad._require_editable();_set_attributes_in_order(cad,chosen,**kw)
                 else:
                     for i in chosen:invoke(op,i,**kw)
             else:

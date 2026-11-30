@@ -1,13 +1,16 @@
 """#76: move_entities and the plan's set_entity_attributes check every element in order and store the element list
 once at the end. Same results, same refusals (first refused element, same error), and nothing changes on a refusal."""
 import unittest
+from pathlib import Path
 from dataclasses import replace
 
 from jwwkit import CadDocument
 from jwwkit.model.common_entities import model_entity
-from jwwkit.model.editing import entity_record, set_entities_attributes
+from jwwkit.model.editing import entity_record, _set_attributes_in_order
 from jwwkit.safe_edit import execute_plan, write_plan
 from test_v600_schema700 import TempDirTestCase, fixture
+
+ARCHICAD = Path(__file__).resolve().parent / 'fixtures' / 'archicad_dimensions'
 
 
 def with_record(doc, index, change):
@@ -21,16 +24,19 @@ def with_record(doc, index, change):
 
 
 class BatchCommitTests(TempDirTestCase):
-    def drawing(self, texts_at=()):
-        """The v700 Jw_cad sample with 8 more lines (and texts at the given positions among them), saved and reopened."""
+    def drawing(self, texts_at=(), solids_at=()):
+        """The v700 Jw_cad sample with 8 more lines (texts and circular solids at the given positions among them),
+        saved and reopened."""
         doc = CadDocument.open(fixture(700))
         start = len(doc.entities)
         for n in range(8):
             if n in texts_at:
                 doc.add_text((n * 10.0, 5.0), content=f'T{n}')
+            elif n in solids_at:
+                doc.add_circle_solid((n * 10.0, 5.0), 2.0)
             else:
                 doc.add_line((n * 10.0, 0.0), (n * 10.0 + 5.0, 3.0), layer=1)
-        path = self.folder / f'base_{len(texts_at)}_{"_".join(map(str, texts_at))}.jww'
+        path = self.folder / f'base_{"_".join(map(str, texts_at))}_{"_".join(map(str, solids_at))}.jww'
         doc.save(path)
         return path, list(range(start, start + 8))
 
@@ -93,16 +99,22 @@ class BatchCommitTests(TempDirTestCase):
         self.assertEqual(target.read_bytes(), expected.read_bytes())
 
     def test_a_refused_plan_raises_the_first_refusal_and_writes_nothing(self):
+        # A linetype change: a text is refused with one message, a circular solid after it with another one.
         for position in (0, 4, 7):
             with self.subTest(position=position):
-                path, added = self.drawing(texts_at=(position, 7) if position != 7 else (7,))
+                path, added = self.drawing(texts_at=(position,), solids_at=(7,) if position != 7 else ())
                 single = CadDocument.open(path)
                 with self.assertRaises(ValueError) as expected:
-                    single.set_entity_attributes(added[position], width=2)
+                    single.set_entity_attributes(added[position], linetype=2)
+                self.assertIn('TEXT/POINT/BLOCK', str(expected.exception))
+                if position != 7:
+                    with self.assertRaises(ValueError) as later:
+                        CadDocument.open(path).set_entity_attributes(added[7], linetype=2)
+                    self.assertNotEqual(str(later.exception), str(expected.exception))
                 target, plan = self.folder / f'planned_{position}.jww', self.folder / f'plan_{position}.json'
                 with self.assertRaises(ValueError) as got:
                     write_plan(CadDocument.open(path), added,
-                               [dict(op='set_entity_attributes', indices=added, kwargs=dict(width=2))], target, plan)
+                               [dict(op='set_entity_attributes', indices=added, kwargs=dict(linetype=2))], target, plan)
                 self.assertEqual(str(got.exception), str(expected.exception))
                 self.assertFalse(target.exists())
                 self.assertFalse(plan.exists())
@@ -110,25 +122,50 @@ class BatchCommitTests(TempDirTestCase):
                 doc = CadDocument.open(path)
                 before = doc.entities
                 with self.assertRaises(ValueError) as direct:
-                    set_entities_attributes(doc, added, width=2)
+                    _set_attributes_in_order(doc, added, linetype=2)
                 self.assertEqual(str(direct.exception), str(expected.exception))
                 self.assertIs(doc.entities, before)
 
-    def test_an_index_given_twice_is_changed_twice_as_by_two_calls(self):
-        path, added = self.drawing()
+    def test_an_index_given_twice_reads_the_element_left_by_the_first_change(self):
+        """The second change of an index reads the element after the first one: an Archicad-shape dimension moved to
+        layer 3 is then already there, so the second call keeps it as it is (PR #79) and returns the same object."""
+        path = ARCHICAD / 'ac2_resave.jww'
         doc = CadDocument.open(path)
-        doc.set_group_scale(2, 50)
-        twice = [added[0], added[1], added[0]]
-        expected = CadDocument.open(path); expected.set_group_scale(2, 50)
-        for i in twice:
-            expected.set_entity_attributes(i, layer_group=2, preserve='real')
-        set_entities_attributes(doc, twice, layer_group=2, preserve='real')
-        self.assertEqual([entity_record(e) for e in doc.entities], [entity_record(e) for e in expected.entities])
+        dims = [i for i, e in enumerate(doc.entities) if e.entity_type == 'DIMENSION']
+        twice = [dims[0], dims[1], dims[0]]
+        results = _set_attributes_in_order(doc, twice, layer=3)
+        self.assertIsNot(results[0], CadDocument.open(path).entities[dims[0]])
+        self.assertIs(results[2], results[0])
+        self.assertIs(doc.entities[dims[0]], results[0])
+        expected = CadDocument.open(path)
+        calls = [expected.set_entity_attributes(i, layer=3) for i in twice]
+        self.assertIs(calls[2], calls[0])
         a, b = self.folder / 'twice.jww', self.folder / 'expected.jww'
         doc.save(a); expected.save(b)
         self.assertEqual(a.read_bytes(), b.read_bytes())
 
-    def test_out_of_range_indices_are_refused_as_before(self):
+    def test_many_elements_are_stored_once(self):
+        """move_entities and the plan's set_entity_attributes do not store element by element (the #76 change)."""
+        from jwwkit.model import editing
+        path, added = self.drawing()
+        original = editing.store
+        def refuse(*args, **kwargs):
+            raise AssertionError('stored element by element')
+        editing.store = refuse
+        try:
+            CadDocument.open(path).move_entities(added, (10, 5))
+            target, plan = self.folder / 'once.jww', self.folder / 'once.json'
+            receipt = write_plan(CadDocument.open(path), added,
+                                 [dict(op='set_entity_attributes', indices=added, kwargs=dict(layer=3))], target, plan)
+            execute_plan(receipt['path'], approved_sha256=receipt['sha256'])
+            with self.assertRaises(AssertionError):
+                CadDocument.open(path).move_entity(added[0], (10, 5))  # the public one-element call stores
+        finally:
+            editing.store = original
+
+    def test_out_of_range_indices_raise_the_same_error(self):
+        # Same error type and message as the public call; unlike calls one by one, nothing before it changes
+        # (the plan never gets here: alias_indices gives valid indices only).
         path, added = self.drawing()
         doc = CadDocument.open(path)
         before = doc.entities
@@ -137,7 +174,7 @@ class BatchCommitTests(TempDirTestCase):
                 with self.assertRaises(IndexError) as single:
                     CadDocument.open(path).set_entity_attributes(bad, layer=2)
                 with self.assertRaises(IndexError) as got:
-                    set_entities_attributes(doc, [added[0], bad], layer=2)
+                    _set_attributes_in_order(doc, [added[0], bad], layer=2)
                 self.assertEqual(str(got.exception), str(single.exception))
                 self.assertIs(doc.entities, before)
 

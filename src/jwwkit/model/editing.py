@@ -321,7 +321,7 @@ def set_entity_attributes(document, index, *, color=None, linetype=None,
 ATTRIBUTE_KEYWORDS = frozenset(('color', 'linetype', 'width', 'layer', 'layer_group', 'preserve'))
 
 
-def set_entities_attributes(document, indices, **options):
+def _set_attributes_in_order(document, indices, **options):
     """Private (#76, plan execution): set_entity_attributes on each index in the given order, each one reading the
     element as the calls before left it (an index given twice is changed twice), stored once at the end.
     A refusal raises the same error as that call, and the document's list is left as it was."""
