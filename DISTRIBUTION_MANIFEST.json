@@ -38,8 +38,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size": 42645,
-      "sha256": "d7ad62be403334ae647ec17b1dfebab5373c3fb600964d5bb2c878caf31a9d32"
+      "size": 43852,
+      "sha256": "96787e6d5cb638984a124d4fef0096833ad580c6b63bd620e57c72ecc2279f03"
     },
     {
       "path": "CLAUDE.md",
@@ -518,8 +518,8 @@
     },
     {
       "path": "src/jwwkit/model/editing.py",
-      "size": 25385,
-      "sha256": "da7771a8ad05066a88850658f2eab7d7a7e37921346cc26f004f4944e7e5086f"
+      "size": 28251,
+      "sha256": "64131fb92143c74bb5098f95aaf9a7492131ae74884b4b2764ffebe0cf957f82"
     },
     {
       "path": "src/jwwkit/model/group_audit.py",
@@ -713,8 +713,8 @@
     },
     {
       "path": "src/jwwkit/safe_edit.py",
-      "size": 39117,
-      "sha256": "1e24c8c20a19b86ee79e10e70cf53a05fd334b947a6ecb06975ed226b8e2f9f0"
+      "size": 39612,
+      "sha256": "0b50598388a52addd3e726d53f6b7d65cf880ea985c0bbb95305af4b52472a31"
     },
     {
       "path": "src/jwwkit/spatial_search.py",
@@ -1195,6 +1195,11 @@
       "path": "tests/fixtures/sxf_linetypes/sxf_zenbu2.jww",
       "size": 18966,
       "sha256": "75b1b0d6aebf9bb5c67c9b8f4683e513516560adfd654aab2a82264f35462a9b"
+    },
+    {
+      "path": "tests/test_batch_commit.py",
+      "size": 7897,
+      "sha256": "47e934296b695e28a7919ce5950ff0736cfbcb0203321db5599ed8a3fe437496"
     },
     {
       "path": "tests/test_block_definition_limit.py",
