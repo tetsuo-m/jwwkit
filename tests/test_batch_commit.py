@@ -76,6 +76,12 @@ class BatchCommitTests(TempDirTestCase):
                 with self.assertRaises(ValueError) as expected:
                     single.move_entity(added[position], (10, 5))
                 self.assertEqual(str(expected.exception), 'Color is not defined in this drawing: 125')
+                if position != 7:  # the later refusal has another message
+                    later = with_record(CadDocument.open(path), added[7],
+                                        lambda r: r['base'].__setitem__('pen_style', 49))
+                    with self.assertRaises(ValueError) as other:
+                        later.move_entity(added[7], (10, 5))
+                    self.assertNotEqual(str(other.exception), str(expected.exception))
                 before = doc.entities
                 records = [entity_record(e) for e in before]
                 with self.assertRaises(ValueError) as got:
@@ -125,6 +131,9 @@ class BatchCommitTests(TempDirTestCase):
                     _set_attributes_in_order(doc, added, linetype=2)
                 self.assertEqual(str(direct.exception), str(expected.exception))
                 self.assertIs(doc.entities, before)
+                after, opened = self.folder / f'after_{position}.jww', self.folder / f'opened_{position}.jww'
+                doc.save(after); CadDocument.open(path).save(opened)
+                self.assertEqual(after.read_bytes(), opened.read_bytes())
 
     def test_an_index_given_twice_reads_the_element_left_by_the_first_change(self):
         """The second change of an index reads the element after the first one: an Archicad-shape dimension moved to
@@ -133,8 +142,9 @@ class BatchCommitTests(TempDirTestCase):
         doc = CadDocument.open(path)
         dims = [i for i, e in enumerate(doc.entities) if e.entity_type == 'DIMENSION']
         twice = [dims[0], dims[1], dims[0]]
+        first = doc.entities[dims[0]]
         results = _set_attributes_in_order(doc, twice, layer=3)
-        self.assertIsNot(results[0], CadDocument.open(path).entities[dims[0]])
+        self.assertIsNot(results[0], first)
         self.assertIs(results[2], results[0])
         self.assertIs(doc.entities[dims[0]], results[0])
         expected = CadDocument.open(path)
@@ -143,6 +153,22 @@ class BatchCommitTests(TempDirTestCase):
         a, b = self.folder / 'twice.jww', self.folder / 'expected.jww'
         doc.save(a); expected.save(b)
         self.assertEqual(a.read_bytes(), b.read_bytes())
+
+    def test_a_plan_selecting_an_index_twice_saves_the_bytes_of_the_calls(self):
+        path = ARCHICAD / 'ac2_resave.jww'
+        doc = CadDocument.open(path)
+        dims = [i for i, e in enumerate(doc.entities) if e.entity_type == 'DIMENSION']
+        twice = [dims[0], dims[1], dims[0]]
+        target, plan = self.folder / 'twice_planned.jww', self.folder / 'twice_plan.json'
+        receipt = write_plan(doc, sorted(set(twice)),
+                             [dict(op='set_entity_attributes', indices=twice, kwargs=dict(layer=3))], target, plan)
+        execute_plan(receipt['path'], approved_sha256=receipt['sha256'])
+        expected = CadDocument.open(path)
+        for i in twice:
+            expected.set_entity_attributes(i, layer=3)
+        saved = self.folder / 'twice_calls.jww'
+        expected.save(saved)
+        self.assertEqual(target.read_bytes(), saved.read_bytes())
 
     def test_many_elements_are_stored_once(self):
         """move_entities and the plan's set_entity_attributes do not store element by element (the #76 change)."""
