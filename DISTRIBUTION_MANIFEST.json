@@ -39,7 +39,7 @@
     {
       "path": "CHANGELOG.md",
       "size": 45255,
-      "sha256": "a8d26feb7e2bdd36cc68e448b35cb0047c77a95ce8b2486d59c8a853d01ef613"
+      "sha256": "a9c5b65aa8d6a6f1f0b0a6623c16352f94db3e225452fa175c19e8b430c84337"
     },
     {
       "path": "CLAUDE.md",
@@ -183,8 +183,8 @@
     },
     {
       "path": "pyproject.toml",
-      "size": 1074,
-      "sha256": "331923e980d2ebee6e24bfbbdbe0a52ce3845b8a4f0b8e1e39856befaf0f84af"
+      "size": 1071,
+      "sha256": "cac039262fb2749e1e8f36a7dc3c0c137bcc3216e0277489c2012c4cfaa368ab"
     },
     {
       "path": "README.md",
