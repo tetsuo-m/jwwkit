@@ -43,8 +43,8 @@
     },
     {
       "path": "CLAUDE.md",
-      "size": 9680,
-      "sha256": "8485973ccf1360d25d6f6e3d7f4385fa0f093d759bbc68eff17c59fb3b7552ea"
+      "size": 9740,
+      "sha256": "5c5ade740c6609b9880bcd10bee87142aab765e8bda4af16ba1c321a39cd3505"
     },
     {
       "path": "docs/api_list.md",
@@ -1438,8 +1438,8 @@
     },
     {
       "path": "VERIFICATION.md",
-      "size": 134746,
-      "sha256": "124f493502007fcf5f9b12daa5703bb221baa56ac2496f02f8b4caed38781200"
+      "size": 137735,
+      "sha256": "7c702ca29ecc9ca304c87e7b95079cae9fb06c432ff8be5e037410be6835e114"
     }
   ]
 }
