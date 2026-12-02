@@ -603,7 +603,7 @@ list_line_symbol_files(folder)
 
 対応範囲・拒否条件：下のフォルダは探さない。ほかの名前のファイルは返さない。大文字・小文字だけが違う同じ文字のファイルが 2 つあれば拒否。詳しくは[線記号変形のデータを読む](line_symbol_data.md)。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L161)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L164)。
 
 ### `LineSymbolFile.open`
 
@@ -613,9 +613,9 @@ LineSymbolFile.open(path)
 
 線記号変形のデータ 1 ファイルを読み、グループ・記号・行の一覧を返す。読むだけで、描かない・書き換えない。
 
-対応範囲・拒否条件：Jw_cad が読まない名前と、シフト JIS（cp932）として読めないバイトは拒否。説明（Jw_cad に付いてくる「データの説明」§1〜§10）にない書き方の記号は、`reasons` に理由を入れて「読めない」として返す。データ数と記号の数が違うグループは `count_differs` を真にする。
+対応範囲・拒否条件：Jw_cad が読まない名前、16 MiB を超えるファイル、シフト JIS（cp932）として読めないバイトは拒否。説明（Jw_cad に付いてくる「データの説明」§1〜§10）にない書き方の記号は、`reasons` に理由を入れて「読めない」として返す。データ数と記号の数が違うグループは `count_differs` を真にする。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L100)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L105)。
 
 ### `LineSymbolFile.summary`
 
@@ -627,7 +627,7 @@ LineSymbolFile.summary()
 
 対応範囲・拒否条件：数えるだけ。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L125)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L129)。
 
 ### `LineSymbolFile.as_dict`
 
@@ -639,7 +639,7 @@ LineSymbolFile.as_dict()
 
 対応範囲・拒否条件：データ名・文字・座標がそのまま入る。書籍の付録などの著作物を扱うときは、共有に使わない。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L143)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L147)。
 
 ### `compare_drawings`
 

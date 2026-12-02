@@ -107,49 +107,93 @@ class LineSymbolTests(unittest.TestCase):
             "unexplained_row": [("1 1 0 0 1 0 7", "1 S"), ("01 01 0 0 0 360 0 0 -11 e 2 0.5", "1 S"),
                                 ("01 01 0 0 0 360 0 0 -11 e -2", "1 S"), ("01 01 0 0 10 0 10 0 -1 a1 0 5 0 5", "1 S"),
                                 ("01 01 0 0 10 0 10 0 -1 a8 0 5 0 5 1", "1 S"), ("01 01 0 0 0 0 30000", "1 S"),
-                                ("700 1 1", "1 S"), ("10000 x", "1 S"), ('00 00 0 0 1 0 10000 "A', "1 S"),
-                                ("1 1 0 0 1 0 2 1 -11 5", "1 S")],
+                                ("700 1 1", "1 S"), ("10000 1.5", "1 S"), ('00 00 0 0 1 0 10000 "A', "1 S"),
+                                ("1 1 0 0 1 0 2 1 -11 5", "1 S"), ("760 1", "1 S"), ("750 1", "1 S")],
             "unknown_control_code": [("15000", "1 S"), ("111 01 0 0 1 0", "1 S"), ("07 01 0 0 1 0", "1 S"),
                                      ("01 11 0 0 1 0", "1 S"), ("400 01 0 0 1 0", "1 S"),
-                                     ("20000 00 0 0 1 0", "1 S")],
+                                     ("20000 00 0 0 1 0", "1 S"), ("01 101 0 0 1 0", "1 S"),
+                                     ("01 111 0 0 0 360 0 0 -11 e 2", "1 S"), ("01 300 0 0 0 360 0 0 -11 e 2", "1 S"),
+                                     ("01 300 0 0 0 0 30000 2", "1 S"), ('20300 00 0 0 1 0 10000 1 "A', "1 S"),
+                                     ('23000 00 0 0 1 0 10000 1 "A', "1 S"), ('20007 00 0 0 1 0 10000 1 "A', "1 S"),
+                                     ("329 01 0 0 1 0", "1 S")],
         }
         for code, items in cases.items():
             for rows, header in items:
                 s = self.one(rows, header=header)
                 self.assertIn(code, {c for c, _ in s.reasons}, (rows, header))
                 self.assertFalse(s.readable)
+        for rows in ("01 01 0 0 10 0 10 0 -1 b1 0 0 0 0 -1", "01 01 0 0 0 360 10 0 -1 b6 4 1.0 0 -1 -1",
+                     "01 01 0 0 10 0 10 0 -1 a1 0 5 0 5 12632256 note", "1 300 0 0 1 0", "1 318 0 0 1 0",
+                     "01 01 0 0 1 0 2 1 bed", '25006 06 0 0 1 0 10000 1 "A', '21001 00 0 0 1 0 10000 1 "A'):
+            s = self.one(rows)
+            self.assertTrue(s.readable, (rows, s.reasons))
+        self.assertEqual(self.one("01 01 0 0 1 0 2 1 bed").rows[0].note, "bed")
+        # a full-width space may only start the note; values joined by it are not read
+        self.assertFalse(self.one("1　1　0　0　1　0").readable)
+        row = self.one("110 01 12 0 5 0　　note").rows[0]
+        self.assertEqual((row.fields, row.note), (("12", "0", "5", "0"), "note"))
+        self.assertFalse(self.one("01 01 0 0 1 0　5").readable)
+        self.assertEqual(self.one("01 01 0 0 1 0 2 1 1F").rows[0].fields[-1], "1F")
         self.assertEqual(set(LINE_SYMBOL_REASONS), {
-            "instruction_count", "missing_name", "unexplained_row", "unknown_control_code", "no_separator",
-            "line_before_symbol", "too_many_parts"})
+            "instruction_count", "missing_name", "unexplained_row", "unknown_control_code", "separator_value",
+            "possible_missing_separator", "no_separator", "number_uncertain", "too_many_parts"})
 
     def test_structure_reasons_and_counts(self):
         f = self.write("\n".join([
-            "memo outside", "#G1", "3", "999",
-            "1 A", "01 01 0 0 1 0", "# comment inside", "999",
-            "# comment between", "", "memo between",
-            "0 B", "01 01 0 0 1 0", "998",
+            "memo outside", "#G1", "3 ←データ数", "999 ←区切り",
+            "1 A", "01 01 0 0 1 0", "# comment inside", "999 note",
+            "# comment between", "",
+            "0 300 B", "01 01 0 0 1 0", "998",
             "#G2 second", "1", "999",
             "1 C", "01 01 0 0 1 0",
             "#G3", "1", "999",
             "1 D", *["01 01 0 0 1 0"] * 61, "999",
-        ]) + "\n")
+        ]) + "\n\x1a\n")
         g1, g2, g3 = f.groups
-        self.assertEqual(f.unexplained_lines, (1,))
+        self.assertEqual(f.unexplained_lines, (1, 85))
         self.assertEqual((g1.name, g1.declared_count, g1.count_differs, len(g1.symbols)), ("G1", 3, True, 2))
-        self.assertEqual(g1.unexplained_lines, (11,))
         a, b = g1.symbols
         self.assertEqual((a.readable, a.comment_lines, a.separator), (True, 1, 999))
-        self.assertEqual((b.number, b.instruction_count, b.separator, b.reasons), (2, 0, 998, (("line_before_symbol", 11),)))
+        self.assertEqual((b.number, b.instruction_count, b.name, b.separator, b.readable), (2, 0, "300 B", 998, True))
         self.assertEqual(g2.name, "G2 second")
         self.assertEqual([c for c, _ in g2.symbols[0].reasons], ["no_separator"])
         self.assertEqual([c for c, _ in g3.symbols[0].reasons], ["too_many_parts"])
         self.assertEqual(g3.symbols[0].number, 1)
         summary = f.summary()
         self.assertEqual((summary["symbols"], summary["readable"], summary["count_differs_groups"],
-                          summary["unexplained_lines"]), (4, 1, 1, 2))
-        self.assertEqual(summary["unreadable_reasons"], {"line_before_symbol": 1, "no_separator": 1, "too_many_parts": 1})
+                          summary["unexplained_lines"]), (4, 2, 1, 2))
+        self.assertEqual(summary["unreadable_reasons"], {"no_separator": 1, "too_many_parts": 1})
         self.assertEqual(f.as_dict()["groups"][0]["count_differs_note"], COUNT_DIFFERS_NOTE)
         self.assertIsNone(f.as_dict()["groups"][1]["count_differs_note"])
+
+    def test_numbers_after_a_possible_shift_are_uncertain(self):
+        def group(*lines):
+            return self.write("\n".join(["#G", "9", "999", *lines]) + "\n").groups[0].symbols
+        # a missing separator: the next header is read inside the symbol
+        a, c = group("1 A", "1 1 0 0 1 0", "1 B", "1 1 0 0 1 0", "999", "1 C", "10000 2", "999")
+        self.assertEqual([x for x, _ in a.reasons], ["possible_missing_separator"])
+        self.assertEqual((c.number, [x for x, _ in c.reasons]), (2, ["number_uncertain"]))
+        # a memo line between symbols is read as a header, and later numbers are uncertain
+        m, b, c = group("memo text", "1 1 0 0 1 0", "999", "1 B", "1 1 0 0 1 0", "999", "1 C", "999")
+        self.assertEqual({x for x, _ in m.reasons}, {"instruction_count"})
+        self.assertEqual({x for x, _ in b.reasons}, {"number_uncertain"})
+        self.assertEqual(c.number, 3)
+        # the separator with a number after it (section 1-5, "99*") ends the symbol but is not read
+        a, b = group("1 A", "1 1 0 0 1 0", "999 0.5", "1 B", "1 1 0 0 1 0", "999")
+        self.assertEqual(([x for x, _ in a.reasons], a.separator), (["separator_value"], 999))
+        self.assertTrue(b.readable)
+
+    def test_large_files_and_many_comments(self):
+        path = self.folder / "JW_OPT4.DAT"
+        with open(path, "wb") as f:
+            f.truncate(16 * 1024 * 1024 + 1)
+        with self.assertRaisesRegex(ValueError, "too large"):
+            LineSymbolFile.open(path)
+        import time
+        start = time.perf_counter()
+        f = self.write("#G\n1\n999\n1 A\n" + "#c\n" * 40000 + "1 1 0 0 1 0\n999\n")
+        self.assertLess(time.perf_counter() - start, 5)
+        self.assertEqual(f.symbols()[0].comment_lines, 40000)
 
     def test_document_example_runs(self):
         (code,) = re.findall(r"```python\n(.*?)\n```", DOC.read_text(encoding="utf-8"), re.S)
