@@ -40,6 +40,8 @@
 
 利用者がJWFを作業の前提に指定したら、ローカルの `AI_settings_summary.json` と元JWFのSHAの対応を確認する。JWFや要約には利用者固有の設定があるので、図面と同じ扱いで保管する。未確定値を補わず、環境適用/書出し/図面同期を行わない。見え方は利用者の環境で確認する。
 
+線記号変形のデータ（`JW_OPT4.DAT`、`JW_OPT4B.DAT`〜`JW_OPT4Z.DAT`）は、`jwwkit.LineSymbolFile` で読むだけにする。説明にない書き方の記号は「読めない」として理由が返るので、推測で補わない。記号を図面に描く機能はまだない。書籍の付録などのデータは著作物なので、共有には件数だけの `summary()` を使う。詳しくは [線記号変形のデータを読む](docs/line_symbol_data.md)。
+
 詳しい手順は[docs/usage_guide.md](docs/usage_guide.md)、連続した読取り/編集例は[docs/reading_to_editing.md](docs/reading_to_editing.md)、全関数と拒否条件は[docs/api_list.md](docs/api_list.md)。計画の操作範囲はdocs/plan_api_coverage.md、正規化はdocs/schema_normalization.mdを読む。
 
 

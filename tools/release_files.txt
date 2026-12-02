@@ -39,6 +39,7 @@ src/jwwkit/guides/docs/edit_results.md
 src/jwwkit/guides/docs/geometry_view.md
 src/jwwkit/guides/docs/jwf_key_catalog.md
 src/jwwkit/guides/docs/jwf_readonly.md
+src/jwwkit/guides/docs/line_symbol_data.md
 src/jwwkit/guides/docs/plan_api_coverage.md
 src/jwwkit/guides/docs/read_view.md
 src/jwwkit/guides/docs/reading_to_editing.md
@@ -54,6 +55,7 @@ src/jwwkit/jwf.py
 src/jwwkit/layer_tidy.py
 src/jwwkit/legacy_document.py
 src/jwwkit/line_document.py
+src/jwwkit/line_symbol.py
 src/jwwkit/model/__init__.py
 src/jwwkit/model/base.py
 src/jwwkit/model/block_definition.py
