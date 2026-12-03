@@ -194,7 +194,7 @@ class LineSymbolTests(unittest.TestCase):
         a, b = group("1 A", "1 1 0 0 1 0", "999 0.5倍", "1 B", "999")
         self.assertEqual([x for x, _ in a.reasons], ["separator_value"])
         # a missing separator before a header whose name starts with a number, or whose count is a decimal
-        for header in ("1 300 角", "1.5 B"):
+        for header in ("1 300 角", "1.5 B", "1 a b c d e"):
             a, c = group("1 A", "1 1 0 0 1 0", header, "1 1 0 0 1 0", "999", "1 C", "999")
             self.assertEqual([x for x, _ in a.reasons], ["possible_missing_separator"], header)
             self.assertEqual([x for x, _ in c.reasons], ["number_uncertain"], header)
@@ -211,6 +211,7 @@ class LineSymbolTests(unittest.TestCase):
         a, b, h = f.groups[0].symbols
         self.assertEqual(([x for x, _ in a.reasons], a.name), (["instruction_count"], "1 A"))
         self.assertEqual(h.name, "#H")
+        self.assertEqual(self.write("# G\n1\n999\n1 A\n999\n").groups[0].name, "G")
         self.assertEqual([x for x, _ in b.reasons], ["number_uncertain"])
         self.assertEqual(len(f.groups), 1)
 

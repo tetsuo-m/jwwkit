@@ -260,7 +260,7 @@ class _Parser:
 
     def group(self, i):
         name_line = i
-        name = self.lines[i].strip(" \t")[1:].rstrip(" \t")
+        name = self.lines[i].strip(" \t")[1:].strip(" \t\u3000")
         j = self.next[i]
         declared = int(self.tok[j][0])
         i = self.next[j] + 1  # past the separator after the count
@@ -322,8 +322,10 @@ class _Parser:
             if isinstance(parsed, str):
                 # Drawn rows have at least six values; a shorter row that is no
                 # control row may be the next symbol's header.
-                looks_like_header = (parsed == "unexplained_row" and len(t) < 6
-                                     and not _CONTROL_HEAD.fullmatch(t[0]))
+                # A row starting with an integer and then a word that is no number
+                # (a name with many words) may be a header too.
+                looks_like_header = parsed == "unexplained_row" and not _CONTROL_HEAD.fullmatch(t[0]) and (
+                    len(t) < 6 or (_INTEGER.fullmatch(t[0]) and not _NUMBER.fullmatch(t[1])))
                 reasons.append(("possible_missing_separator" if looks_like_header else parsed, i + 1))
             else:
                 rows.append(parsed)
