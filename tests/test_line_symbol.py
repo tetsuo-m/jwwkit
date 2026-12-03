@@ -115,7 +115,9 @@ class LineSymbolTests(unittest.TestCase):
                                      ("01 111 0 0 0 360 0 0 -11 e 2", "1 S"), ("01 300 0 0 0 360 0 0 -11 e 2", "1 S"),
                                      ("01 300 0 0 0 0 30000 2", "1 S"), ('20300 00 0 0 1 0 10000 1 "A', "1 S"),
                                      ('23000 00 0 0 1 0 10000 1 "A', "1 S"), ('20007 00 0 0 1 0 10000 1 "A', "1 S"),
-                                     ("329 01 0 0 1 0", "1 S")],
+                                     ("329 01 0 0 1 0", "1 S"), ("10 00 0 0 0 360 0 0 -11 e 2", "1 S"),
+                                     ("00 20 0 0 0 360 0 0 -11 e 2", "1 S"), ("20 10 0 0 0 0 30000 2", "1 S"),
+                                     ("110 00 0 0 0 360 0 0 -11 e 2", "1 S")],
         }
         for code, items in cases.items():
             for rows, header in items:
@@ -124,10 +126,17 @@ class LineSymbolTests(unittest.TestCase):
                 self.assertFalse(s.readable)
         for rows in ("01 01 0 0 10 0 10 0 -1 b1 0 0 0 0 -1", "01 01 0 0 0 360 10 0 -1 b6 4 1.0 0 -1 -1",
                      "01 01 0 0 10 0 10 0 -1 a1 0 5 0 5 12632256 note", "1 300 0 0 1 0", "1 318 0 0 1 0",
-                     "01 01 0 0 1 0 2 1 bed", '25006 06 0 0 1 0 10000 1 "A', '21001 00 0 0 1 0 10000 1 "A'):
+                     "01 01 0 0 1 0 2 1 -11 bed", '25006 06 0 0 1 0 10000 1 "A', '21001 00 0 0 1 0 10000 1 "A',
+                     "01 01 0 0 1 0 bed"):
             s = self.one(rows)
             self.assertTrue(s.readable, (rows, s.reasons))
-        self.assertEqual(self.one("01 01 0 0 1 0 2 1 bed").rows[0].note, "bed")
+        self.assertEqual(self.one("01 01 0 0 1 0 2 1 -11 bed").rows[0].note, "bed")
+        # two or three hexadecimal letters where the layer may be: a layer or a note, not guessed
+        for rows in ("01 01 0 0 1 0 2 1 bed", "01 01 0 0 1 0 2 1 ABC", "01 01 0 0 0 0 30000 2 FF"):
+            self.assertEqual([c for c, _ in self.one(rows).reasons], ["unexplained_row"], rows)
+        # values after a full-width space are not taken for a note
+        self.assertFalse(self.one("1 1 0 0 1 0　2 1 -11").readable)
+        self.assertFalse(self.one("01 01 0 0 1 0 2 1 -11　　5 note").readable)
         # a full-width space may only start the note; values joined by it are not read
         self.assertFalse(self.one("1　1　0　0　1　0").readable)
         row = self.one("110 01 12 0 5 0　　note").rows[0]
@@ -140,7 +149,7 @@ class LineSymbolTests(unittest.TestCase):
 
     def test_structure_reasons_and_counts(self):
         f = self.write("\n".join([
-            "memo outside", "#G1", "3 ←データ数", "999 ←区切り",
+            "memo outside", "#G1", "3", "999 ←区切り",
             "1 A", "01 01 0 0 1 0", "# comment inside", "999 note",
             "# comment between", "",
             "0 300 B", "01 01 0 0 1 0", "998",
@@ -182,6 +191,28 @@ class LineSymbolTests(unittest.TestCase):
         a, b = group("1 A", "1 1 0 0 1 0", "999 0.5", "1 B", "1 1 0 0 1 0", "999")
         self.assertEqual(([x for x, _ in a.reasons], a.separator), (["separator_value"], 999))
         self.assertTrue(b.readable)
+        a, b = group("1 A", "1 1 0 0 1 0", "999 0.5倍", "1 B", "999")
+        self.assertEqual([x for x, _ in a.reasons], ["separator_value"])
+        # a missing separator before a header whose name starts with a number, or whose count is a decimal
+        for header in ("1 300 角", "1.5 B"):
+            a, c = group("1 A", "1 1 0 0 1 0", header, "1 1 0 0 1 0", "999", "1 C", "999")
+            self.assertEqual([x for x, _ in a.reasons], ["possible_missing_separator"], header)
+            self.assertEqual([x for x, _ in c.reasons], ["number_uncertain"], header)
+        # a short control row that is wrong is not taken for a header
+        a, b = group("1 A", "760 1", "999", "1 B", "999")
+        self.assertEqual(([x for x, _ in a.reasons], b.readable), (["unexplained_row"], True))
+        # a comment before a symbol without rows does not make a group (the count line takes no note)
+        f = self.write("\n".join(["#G", "3", "999", "1 A", "1 1 0 0 1 0", "999", "# memo", "1 B", "999",
+                                  "1 C", "10000 2", "999"]) + "\n")
+        self.assertEqual([(s.number, s.name, s.readable) for s in f.symbols()],
+                         [(1, "A", True), (2, "B", True), (3, "C", True)])
+        # a full-width space at the start of a line: not a group, and the header's count is not read
+        f = self.write("\n".join(["#G", "1", "999", "　1 A", "999", "1 B", "999", "　#H", "1", "999"]) + "\n")
+        a, b, h = f.groups[0].symbols
+        self.assertEqual(([x for x, _ in a.reasons], a.name), (["instruction_count"], "1 A"))
+        self.assertEqual(h.name, "#H")
+        self.assertEqual([x for x, _ in b.reasons], ["number_uncertain"])
+        self.assertEqual(len(f.groups), 1)
 
     def test_large_files_and_many_comments(self):
         path = self.folder / "JW_OPT4.DAT"

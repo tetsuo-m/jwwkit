@@ -40,11 +40,16 @@ _SEPARATOR = re.compile(r"99\d")
 # Layer: one hexadecimal digit, or up to three characters with at least one digit
 # (JW_OPT1 explanation: 0-F, two or three hexadecimal digits, -1 / -11 for the writing layer).
 _LAYER = re.compile(r"-?[0-9A-Fa-f]|-?(?=[0-9A-Fa-f]{0,2}\d)[0-9A-Fa-f]{2,3}")
+# Two or three hexadecimal letters could be a layer (JW_OPT1) or a note.
+_HEX_WORD = re.compile(r"-?[0-9A-Fa-f]{2,3}")
 _SOLID = re.compile(r"[ab]\d+")
+_WORDS = re.compile(r"[ \t\u3000]+")
 _SPACES = re.compile(r"[ \t]+")
 _BASES = {0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 20}
-_CIRCLE_CODE2 = _BASES | {11, 12, 13, 14}  # section 3-9: 1* in code (2) reverses arcs
+_NO_POINTED = _BASES - {10, 20}  # sections 3 and 6 do not describe 10 and 20
+_CIRCLE_CODE2 = _NO_POINTED | {11, 12, 13, 14}  # section 3-9: 1* in code (2) reverses arcs
 _COMMANDS = {"11400", "12930"}  # section 10 lists only these
+_CONTROL_HEAD = re.compile(r"500|700|800|75[01]|76[0-8]|10000|11400|12930")
 _SHIFTING = {"possible_missing_separator", "no_separator"}
 
 
@@ -189,9 +194,10 @@ def _tokens(line):
 
 def _note(tokens):
     """Text written after a row's values.  The explanation writes notes that
-    way itself (section 6 example, section 10 list, "14 ←データ数"); a note
-    must not start with a number, so that a value is never taken for a note."""
-    if tokens and _NUMBER.fullmatch(tokens[0].split("\u3000", 1)[0]):
+    way itself (section 6 example, section 10 list); the first word of a note
+    must not be a number, so that a value is never taken for a note.  A group's
+    count line takes no note (see _Parser.is_group_header)."""
+    if tokens and _NUMBER.fullmatch(_WORDS.split(tokens[0].strip(" \t\u3000"), 1)[0]):
         return False
     return " ".join(tokens) or None
 
@@ -200,7 +206,7 @@ def _separator(tokens):
     """None if not a separator line, else (value, has_number_after)."""
     if not tokens or not _SEPARATOR.fullmatch(tokens[0]):
         return None
-    if len(tokens) > 1 and _NUMBER.fullmatch(tokens[1]):
+    if len(tokens) > 1 and _NUMBER.match(tokens[1]):
         return int(tokens[0]), True
     return (int(tokens[0]), False) if _note(tokens[1:]) is not False else None
 
@@ -218,16 +224,21 @@ class _Parser:
             self.tok[self.eof_mark - 1] = []
         self.next = {a: b for a, b in zip(self.nonblank, self.nonblank[1:])}
 
+    def is_hash(self, i):
+        """A line starting with '#' (half-width spaces and tabs before it allowed)."""
+        return bool(self.tok[i]) and self.lines[i].lstrip(" \t").startswith("#")
+
     def is_group_header(self, i):
-        """A '#' line, then a count line, then a separator line (section 1)."""
-        if not self.tok[i] or not self.tok[i][0].startswith("#"):
+        """A '#' line, then a count line (one integer, nothing after it), then a
+        separator line (section 1)."""
+        if not self.is_hash(i):
             return False
         j = self.next.get(i)
         k = self.next.get(j) if j is not None else None
         if k is None:
             return False
         count, sep = self.tok[j], self.tok[k]
-        return (_INTEGER.fullmatch(count[0]) is not None and _note(count[1:]) is not False
+        return (len(count) == 1 and _INTEGER.fullmatch(count[0]) is not None
                 and _separator(sep) is not None and not _separator(sep)[1])
 
     def parse(self):
@@ -240,7 +251,7 @@ class _Parser:
                 group, i = self.group(i)
                 groups.append(group)
             else:
-                if not self.tok[i][0].startswith("#"):
+                if not self.is_hash(i):
                     outside.append(i + 1)
                 i += 1
         if self.eof_mark is not None:
@@ -260,21 +271,25 @@ class _Parser:
                 continue
             if self.is_group_header(i):
                 break
-            if self.tok[i][0].startswith("#"):
+            if self.is_hash(i):
                 i += 1
                 continue
             # The first other line after a separator is the symbol's header (section 1).
             symbol, i = self.symbol(i, len(symbols) + 1, uncertain_from)
             symbols.append(symbol)
             if uncertain_from is None and ({c for c, _ in symbol.reasons} & _SHIFTING
-                                           or not _INTEGER.fullmatch(self.tok[symbol.line - 1][0])):
+                                           or symbol.instruction_count is None):
                 uncertain_from = symbol.line
         return LineSymbolGroup(name, name_line + 1, declared, tuple(symbols)), i
 
     def symbol(self, i, number, uncertain_from):
         start = i + 1
         first = self.tok[i][0]
-        name = self.lines[i].strip(" \t")[len(first):].strip(" \t\u3000")
+        stripped = self.lines[i].strip(" \t")
+        if stripped.startswith(first):
+            name = stripped[len(first):].strip(" \t\u3000")
+        else:  # the line starts with a full-width space: the count is not read
+            first, name = "", stripped.strip(" \t\u3000")
         reasons = []
         if uncertain_from is not None:
             reasons.append(("number_uncertain", uncertain_from))
@@ -292,7 +307,7 @@ class _Parser:
                 continue
             if self.is_group_header(i):
                 break
-            if t[0].startswith("#"):
+            if self.is_hash(i):
                 comments += 1
                 i += 1
                 continue
@@ -305,8 +320,10 @@ class _Parser:
                 break
             parsed = _parse_row(t, self.lines[i].rstrip(), i + 1)
             if isinstance(parsed, str):
-                looks_like_header = (parsed == "unexplained_row" and _INTEGER.fullmatch(t[0])
-                                     and (len(t) == 1 or not _NUMBER.fullmatch(t[1])))
+                # Drawn rows have at least six values; a shorter row that is no
+                # control row may be the next symbol's header.
+                looks_like_header = (parsed == "unexplained_row" and len(t) < 6
+                                     and not _CONTROL_HEAD.fullmatch(t[0]))
                 reasons.append(("possible_missing_separator" if looks_like_header else parsed, i + 1))
             else:
                 rows.append(parsed)
@@ -343,13 +360,14 @@ def _valid_codes(kind, code1, code2):
     two-digit form (section 6)."""
     if code1 is None or code2 is None:
         return False
-    ok1 = (code1 in _BASES or (100 <= code1 < 300 and code1 % 100 in _BASES) or _text_relative(code1)
+    bases = _NO_POINTED if kind in ("circle", "point") else _BASES
+    ok1 = (code1 in bases or (100 <= code1 < 300 and code1 % 100 in bases) or _text_relative(code1)
            or (kind == "text" and 20000 <= code1 < 27000 and (code1 // 1000) % 10 in (0, 1, 2, 5, 6)
                and (code1 // 100) % 10 == 0 and code1 % 100 in _BASES))
     if kind == "circle":
         ok2 = code2 in _CIRCLE_CODE2
     elif kind == "point":
-        ok2 = code2 in _BASES
+        ok2 = code2 in _NO_POINTED
     else:
         ok2 = code2 in _BASES or _text_relative(code2)
     return ok1 and ok2
@@ -418,7 +436,7 @@ def _parse_row(t, raw, line):
         if len(t) >= 8 and _INTEGER.fullmatch(t[7]):
             n = 9 if len(t) >= 9 and _LAYER.fullmatch(t[8]) else 8
             note = _note(t[n:])
-            if note is not False:
+            if note is not False and not (n == 8 and len(t) > 8 and _HEX_WORD.fullmatch(t[8])):
                 return _row("point", line, code1, code2, t[2:n], note, raw)
         return "unexplained_row"
     # section 3: circles and arcs; a negative radius and a flatness make an ellipse
@@ -454,6 +472,6 @@ def _parse_row(t, raw, line):
     if len(t) >= 8 and _numbers(t[6:8]):
         n = 9 if len(t) >= 9 and _LAYER.fullmatch(t[8]) else 8
     note = _note(t[n:])
-    if note is False:
+    if note is False or (n == 8 and len(t) > 8 and _HEX_WORD.fullmatch(t[8])):
         return "unexplained_row"
     return _row("line", line, code1, code2, t[2:n], note, raw)
