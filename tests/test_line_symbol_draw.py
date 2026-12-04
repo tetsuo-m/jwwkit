@@ -47,6 +47,8 @@ SAMPLES = [
     ("sk32_sen_iro6", "sk00_moto", [("C", "TEST19", 0, (-9.8089, 11.1111), 0, 1, dict(layer=2))]),
     ("sk33_moji_sen", "sk00_moto", [("C", "TEST20", 0, (-9.8089, 11.1111), 0, 1)]),
     ("sk34_moji_sen30", "sk02_moto", [("C", "TEST20", 0, (-15.015569, 26.948614), 0, 1)]),
+    # 110 10 alone: the line is removed and redrawn after the other line, as with a cut (sk19)
+    ("sk35_110_10_sen2", "sk19_moto", [("C", "TEST15", 0, (-3.121, -8.4713), 0, 1)]),
 ]
 
 
