@@ -105,6 +105,8 @@ class DrawLineSymbolTests(unittest.TestCase):
                 symbol("101 01 0 0 1 0"),                                    # attribute copy without a line
                 symbol("300 00 0 0 1 0"),                                    # text-relative position
                 symbol("00 00 0 0 1 0 5 1 -11"),                             # own colour and layer
+                symbol("00 01 0 0 1 0"), symbol("01 00 0 0 1 0"),           # 00 and 01 mixed
+                symbol("01 00 0 0 0 360 0 0 -11 e 2"),
                 symbol("00 00 0 0 0 360 1 0 -11 e 2"),                       # own circle colour
                 symbol("00 00 0 0 0 180 0 0 -11 e 2"),                       # arc
                 symbol("00 00 0 0 0 360 0 0 -11 e -2 0.5"),                  # ellipse

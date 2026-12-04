@@ -609,7 +609,8 @@ def _plan(symbol, pointed):
                                                                 or (row.code1, row.code2) != (1, 1))):
                 ok = False
         else:
-            ok = hundreds == 0 and base1 in _PLACED_CODES and row.code2 in _PLACED_CODES
+            # the samples' forms: 00 00 and 01 01 (rows mixing 00 and 01 were not checked)
+            ok = hundreds == 0 and base1 in _PLACED_CODES and row.code2 == base1
             if row.kind == "text" and (row.code1, row.code2) != (0, 0):
                 ok = False  # sample sk13: text 00 00 only
         if not ok:
