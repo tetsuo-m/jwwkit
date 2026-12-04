@@ -16,7 +16,7 @@ schema_profile="rebro_schema0"は読取り/無編集別名保存専用。以下�
 
 JWFの読取り専用入口はjwf。JwfDocument/JwfSettingはopen/getで取得し、適用・編集・書出しAPIはまだ持たない。詳しくはdocs/jwf_readonly.md。
 
-線記号変形のデータ（JW_OPT4.DAT など）の読取り専用入口はline_symbolのLineSymbolFile/list_line_symbol_files。記号を描く・書き換えるAPIはまだ持たない。詳しくはdocs/line_symbol_data.md。
+線記号変形のデータ（JW_OPT4.DAT など）の読取り専用入口はline_symbolのLineSymbolFile/list_line_symbol_files。見本で確かめた形の記号はdraw_line_symbolで開いた図面に描ける。データを書き換えるAPIは持たない。詳しくはdocs/line_symbol_data.md。
 
 独立図面比較はdrawing_comparison.compare_drawings/write_comparison。設計変更は群を指定して比較し、編集確認はexecute_planの実行記録と出力名.changes.jsonを使う。diff_reportは同一元図面の編集前後専用で、用途を区別する。対応範囲とcomplete判定はdocs/drawing_comparison.mdを読む。JWFはJwfDocument.get/summary/diff/compare_drawing、JwfSetting.values/numberで宣言を読む。環境適用/書出し/図面同期は未実装。個人JWFとAI_settings_summary.jsonは配布せず、別PCでもローカルに用意する。
 
@@ -603,7 +603,7 @@ list_line_symbol_files(folder)
 
 対応範囲・拒否条件：下のフォルダは探さない。ほかの名前のファイルは返さない。大文字・小文字だけが違う同じ文字のファイルが 2 つあれば拒否。詳しくは[線記号変形のデータを読む](line_symbol_data.md)。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L169)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L172)。
 
 ### `LineSymbolFile.open`
 
@@ -611,11 +611,11 @@ list_line_symbol_files(folder)
 LineSymbolFile.open(path)
 ```
 
-線記号変形のデータ 1 ファイルを読み、グループ・記号・行の一覧を返す。読むだけで、描かない・書き換えない。
+線記号変形のデータ 1 ファイルを読み、グループ・記号・行の一覧を返す。読むだけで、書き換えない。
 
 対応範囲・拒否条件：Jw_cad が読まない名前、16 MiB を超えるファイル、シフト JIS（cp932）として読めないバイトは拒否。説明（Jw_cad に付いてくる「データの説明」§1〜§10）にない書き方の記号は、`reasons` に理由を入れて「読めない」として返す。データ数と記号の数が違うグループは `count_differs` を真にする。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L110)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L113)。
 
 ### `LineSymbolFile.summary`
 
@@ -627,7 +627,7 @@ LineSymbolFile.summary()
 
 対応範囲・拒否条件：数えるだけ。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L134)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L137)。
 
 ### `LineSymbolFile.as_dict`
 
@@ -639,7 +639,19 @@ LineSymbolFile.as_dict()
 
 対応範囲・拒否条件：データ名・文字・座標がそのまま入る。書籍の付録などの著作物を扱うときは、共有に使わない。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L152)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L155)。
+
+### `draw_line_symbol`
+
+```python
+draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=1.0, write=None, font_name='ＭＳ ゴシック')
+```
+
+読んだ線記号変形の記号 1 つを、開いた図面に紙の上の mm で描き、`LineSymbolDrawing`（足した要素の番号、切った指示線の番号、次の記号の番号）を返す。保存はしない。
+
+対応範囲・拒否条件：所有者が Jw_cad で描いた見本と同じ結果になると確かめた形だけ。指示回数 1、指示線がない記号の 00 00・01 01 の線・全円と 00 00 の文字と、指示線 1 の記号の見本の形の線と 01 01 の全円（線は左から右、0 度以上 90 度未満。point は線の上）。文字は 00 00 で倍率 1 だけ。08 の行は描かない。次の記号へ移る指定は描かずに番号を返す。指示線 2、文字の入力、円弧・楕円・点・ソリッド、線色などを自分で書いた行、指示線 1 の記号の 00 の行・文字・01 01 でない円、見本と違う向きの指示線、線幅のある指示線への属性の写しなどは、図面を変えずに拒否する。詳しくは[線記号変形のデータを読む・記号を描く](line_symbol_data.md)。
+
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L516)。
 
 ### `compare_drawings`
 

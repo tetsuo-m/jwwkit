@@ -228,7 +228,13 @@ class LineSymbolTests(unittest.TestCase):
         self.assertEqual(f.symbols()[0].comment_lines, 40000)
 
     def test_document_example_runs(self):
-        (code,) = re.findall(r"```python\n(.*?)\n```", DOC.read_text(encoding="utf-8"), re.S)
+        code, draw = re.findall(r"```python\n(.*?)\n```", DOC.read_text(encoding="utf-8"), re.S)
+        namespace = {"data_path": FIXTURE, "drawing_path": FIXTURE.parent / "sk00_moto.jww",
+                     "out_path": self.folder / "out.jww"}
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            exec(compile(draw, str(DOC), "exec"), namespace)
+        self.assertEqual(out.getvalue().strip(), "(0, 1, 2, 3, 4, 5) 0 None")
+        self.assertTrue((self.folder / "out.jww").is_file())
         (self.folder / "symbols").mkdir()
         (self.folder / "symbols" / "JW_OPT4.DAT").write_bytes(FIXTURE.read_bytes())
         namespace = {"folder": self.folder / "symbols"}
