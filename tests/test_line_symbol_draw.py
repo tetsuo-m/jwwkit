@@ -33,11 +33,25 @@ SAMPLES = [
     ("sk18_en", "sk02_moto", [("B", "TEST8", 0, (-15.0156, 26.9486), 0, 1)]),
     # the cut line is removed and the rows are appended: the other line comes first
     ("sk19_sen2", "sk19_moto", [("A", "TEST1", 0, (-3.121, -8.4713), 0, 1)]),
+    # stage 3c (JW_OPT4C.DAT); a seventh item changes the writing settings
+    ("sk21_kijunten", "sk00_moto", [("C", "TEST9", None, (-9.8089, 10.9236), 0, 1)]),
+    ("sk22_layernashi", "sk00_moto", [("C", "TEST10", None, (-9.8089, 10.9236), 0, 1, dict(layer=2))]),
+    ("sk23_en_sen1", "sk00_moto", [("C", "TEST11", None, (-9.8089, 10.9236), 0, 1, dict(linetype=2))]),
+    ("sk24_en_iro7", "sk00_moto", [("C", "TEST12", None, (-9.8089, 10.9236), 0, 1, dict(linetype=2))]),
+    ("sk25_daen", "sk00_moto", [("C", "TEST13", None, (-9.8089, 10.9236), 0, 1)]),
+    ("sk27_101_10", "sk17_moto", [("C", "TEST14", 0, (-9.8089, 10.9236), 0, 1)]),
+    ("sk28_110_10", "sk17_moto", [("C", "TEST15", 0, (-9.8089, 10.9236), 0, 1)]),
+    ("sk29_mix30", "sk00_moto", [("C", "TEST16", None, (-9.8089, 10.9236), 30, 1)]),
+    ("sk30_kijunten_layernashi", "sk00_moto", [("C", "TEST17", None, (-9.8089, 10.9236), 0, 1, dict(layer=2))]),
+    ("sk31_daen_sen1_30", "sk00_moto", [("C", "TEST18", None, (-9.8089, 10.9236), 30, 1, dict(linetype=2))]),
+    ("sk32_sen_iro6", "sk00_moto", [("C", "TEST19", 0, (-9.8089, 11.1111), 0, 1, dict(layer=2))]),
+    ("sk33_moji_sen", "sk00_moto", [("C", "TEST20", 0, (-9.8089, 11.1111), 0, 1)]),
+    ("sk34_moji_sen30", "sk02_moto", [("C", "TEST20", 0, (-15.015569, 26.948614), 0, 1)]),
 ]
 
 
 def symbols(letter):
-    name = "JW_OPT4.DAT" if letter == "A" else "JW_OPT4B.DAT"
+    name = "JW_OPT4.DAT" if letter == "A" else "JW_OPT4%s.DAT" % letter
     return {s.name: s for s in LineSymbolFile.open(HERE / name).symbols()}
 
 
@@ -54,13 +68,13 @@ def same(test, got, want, label):
 
 class DrawLineSymbolTests(unittest.TestCase):
     def setUp(self):
-        self.data = {"A": symbols("A"), "B": symbols("B")}
+        self.data = {"A": symbols("A"), "B": symbols("B"), "C": symbols("C")}
 
     def draw(self, base, steps):
         doc = CadDocument.open(HERE / (base + ".jww"))
         results = [draw_line_symbol(doc, self.data[letter][name], point=point, line_index=line, angle=angle,
-                                    scale=scale, write=WRITE)
-                   for letter, name, line, point, angle, scale in steps]
+                                    scale=scale, write=dict(WRITE, **(change[0] if change else {})))
+                   for letter, name, line, point, angle, scale, *change in steps]
         return doc, results
 
     def test_same_as_jw_cad(self):
@@ -105,12 +119,16 @@ class DrawLineSymbolTests(unittest.TestCase):
                 symbol("101 01 0 0 1 0"),                                    # attribute copy without a line
                 symbol("300 00 0 0 1 0"),                                    # text-relative position
                 symbol("00 00 0 0 1 0 5 1 -11"),                             # own colour and layer
-                symbol("00 01 0 0 1 0"), symbol("01 00 0 0 1 0"),           # 00 and 01 mixed
-                symbol("01 00 0 0 0 360 0 0 -11 e 2"),
-                symbol("00 00 0 0 0 360 1 0 -11 e 2"),                       # own circle colour
+                symbol("00 00 0 0 1 0 2 0"), symbol("00 00 0 0 1 0 2 12"),  # line type 0 or 10 and over
+                symbol("00 00 0 0 1 0 12 1"),                                # colour 10 and over
+                symbol("00 00 0 0 0 360 1 0 -11 e 2"),                       # own colour with line type 0
+                symbol("00 00 0 0 0 360 0 12 -11 e 2"),                      # line type 12
+                symbol("00 00 0 0 0 360 0 1 5 e 2"),                         # own layer
                 symbol("00 00 0 0 0 180 0 0 -11 e 2"),                       # arc
-                symbol("00 00 0 0 0 360 0 0 -11 e -2 0.5"),                  # ellipse
-                symbol('00 00 0 0 1 0 10000 102 -11 "A'),                    # text position code
+                symbol("01 01 0 0 0 360 0 0 -11 e -2 0.5"),                  # ellipse 01 01 (sample: 00 00)
+                symbol("00 00 0 0 0 180 0 0 -11 e -2 0.5"),                  # elliptic arc
+                symbol('00 00 0 0 1 0 10000 102 -11 "A'),                    # reference point other than 中中
+                symbol('00 00 0 0 1 0 10000 402 5 "A'),                      # text on its own layer
                 symbol('00 00 0 0 1 0 10000 1002 -11 "A'),                   # vertical text
                 symbol('00 00 0 0 1 0 10000 2 -11 "A"$<ＭＳ 明朝>'),           # font
                 symbol('20000 00 0 0 1 0 10000 2 -11 "A'),                   # text input
@@ -130,14 +148,17 @@ class DrawLineSymbolTests(unittest.TestCase):
                     self.assertIs(doc.entities, before)
             on_line = [
                 symbol("00 00 0 0 1 0", *cut),                               # 00 row with a pointed line
-                symbol('01 01 0 0 1 0 10000 2 -11 "A', *cut),                # text with a pointed line
+                symbol('00 00 0 0 1 0 10000 2 -11 "A', *cut),                # text 00 00 with a pointed line
+                symbol("01 01 0 0 0 360 0 0 -11 e -3 0.5", *cut),            # ellipse with a pointed line
                 symbol("00 00 0 0 0 360 0 0 -11 e 3", *cut),                 # circle 00 (sample sk18: 01 01)
                 symbol("01 00 0 0 0 360 0 0 -11 e 3", *cut),
                 symbol("10 1 -10 0 -2 0"),                                   # only one cut row
                 symbol("10 1 -10 1 -2 1", "1 10 2 0 10 0"),                  # not through the origin
                 symbol("10 10 -10 0 10 0"),
                 symbol("201 01 0 0 1 0", *cut),
-                symbol("101 10 2 0 10 0", "10 1 -10 0 -2 0"),               # attribute copy with code (2) 10
+                symbol("110 10 -10 0 10 0", *cut),                           # 110 10 together with cut rows
+                symbol("110 10 -10 0 10 0", "110 10 -10 0 10 0"),
+                symbol("10 1 -10 0 -2 0", "1 10 2 0 10 0 6 0"),              # line type 0
                 symbol("10 1 -10 0 -60 0", "1 10 60 0 70 0"),                # longer than the line
             ]
             for s in on_line:
