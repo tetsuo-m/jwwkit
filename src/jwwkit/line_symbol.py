@@ -502,7 +502,7 @@ class LineSymbolDrawing:
 _WRITE_KEYS = ("color", "linetype", "layer", "layer_group")
 _PLACED_CODES = {0, 1}      # sections 2-3 and 2-7: without a pointed line both draw at the given angle
 _POINTED_CODES = {1, 10}    # section 2-1 (10) and 2-3 (01)
-_POINTED_CIRCLES = False    # circles in pointed-line symbols: waiting for the owner's sample (sk18)
+_POINTED_CIRCLES = True     # circles 01 01 in pointed-line symbols: the owner's sample sk18
 
 
 def _refuse(why):
@@ -605,7 +605,8 @@ def _plan(symbol, pointed):
             # the samples' forms: 10 01, 01 10, 01 01, 110 01, 101 01
             ok = base1 in _POINTED_CODES and row.code2 in _POINTED_CODES and not (base1 == 10 and row.code2 == 10) \
                 and (hundreds == 0 or (hundreds == 1 and row.code2 == 1))
-            if row.kind == "text" or (row.kind == "circle" and not _POINTED_CIRCLES):
+            if row.kind == "text" or (row.kind == "circle" and (not _POINTED_CIRCLES
+                                                                or (row.code1, row.code2) != (1, 1))):
                 ok = False
         else:
             ok = hundreds == 0 and base1 in _PLACED_CODES and row.code2 in _PLACED_CODES

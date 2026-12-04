@@ -30,6 +30,9 @@ SAMPLES = [
     ("sk15_zokusei", "sk15_moto", [("B", "TEST7", 0, (-9.586, 10.9236), 0, 2)]),
     ("sk16_bairitsu00", "sk00_moto", [("B", "TEST3", None, (-9.586, 10.9236), 0, 2)]),
     ("sk17_zokusei2", "sk17_moto", [("B", "TEST7", 0, (-9.586, 10.9236), 0, 1)]),
+    ("sk18_en", "sk02_moto", [("B", "TEST8", 0, (-15.0156, 26.9486), 0, 1)]),
+    # the cut line is removed and the rows are appended: the other line comes first
+    ("sk19_sen2", "sk19_moto", [("A", "TEST1", 0, (-3.121, -8.4713), 0, 1)]),
 ]
 
 
@@ -126,7 +129,8 @@ class DrawLineSymbolTests(unittest.TestCase):
             on_line = [
                 symbol("00 00 0 0 1 0", *cut),                               # 00 row with a pointed line
                 symbol('01 01 0 0 1 0 10000 2 -11 "A', *cut),                # text with a pointed line
-                symbol("01 01 0 0 0 360 0 0 -11 e 3", *cut),                 # circle: waiting for sk18
+                symbol("00 00 0 0 0 360 0 0 -11 e 3", *cut),                 # circle 00 (sample sk18: 01 01)
+                symbol("01 00 0 0 0 360 0 0 -11 e 3", *cut),
                 symbol("10 1 -10 0 -2 0"),                                   # only one cut row
                 symbol("10 1 -10 1 -2 1", "1 10 2 0 10 0"),                  # not through the origin
                 symbol("10 10 -10 0 10 0"),
