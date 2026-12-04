@@ -16,6 +16,8 @@ schema_profile="rebro_schema0"は読取り/無編集別名保存専用。以下�
 
 JWFの読取り専用入口はjwf。JwfDocument/JwfSettingはopen/getで取得し、適用・編集・書出しAPIはまだ持たない。詳しくはdocs/jwf_readonly.md。
 
+線記号変形のデータ（JW_OPT4.DAT など）の読取り専用入口はline_symbolのLineSymbolFile/list_line_symbol_files。記号を描く・書き換えるAPIはまだ持たない。詳しくはdocs/line_symbol_data.md。
+
 独立図面比較はdrawing_comparison.compare_drawings/write_comparison。設計変更は群を指定して比較し、編集確認はexecute_planの実行記録と出力名.changes.jsonを使う。diff_reportは同一元図面の編集前後専用で、用途を区別する。対応範囲とcomplete判定はdocs/drawing_comparison.mdを読む。JWFはJwfDocument.get/summary/diff/compare_drawing、JwfSetting.values/numberで宣言を読む。環境適用/書出し/図面同期は未実装。個人JWFとAI_settings_summary.jsonは配布せず、別PCでもローカルに用意する。
 
 CadDocument、JwwDocument、LegacyDocumentなどは `jwwkit` から直接読み込める。個別の機能は `jwwkit.record_reader`、`jwwkit.hatch_geometry`、`jwwkit.safe_edit` などを使う。内部Cursor・シリアライズ関数、重複する実装委譲関数、model_entity、record()等は除外した。CadDocument/JwsDocumentの内部保存情報を必要とする自動生成コンストラクタも対象外。
@@ -590,6 +592,54 @@ JwfDocument.compare_drawing(document)
 対応範囲・拒否条件：文字種幅/高さ/間隔/色、16群縮尺、名称、標準表示RGBだけの対応。幅/印刷色/未知ビット等は推測しない。0縮尺/空名は無変更条件、適用順/保護/占有群は注記。環境や図面を変更しない。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/jwf.py#L154)。
+
+### `list_line_symbol_files`
+
+```python
+list_line_symbol_files(folder)
+```
+
+フォルダの中の線記号変形のデータ（`JW_OPT4.DAT`、`JW_OPT4B.DAT`〜`JW_OPT4Z.DAT`）のパスを、A〜Z の順に返す。
+
+対応範囲・拒否条件：下のフォルダは探さない。ほかの名前のファイルは返さない。大文字・小文字だけが違う同じ文字のファイルが 2 つあれば拒否。詳しくは[線記号変形のデータを読む](line_symbol_data.md)。
+
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L169)。
+
+### `LineSymbolFile.open`
+
+```python
+LineSymbolFile.open(path)
+```
+
+線記号変形のデータ 1 ファイルを読み、グループ・記号・行の一覧を返す。読むだけで、描かない・書き換えない。
+
+対応範囲・拒否条件：Jw_cad が読まない名前、16 MiB を超えるファイル、シフト JIS（cp932）として読めないバイトは拒否。説明（Jw_cad に付いてくる「データの説明」§1〜§10）にない書き方の記号は、`reasons` に理由を入れて「読めない」として返す。データ数と記号の数が違うグループは `count_differs` を真にする。
+
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L110)。
+
+### `LineSymbolFile.summary`
+
+```python
+LineSymbolFile.summary()
+```
+
+グループ・記号・読めた記号・読めない記号（理由ごと）・行の種類ごとの件数だけを返す。データ名・文字・座標は含めない。
+
+対応範囲・拒否条件：数えるだけ。
+
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L134)。
+
+### `LineSymbolFile.as_dict`
+
+```python
+LineSymbolFile.as_dict()
+```
+
+読んだ中身の全部を、JSON にできる辞書で返す。
+
+対応範囲・拒否条件：データ名・文字・座標がそのまま入る。書籍の付録などの著作物を扱うときは、共有に使わない。
+
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L152)。
 
 ### `compare_drawings`
 
