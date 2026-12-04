@@ -490,9 +490,10 @@ def _parse_row(t, raw, line):
 @dataclass(frozen=True)
 class LineSymbolDrawing:
     """What draw_line_symbol changed.  added: the indices of the new elements,
-    in the order of the symbol's rows.  removed: the pointed line that was cut,
-    or None.  next_symbol: the number (in the same group) of the symbol a
-    next-symbol row (10000) names, or None; it is not drawn."""
+    in the order of the symbol's rows.  removed: the index the pointed line had
+    before it was cut, or None.  next_symbol: the number (counted from 1 in the
+    same group) of the symbol a next-symbol row (10000) names, or None; it is
+    not drawn."""
     added: tuple
     removed: object
     next_symbol: object
@@ -536,6 +537,10 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=1.
     if symbol.instruction_count != 1:
         _refuse("only the instruction count 1 was checked with samples")
     plan, next_symbol = _plan(symbol, line_index is not None)
+    if scale != 1 and any(kind == "text" for kind, _, _ in plan):
+        _refuse("text with a scale other than 1 was not checked with samples")
+    if line_index is not None and (type(line_index) is not int or not 0 <= line_index < len(doc.entities)):
+        raise ValueError("line_index must be the index of an element in the drawing")
     if line_index is None:
         origin, theta, cut, source = point, math.radians(angle), None, None
     else:
@@ -597,12 +602,15 @@ def _plan(symbol, pointed):
             continue
         hundreds, base1 = divmod(row.code1, 100)
         if pointed:
-            ok = hundreds in (0, 1) and base1 in _POINTED_CODES and row.code2 in _POINTED_CODES \
-                and not (base1 == 10 and row.code2 == 10)
+            # the samples' forms: 10 01, 01 10, 01 01, 110 01, 101 01
+            ok = base1 in _POINTED_CODES and row.code2 in _POINTED_CODES and not (base1 == 10 and row.code2 == 10) \
+                and (hundreds == 0 or (hundreds == 1 and row.code2 == 1))
             if row.kind == "text" or (row.kind == "circle" and not _POINTED_CIRCLES):
                 ok = False
         else:
             ok = hundreds == 0 and base1 in _PLACED_CODES and row.code2 in _PLACED_CODES
+            if row.kind == "text" and (row.code1, row.code2) != (0, 0):
+                ok = False  # sample sk13: text 00 00 only
         if not ok:
             _refuse("the control codes %d %d of a %s row were not checked with samples (line %d)"
                     % (row.code1, row.code2, row.kind, row.line))
@@ -629,7 +637,7 @@ def _check_values(row):
     if row.kind == "line" and len(f) != 4:
         _refuse("lines with their own colour, line type or layer were not checked (line %d)" % row.line)
     if row.kind == "circle":
-        if row.note or f[4:7] != ("0", "0", "-11") or float(f[2]) != 0 or float(f[3]) != 360 \
+        if row.note or f[4:8] != ("0", "0", "-11", "e") or float(f[2]) != 0 or float(f[3]) != 360 \
                 or float(f[8]) <= 0:
             _refuse("only full circles '0 360 0 0 -11 e r' were checked (line %d)" % row.line)
     if row.kind == "text":
@@ -653,10 +661,14 @@ def _pointed(doc, index, point, plan, scale):
     if length == 0:
         _refuse("the pointed line has no length")
     theta = math.atan2(dy, dx)
-    if not -math.pi / 2 < theta < math.pi / 2:
-        _refuse("only pointed lines drawn from left to right were checked with samples")
-    t = ((point[0] - sx) * dx + (point[1] - sy) * dy) / length
+    if not 0 <= theta < math.pi / 2:
+        # The samples pointed at lines of 0 and 30 degrees drawn left to right, near
+        # the start, and then gave the position nearer the end (section 2-2).
+        _refuse("only pointed lines of 0 up to 90 degrees, drawn left to right, were checked with samples")
     ux, uy = dx / length, dy / length
+    t = (point[0] - sx) * ux + (point[1] - sy) * uy
+    if abs((point[0] - sx) * uy - (point[1] - sy) * ux) > 0.001:
+        _refuse("point must be on the pointed line (within 0.001 mm), as in the samples")
     inner = []
     for kind, row, _ in plan:
         if kind == "line" and row.code1 % 100 == 10:

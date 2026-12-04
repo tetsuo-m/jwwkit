@@ -43,9 +43,7 @@ def same(test, got, want, label):
     for i, (e, f) in enumerate(zip(got, want)):
         test.assertEqual((e.entity_type, dict(e.attributes)), (f.entity_type, dict(f.attributes)), (label, i))
         for key, value in f.geometry.items():
-            if key == "tilt_angle":
-                test.assertAlmostEqual(math.remainder(e.geometry[key] - value, 2 * math.pi), 0, 4, (label, i, key))
-            elif isinstance(value, float):
+            if isinstance(value, float):
                 test.assertAlmostEqual(e.geometry[key], value, 4, (label, i, key))
             else:
                 test.assertEqual(e.geometry[key], value, (label, i, key))
@@ -117,6 +115,8 @@ class DrawLineSymbolTests(unittest.TestCase):
                 symbol("10000 1", "10000 2"),                                # two next-symbol rows
                 symbol(*cut),                                                # code 10 without a line
                 symbol("1 1 0 0 1 0", "999 0.5", header="1 S"),              # unreadable
+                symbol('01 01 0 0 1 0 10000 2 -11 "A'),                      # text 01 (sample: 00 00 only)
+                symbol("00 00 0 0 0 360 0 0 -11 E 2"),                       # capital E
             ]
             for s in placed:
                 with self.subTest(rows=[r.raw for r in s.rows], reasons=s.reasons):
@@ -131,6 +131,7 @@ class DrawLineSymbolTests(unittest.TestCase):
                 symbol("10 1 -10 1 -2 1", "1 10 2 0 10 0"),                  # not through the origin
                 symbol("10 10 -10 0 10 0"),
                 symbol("201 01 0 0 1 0", *cut),
+                symbol("101 10 2 0 10 0", "10 1 -10 0 -2 0"),               # attribute copy with code (2) 10
                 symbol("10 1 -10 0 -60 0", "1 10 60 0 70 0"),                # longer than the line
             ]
             for s in on_line:
@@ -163,6 +164,35 @@ class DrawLineSymbolTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             draw_line_symbol(wide, self.data["B"]["TEST7"], point=(-9.586, 10.9236), line_index=0)
         draw_line_symbol(wide, tsymbol, point=(-9.586, 10.9236), line_index=0)  # no copy: drawn
+
+    def test_more_refusals(self):
+        doc = CadDocument.open(HERE / "sk00_moto.jww")
+        before = doc.entities
+        tsymbol = self.data["A"]["TEST1"]
+        cases = [
+            dict(symbol=tsymbol, point=(-9.586, 11.2), line_index=0),          # point off the line
+            dict(symbol=tsymbol, point=(-9.586, 11.1111), line_index=-1),
+            dict(symbol=tsymbol, point=(-9.586, 11.1111), line_index=True),
+            dict(symbol=tsymbol, point=(-9.586, 11.1111), line_index=1),
+            dict(symbol=self.data["B"]["TEST4"], point=(0, 0), scale=2),         # text with a scale
+        ]
+        for kwargs in cases:
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                draw_line_symbol(doc, **kwargs)
+            self.assertIs(doc.entities, before)
+        # a line drawn downwards to the right (a negative angle) was not checked
+        down = CadDocument.open(HERE / "sk00_moto.jww")
+        down.add_line((-50, 20), (50, 0))
+        with self.assertRaises(ValueError):
+            draw_line_symbol(down, tsymbol, point=(0, 10), line_index=1)
+
+    def test_failure_after_the_line_was_removed_restores_the_drawing(self):
+        doc = CadDocument.open(HERE / "sk00_moto.jww")
+        before = doc.entities
+        with self.assertRaises(ValueError):  # layer group 99 fails in add_line, after the cut line was removed
+            draw_line_symbol(doc, self.data["A"]["TEST1"], point=(-9.586, 11.1111), line_index=0,
+                             write=dict(layer_group=99))
+        self.assertIs(doc.entities, before)
 
 
 if __name__ == "__main__":
