@@ -220,6 +220,16 @@ class DrawLineSymbolTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             draw_line_symbol(down, tsymbol, point=(0, 10), line_index=1)
 
+    def test_unverified_font_is_refused(self):
+        # the text width comes from the same rule as text_endpoint, which accepts verified fonts only
+        for name in ("TEST17", "TEST4"):
+            doc = CadDocument.open(HERE / "sk00_moto.jww")
+            before = doc.entities
+            letter = "C" if name == "TEST17" else "B"
+            with self.subTest(name), self.assertRaises(ValueError):
+                draw_line_symbol(doc, self.data[letter][name], point=(0, 0), font_name="Unverified Font")
+            self.assertIs(doc.entities, before)
+
     def test_failure_after_the_line_was_removed_restores_the_drawing(self):
         doc = CadDocument.open(HERE / "sk00_moto.jww")
         before = doc.entities
