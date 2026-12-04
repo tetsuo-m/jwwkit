@@ -638,14 +638,19 @@ def _plan(symbol, pointed):
         if pointed:
             ok = codes in {"line": _POINTED_LINES, "circle": _POINTED_CIRCLES,
                            "text": _POINTED_TEXT}.get(row.kind, ())
-        elif row.kind == "line" or row.kind == "circle":
+        elif row.kind == "line":  # 00 01 and 01 00 too (sk29)
             ok = row.code1 in _PLACED_CODES and row.code2 in _PLACED_CODES
+        elif row.kind == "circle":  # 00 00 and 01 01 (sk11, sk06); mixed circles were not checked
+            ok = row.code1 in _PLACED_CODES and row.code2 == row.code1
         else:  # text and ellipses: 00 00 (sk13, sk21, sk25)
             ok = codes == (0, 0)
         if not ok:
             _refuse("the control codes %d %d of a%s %s row were not checked with samples (line %d)"
                     % (row.code1, row.code2, "n" if row.kind == "ellipse" else "", row.kind, row.line))
         _check_values(row)
+        if row.code1 // 100 == 1 and len(row.fields) != 4:
+            _refuse("rows copying the pointed line's attributes (1xx) with their own colour and line type "
+                    "were not checked (line %d)" % row.line)
         if row.kind == "line" and (row.code1 % 100 == 10 or row.code2 == 10):
             x1, y1, x2, y2 = _floats(row.fields[:4])
             if y1 != 0 or y2 != 0 or not x1 < x2:
@@ -679,7 +684,8 @@ def _check_values(row):
     if row.kind in ("circle", "ellipse"):
         values_ok = f[4:6] == ("0", "0") or (_digit(f[4], 0) and _digit(f[5], 1))
         if row.note or not values_ok or f[6:8] != ("-11", "e") or float(f[2]) != 0 or float(f[3]) != 360 \
-                or float(f[8]) == 0 or (row.kind == "circle" and float(f[8]) < 0):
+                or float(f[8]) == 0 or (row.kind == "circle" and float(f[8]) < 0) \
+                or (row.kind == "ellipse" and not 0.1 <= float(f[9]) <= 1.0):  # section 3-11
             _refuse("only full circles and ellipses '0 360 c t -11 e r' with colour 0-9 and line type 1-9 "
                     "(or '0 0') were checked (line %d)" % row.line)
     if row.kind == "text":

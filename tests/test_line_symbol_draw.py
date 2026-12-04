@@ -125,6 +125,9 @@ class DrawLineSymbolTests(unittest.TestCase):
                 symbol("00 00 0 0 1 0 12 1"),                                # colour 10 and over
                 symbol("00 00 0 0 0 360 1 0 -11 e 2"),                       # own colour with line type 0
                 symbol("00 00 0 0 0 360 0 12 -11 e 2"),                      # line type 12
+                symbol("01 00 0 0 0 360 0 0 -11 e 2"),                       # circle 00 and 01 mixed
+                symbol("00 00 0 0 0 360 0 0 -11 e -2 2.0"),                  # flatness outside 0.1-1.0
+                symbol("00 00 0 0 0 360 0 0 -11 e -2 0.05"),
                 symbol("00 00 0 0 0 360 0 1 5 e 2"),                         # own layer
                 symbol("00 00 0 0 0 180 0 0 -11 e 2"),                       # arc
                 symbol("01 01 0 0 0 360 0 0 -11 e -2 0.5"),                  # ellipse 01 01 (sample: 00 00)
@@ -161,6 +164,8 @@ class DrawLineSymbolTests(unittest.TestCase):
                 symbol("110 10 -10 0 10 0", *cut),                           # 110 10 together with cut rows
                 symbol("110 10 -10 0 10 0", "110 10 -10 0 10 0"),
                 symbol("10 1 -10 0 -2 0", "1 10 2 0 10 0 6 0"),              # line type 0
+                symbol("110 1 -10 0 -2 0 6 2", "1 10 2 0 10 0"),             # copy (1xx) with own values
+                symbol("110 10 -10 0 10 0 6 2"),
                 symbol("10 1 -10 0 -60 0", "1 10 60 0 70 0"),                # longer than the line
             ]
             for s in on_line:
