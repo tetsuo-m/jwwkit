@@ -569,7 +569,7 @@ jwwkit compare --left before.jww --right after.jww --left-groups 0 --right-group
 
 JWFの名前付き取得・2ファイル比較・図面保存値との比較は [jwf_readonly.md](jwf_readonly.md) の実行例を使う。適用・書出し・JWW同期は行わない。各利用者のJWFとAI_settings_summary.jsonは配布フォルダ外にローカルで用意し、図面計画と設定の前提を確認する。
 
-線記号変形のデータ（`JW_OPT4.DAT` など）の一覧は [line_symbol_data.md](line_symbol_data.md) の実行例を使う。読むだけで、記号を描く・データを書き換えることはしない。
+線記号変形のデータ（`JW_OPT4.DAT` など）の一覧は [line_symbol_data.md](line_symbol_data.md) の実行例を使う。見本で確かめた形の記号は、同じ文書の `draw_line_symbol` で図面に描ける。データを書き換えることはしない。
 
 ## フォルダの図面を調べる（check-folder）
 
