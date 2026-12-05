@@ -40,7 +40,7 @@
 
 利用者がJWFを作業の前提に指定したら、ローカルの `AI_settings_summary.json` と元JWFのSHAの対応を確認する。JWFや要約には利用者固有の設定があるので、図面と同じ扱いで保管する。未確定値を補わず、環境適用/書出し/図面同期を行わない。見え方は利用者の環境で確認する。
 
-線記号変形のデータ（`JW_OPT4.DAT`、`JW_OPT4B.DAT`〜`JW_OPT4Z.DAT`）は、`jwwkit.LineSymbolFile` で読むだけにする。説明にない書き方の記号は「読めない」として理由が返るので、推測で補わない。見本で確かめた形の記号は `jwwkit.draw_line_symbol` で開いた図面に描ける。ほかの形は拒否されるので、手で描き足して補わない。次の記号へ移る指定は描かずに番号が返る。書籍の付録などのデータは著作物なので、共有には件数だけの `summary()` を使う。詳しくは [線記号変形のデータを読む・記号を描く](docs/line_symbol_data.md)。
+線記号変形のデータ（`JW_OPT4.DAT`、`JW_OPT4B.DAT`〜`JW_OPT4Z.DAT`）は、`jwwkit.LineSymbolFile` で読むだけにする。説明にない書き方の記号は「読めない」として理由が返るので、推測で補わない。見本で確かめた形の記号は `jwwkit.draw_line_symbol` で開いた図面に描ける。ほかの形は拒否されるので、手で描き足して補わない。次の記号へ移る指定は描かずに番号が返る。文字の入力・変更の行がある記号は、入れる文字を `texts` で渡す（行に書いてある文字は使われない）。書籍の付録などのデータは著作物なので、共有には件数だけの `summary()` を使う。詳しくは [線記号変形のデータを読む・記号を描く](docs/line_symbol_data.md)。
 
 詳しい手順は[docs/usage_guide.md](docs/usage_guide.md)、連続した読取り/編集例は[docs/reading_to_editing.md](docs/reading_to_editing.md)、全関数と拒否条件は[docs/api_list.md](docs/api_list.md)。計画の操作範囲はdocs/plan_api_coverage.md、正規化はdocs/schema_normalization.mdを読む。
 
