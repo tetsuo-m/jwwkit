@@ -13,7 +13,8 @@ from jwwkit import CadDocument, LineSymbolFile, draw_line_symbol
 HERE = Path(__file__).parent / "fixtures" / "line_symbol"
 WRITE = dict(color=2, linetype=1, layer=0, layer_group=0)
 
-# result, base drawing, steps: (file letter, symbol, line_index, point, angle, scale)
+# result, base drawing, steps: (file letter, symbol, line_index, point, angle, scale
+# [, writing-setting changes [, texts]])
 # The points are where the owner clicked, as the saved results show them.
 SAMPLES = [
     ("sk01_kihon", "sk00_moto", [("A", "TEST1", 0, (-9.586, 11.1111), 0, 1)]),
@@ -49,6 +50,19 @@ SAMPLES = [
     ("sk34_moji_sen30", "sk02_moto", [("C", "TEST20", 0, (-15.015569, 26.948614), 0, 1)]),
     # 110 10 alone: the line is removed and redrawn after the other line, as with a cut (sk19)
     ("sk35_110_10_sen2", "sk19_moto", [("C", "TEST15", 0, (-3.121, -8.4713), 0, 1)]),
+    # Issue #104 stage 2 (JW_OPT4D.DAT): text input and change, the caller's text replaces the row's
+    ("sk41_nyuryoku", "sk00_moto", [("D", "TEST21", None, (-9.8089, 10.9236), 0, 1, {}, ["ABC"])]),
+    ("sk42_henkou", "sk00_moto", [("D", "TEST22", None, (-9.8089, 10.9236), 0, 1, {}, ["34"])]),
+    # a left cut row alone: the right part of the line is not drawn again
+    ("sk44_hidari", "sk00_moto", [("D", "TEST28", 0, (-9.8089, 11.1111), 0, 1)]),
+    # 101 01 circle: the pointed line's attributes
+    ("sk46_en_101", "sk17_moto", [("D", "TEST30", 0, (-9.8089, 10.9236), 0, 1)]),
+    ("sk48_enko", "sk00_moto", [("D", "TEST32", None, (-9.8089, 10.9236), 0, 1)]),
+    # instruction count 0: put at the clicked point, near a line end or away from the line
+    ("sk49_ic0_sen", "sk00_moto", [("D", "TEST33", None, (-56.8471, 10.9236), 0, 1)]),
+    ("sk50_ic0_ten", "sk00_moto", [("D", "TEST33", None, (-9.8089, 36.1146), 0, 1)]),
+    # the origin shift (500) does not move the drawn symbol
+    ("sk51_genten", "sk00_moto", [("D", "TEST34", None, (-9.8089, 10.9236), 0, 1)]),
 ]
 
 
@@ -70,13 +84,14 @@ def same(test, got, want, label):
 
 class DrawLineSymbolTests(unittest.TestCase):
     def setUp(self):
-        self.data = {"A": symbols("A"), "B": symbols("B"), "C": symbols("C")}
+        self.data = {letter: symbols(letter) for letter in "ABCD"}
 
     def draw(self, base, steps):
         doc = CadDocument.open(HERE / (base + ".jww"))
         results = [draw_line_symbol(doc, self.data[letter][name], point=point, line_index=line, angle=angle,
-                                    scale=scale, write=dict(WRITE, **(change[0] if change else {})))
-                   for letter, name, line, point, angle, scale, *change in steps]
+                                    scale=scale, write=dict(WRITE, **(extra[0] if extra else {})),
+                                    texts=extra[1] if len(extra) > 1 else ())
+                   for letter, name, line, point, angle, scale, *extra in steps]
         return doc, results
 
     def test_same_as_jw_cad(self):
@@ -113,8 +128,10 @@ class DrawLineSymbolTests(unittest.TestCase):
 
             cut = ("10 1 -10 0 -2 0", "1 10 2 0 10 0")
             placed = [
-                symbol("00 00 0 0 1 0", header="0 S"),                       # instruction count 0
-                symbol("00 00 0 0 1 0", header="2 S"),
+                symbol("01 01 0 0 1 0", header="0 S"),                       # instruction count 0 with 01
+                symbol('20000 00 0 0 1 0 10000 2 -11 "A', header="0 S"),     # ... with text input
+                symbol("00 00 0 0 1 0", "00 01 0 0 1 0", header="0 S"),        # ... with 00 01
+                symbol("00 00 0 0 1 0", header="2 S"), symbol("00 00 0 0 1 0", header="10 S"),
                 symbol("02 02 0 0 1 0"),                                     # pointed line 2
                 symbol("20 1 -10 0 -2 0"),
                 symbol("09 09 0 0 1 0"),                                     # dummy
@@ -129,17 +146,26 @@ class DrawLineSymbolTests(unittest.TestCase):
                 symbol("00 00 0 0 0 360 0 0 -11 e -2 2.0"),                  # flatness outside 0.1-1.0
                 symbol("00 00 0 0 0 360 0 0 -11 e -2 0.05"),
                 symbol("00 00 0 0 0 360 0 1 5 e 2"),                         # own layer
-                symbol("00 00 0 0 0 180 0 0 -11 e 2"),                       # arc
+                symbol("01 01 0 0 0 180 0 0 -11 e 2"),                       # arc 01 01 (sample: 00 00)
+                symbol("00 00 0 0 270 90 0 0 -11 e 2"),                      # arc passing 0 degrees
+                symbol("00 00 0 0 0 400 0 0 -11 e 2"),
+                symbol("00 00 0 0 90 90 0 0 -11 e 2"),                       # arc of no length
+                symbol('21000 01 0 0 1 0 10000 2 "A'),                        # text change 01
+                symbol('20001 00 0 0 1 0 10000 2 -11 "A'),                   # text input 20001
+                symbol("00 00 0 0 0 180 1 0 -11 e 2"),                       # arc with line type 0
                 symbol("01 01 0 0 0 360 0 0 -11 e -2 0.5"),                  # ellipse 01 01 (sample: 00 00)
                 symbol("00 00 0 0 0 180 0 0 -11 e -2 0.5"),                  # elliptic arc
                 symbol('00 00 0 0 1 0 10000 102 -11 "A'),                    # reference point other than 中中
                 symbol('00 00 0 0 1 0 10000 402 5 "A'),                      # text on its own layer
                 symbol('00 00 0 0 1 0 10000 1002 -11 "A'),                   # vertical text
                 symbol('00 00 0 0 1 0 10000 2 -11 "A"$<ＭＳ 明朝>'),           # font
-                symbol('20000 00 0 0 1 0 10000 2 -11 "A'),                   # text input
+                symbol('20000 00 0 0 1 0 10000 2 -11 "A'),                   # text input without texts
+                symbol('20000 01 0 0 1 0 10000 2 -11 "A'),                   # text input 01
+                symbol('22000 00 0 0 1 0 10000 2 -11 "A'),                   # text skip
+                symbol('25006 06 0 0 1 0 10000 2 -11 "A'),                   # text with a mouse scale
                 symbol("01 01 0 0 0 0 30000 2 -11"),                         # point
                 symbol("01 01 0 0 10 0 10 0 -1 a1 0 5 0 5 12632256"),        # solid
-                symbol("500 10 10"), symbol("700 2"), symbol("800 1"), symbol("750"), symbol("11400"),
+                symbol("700 2"), symbol("800 1"), symbol("750"), symbol("11400"),
                 symbol("10000 1", "10000 2"),                                # two next-symbol rows
                 symbol(*cut),                                                # code 10 without a line
                 symbol("1 1 0 0 1 0", "999 0.5", header="1 S"),              # unreadable
@@ -157,7 +183,15 @@ class DrawLineSymbolTests(unittest.TestCase):
                 symbol("01 01 0 0 0 360 0 0 -11 e -3 0.5", *cut),            # ellipse with a pointed line
                 symbol("00 00 0 0 0 360 0 0 -11 e 3", *cut),                 # circle 00 (sample sk18: 01 01)
                 symbol("01 00 0 0 0 360 0 0 -11 e 3", *cut),
-                symbol("10 1 -10 0 -2 0"),                                   # only one cut row
+                symbol("1 10 2 0 10 0"),                                     # a right cut row alone
+                symbol("10 1 -10 0 -2 0", "10 1 -10 0 -2 0"),                # two left cut rows
+                symbol("100 00 -2 -2 2 -2", *cut),                           # 100 00 (attributes not checked)
+                symbol("00 00 0 0 0 180 0 0 -11 e 2", *cut),                 # arc on a pointed line
+                symbol("101 01 0 0 0 360 3 4 -11 e 3", *cut),                # copied circle with own values
+                symbol('20000 00 0 0 1 0 10000 2 -11 "A', *cut),             # text input on a pointed line
+                symbol("01 01 0 0 1 0", *cut, header="0 S"),                 # instruction count 0 on a line
+                symbol("500 10 10", *cut),                                   # origin shift on a pointed line
+                symbol("10 1 -100 0 -60 0"),                                 # left cut outside the line
                 symbol("10 1 -10 1 -2 1", "1 10 2 0 10 0"),                  # not through the origin
                 symbol("10 10 -10 0 10 0"),
                 symbol("201 01 0 0 1 0", *cut),
@@ -198,6 +232,48 @@ class DrawLineSymbolTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             draw_line_symbol(wide, self.data["B"]["TEST7"], point=(-9.586, 10.9236), line_index=0)
         draw_line_symbol(wide, tsymbol, point=(-9.586, 10.9236), line_index=0)  # no copy: drawn
+
+    def test_more_stage2_refusals(self):
+        doc = CadDocument.open(HERE / "sk00_moto.jww")
+        before = doc.entities
+        d = self.data["D"]
+        cases = [
+            dict(symbol=d["TEST33"], point=(0, 0), angle=30),                   # instruction count 0 turned
+            dict(symbol=d["TEST32"], point=(0, 0), angle=30),                   # arc placed with an angle
+            dict(symbol=d["TEST32"], point=(0, 0), scale=2),                    # arc with a scale
+            dict(symbol=d["TEST34"], point=(0, 0), texts=iter(["A"])),          # texts given once only
+            dict(symbol=d["TEST21"], point=(0, 0)),                             # no texts
+            dict(symbol=d["TEST21"], point=(0, 0), texts=["A", "B"]),           # too many texts
+            dict(symbol=d["TEST21"], point=(0, 0), texts=[""]),
+            dict(symbol=d["TEST21"], point=(0, 0), texts=["A\nB"]),
+            dict(symbol=d["TEST21"], point=(0, 0), texts=['A"B']),
+            dict(symbol=d["TEST21"], point=(0, 0), texts=["$A"]),
+            dict(symbol=d["TEST34"], point=(0, 0), texts=["A"]),                # texts without input rows
+            dict(symbol=d["TEST23"], point=(0, 0), texts=["A"]),                # 15000 is not read yet
+        ]
+        for kwargs in cases:
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                draw_line_symbol(doc, **kwargs)
+            self.assertIs(doc.entities, before)
+        for texts in ("ABC", [1]):
+            with self.subTest(texts=texts), self.assertRaises(TypeError):
+                draw_line_symbol(doc, d["TEST21"], point=(0, 0), texts=texts)
+        # 100 00 on a pointed line and 110 with its own colour and line type: their samples
+        # (sk45, sk47) could not tell copied attributes from written ones
+        for name, base in (("TEST29", "sk02_moto"), ("TEST31", "sk17_moto")):
+            line = CadDocument.open(HERE / (base + ".jww"))
+            (sx, sy), (ex, ey) = line.line_points(0, units="paper")
+            with self.subTest(name), self.assertRaises(ValueError):
+                draw_line_symbol(line, d[name], point=((sx + ex) / 2, (sy + ey) / 2), line_index=0)
+        # the symbols after the decimal instruction count are not read (their numbers are uncertain)
+        self.assertEqual([s.readable for s in LineSymbolFile.open(HERE / "JW_OPT4D.DAT").symbols()[-3:]],
+                         [False, False, False])
+
+    def test_stage2_results(self):
+        _, (typed,) = self.draw("sk00_moto", [("D", "TEST21", None, (0, 0), 0, 1, {}, ["ABC"])])
+        self.assertEqual((typed.added, typed.removed, typed.next_symbol), ((1, 2), None, None))
+        _, (left,) = self.draw("sk00_moto", [("D", "TEST28", 0, (-9.8089, 11.1111), 0, 1)])
+        self.assertEqual((left.added, left.removed), (tuple(range(5)), 0))
 
     def test_more_refusals(self):
         doc = CadDocument.open(HERE / "sk00_moto.jww")

@@ -485,7 +485,7 @@ def _parse_row(t, raw, line):
 
 
 # ---------------------------------------------------------------------------
-# Drawing one symbol (Issue #98 stages 3b and 3c).  Only the forms the owner's samples
+# Drawing one symbol (Issue #98 stages 3b and 3c, Issue #104 stage 2).  Only the forms the owner's samples
 # drawn in Jw_cad confirmed are drawn; every other form is refused.
 
 
@@ -509,9 +509,11 @@ _PLACED_CODES = {0, 1}
 # Pointed-line symbols: 10 01 / 01 10 / 01 01 (sk01-sk04), 110 01 / 101 01 (sk15, sk17),
 # 101 10 (sk27) and 110 10 (sk28).
 _POINTED_LINES = {(10, 1), (1, 10), (1, 1), (110, 1), (101, 1), (101, 10), (110, 10)}
-_POINTED_CIRCLES = {(1, 1)}  # sk18
+_POINTED_CIRCLES = {(1, 1), (101, 1)}  # sk18; 101 01 copies the line's attributes (sk46)
 _POINTED_TEXT = {(1, 1)}     # sk33, sk34
 _MIDDLE_MIDDLE = 4           # text reference point 中中 (section 5-3); Jw_cad stores it as 5 (sk21)
+# Text input (20000) and change (21000) rows: the caller's text replaces the row's (sk41, sk42).
+_TEXT_INPUT = {20000, 21000}
 
 
 def _refuse(why):
@@ -523,7 +525,7 @@ def _floats(values):
 
 
 def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=1.0, write=None,
-                     font_name="ＭＳ ゴシック"):
+                     font_name="ＭＳ ゴシック", texts=()):
     """Draw one line symbol into an open CadDocument, in paper millimetres.
 
     Without line_index the symbol is placed at point and turned by angle
@@ -531,7 +533,10 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=1.
     origin goes to point on that line, it follows the line's angle, and the line
     is cut at the inner ends of the rows with control code 10.  write gives the
     colour, line type, layer and layer group of the writing settings (rows with
-    two-digit control codes, colour 0, no layer).  Nothing is saved."""
+    two-digit control codes, colour 0, no layer).  texts gives, in row order, the
+    text for each text input or change row (20000, 21000); it must match their
+    number.  A symbol with the instruction count 0 is placed at point only, with
+    angle 0 and no line_index.  Nothing is saved."""
     if not isinstance(symbol, LineSymbol):
         raise TypeError("symbol must be a LineSymbol")
     write = dict(dict(color=2, linetype=1, layer=0, layer_group=0), **(write or {}))
@@ -543,9 +548,23 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=1.
         raise ValueError("point, angle and scale must be finite, and scale positive")
     if not symbol.readable:
         _refuse("it is not readable: " + ", ".join(sorted({c for c, _ in symbol.reasons})))
-    if symbol.instruction_count != 1:
-        _refuse("only the instruction count 1 was checked with samples")
-    plan, next_symbol, whole = _plan(symbol, line_index is not None)
+    if isinstance(texts, str):
+        raise TypeError("texts must be a sequence of strings")
+    texts = tuple(texts)
+    if not all(isinstance(t, str) for t in texts):
+        raise TypeError("texts must be a sequence of strings")
+    if any(not t or set(t) & set('"\r\n') or t.startswith("$") for t in texts):
+        raise ValueError("each text must be one line, not empty, without '\"' and not starting with '$'")
+    if symbol.instruction_count not in (0, 1):
+        _refuse("only the instruction counts 0 and 1 were checked with samples")
+    if symbol.instruction_count == 0 and (line_index is not None or angle != 0):
+        # sk49, sk50: one left click; the symbol was put at the clicked point, not turned
+        _refuse("a symbol with the instruction count 0 is placed at point only, with angle 0")
+    plan, next_symbol, whole = _plan(symbol, line_index is not None, angle != 0 or scale != 1)
+    inputs = sum(kind == "text" and row.code1 in _TEXT_INPUT for kind, row, _ in plan)
+    if len(texts) != inputs:
+        raise ValueError("texts must give %d text(s), one for each text input or change row" % inputs)
+    texts = iter(texts)
     if scale != 1 and any(kind == "text" for kind, _, _ in plan):
         _refuse("text with a scale other than 1 was not checked with samples")
     if line_index is not None and (type(line_index) is not int or not 0 <= line_index < len(doc.entities)):
@@ -579,6 +598,12 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=1.
                 if len(f) == 6:  # own colour and line type, writing layer (sk32)
                     _own_values(attrs, f[4], f[5])
                 doc.add_line(a, b, layer_group=attrs.pop("layer_group"), **attrs)
+            elif kind == "arc":  # as written, placed with angle 0 (sk48)
+                x, y = _floats(f[:2])
+                _own_values(attrs, f[4], f[5])
+                begin, end = _floats(f[2:4])
+                doc.add_arc(at(x, y), scale * float(f[8]), math.radians(begin), math.radians(end - begin),
+                            layer_group=attrs.pop("layer_group"), **attrs)
             elif kind in ("circle", "ellipse"):
                 x, y = _floats(f[:2])
                 _own_values(attrs, f[4], f[5])
@@ -586,6 +611,7 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=1.
                 doc.add_circle(at(x, y), scale * abs(float(f[8])), flatness=flatness, tilt_angle=theta,
                                layer_group=attrs.pop("layer_group"), **attrs)
             else:  # text: size and colour from the drawing's text type (sk13, sk33, sk34)
+                content = next(texts) if row.code1 in _TEXT_INPUT else row.text
                 x1, y1, x2, y2 = _floats(f[:4])
                 reference, text_type = divmod(int(f[5]), 100)
                 preset = doc.get_text_preset(text_type)
@@ -596,12 +622,12 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=1.
                     # The point is the middle of the text; Jw_cad stores the lower left
                     # corner, half the width and half the height back (sk21, sk30, sk34).
                     alignment = 5
-                    half_x = text_advance(row.text, size_x=preset["size_x"], spacing=preset["spacing"]) / 2
+                    half_x = text_advance(content, size_x=preset["size_x"], spacing=preset["spacing"]) / 2
                     half_y = preset["size_y"] / 2
                     r = math.radians(direction)
                     base = (base[0] - (half_x * math.cos(r) - half_y * math.sin(r)),
                             base[1] - (half_x * math.sin(r) + half_y * math.cos(r)))
-                doc.add_text(base, None, row.text, text_type=text_type, size_x=preset["size_x"],
+                doc.add_text(base, None, content, text_type=text_type, size_x=preset["size_x"],
                              size_y=preset["size_y"], spacing=preset["spacing"], angle=direction,
                              font_name=font_name, color=preset["color"], layer=attrs["layer"],
                              layer_group=attrs["layer_group"], alignment=alignment)
@@ -620,7 +646,7 @@ def _own_values(attrs, color, linetype):
         attrs["linetype"] = int(linetype)
 
 
-def _plan(symbol, pointed):
+def _plan(symbol, pointed, changed):
     """Check every row before anything is drawn; return (kind, row, copy) items,
     the next symbol's number, and whether one 110 10 row redraws the whole line."""
     plan, next_symbol, cuts = [], None, [0, 0, 0]
@@ -630,11 +656,26 @@ def _plan(symbol, pointed):
                 _refuse("more than one next-symbol row")
             next_symbol = int(row.fields[0])
             continue
+        if row.kind == "origin_shift" and not pointed:  # the drawn position did not move (sk51)
+            continue
         if row.kind not in ("line", "circle", "ellipse", "text"):
             _refuse("rows of the kind %r were not checked with samples (line %d)" % (row.kind, row.line))
         if row.code1 == 8:  # shown in the list only (section 2-8, 3-12; samples sk11, sk16)
             continue
         codes = (row.code1, row.code2)
+        if symbol.instruction_count == 0 and (codes != (0, 0) or row.kind == "text" and row.code1 in _TEXT_INPUT):
+            _refuse("only rows 00 00 were checked in a symbol with the instruction count 0 (line %d)" % row.line)
+        kind = row.kind
+        if kind == "circle" and not (float(row.fields[2]) == 0 and float(row.fields[3]) == 360):
+            kind = "arc"
+            if pointed or changed or codes != (0, 0):
+                _refuse("only arcs with control codes 00 00, placed with angle 0 and scale 1, were checked with "
+                        "samples (line %d)" % row.line)
+        if kind == "text" and row.code1 in _TEXT_INPUT:
+            if pointed or row.code2 != 0:
+                _refuse("only text input and change rows 20000 00 / 21000 00 of a placed symbol were checked "
+                        "with samples (line %d)" % row.line)
+            codes = (0, 0)
         if pointed:
             ok = codes in {"line": _POINTED_LINES, "circle": _POINTED_CIRCLES,
                            "text": _POINTED_TEXT}.get(row.kind, ())
@@ -647,8 +688,8 @@ def _plan(symbol, pointed):
         if not ok:
             _refuse("the control codes %d %d of a%s %s row were not checked with samples (line %d)"
                     % (row.code1, row.code2, "n" if row.kind == "ellipse" else "", row.kind, row.line))
-        _check_values(row)
-        if row.code1 // 100 == 1 and len(row.fields) != 4:
+        _check_values(row, kind)
+        if row.code1 // 100 == 1 and (len(row.fields) != 4 if kind == "line" else row.fields[4:6] != ("0", "0")):
             _refuse("rows copying the pointed line's attributes (1xx) with their own colour and line type "
                     "were not checked (line %d)" % row.line)
         if row.kind == "line" and (row.code1 % 100 == 10 or row.code2 == 10):
@@ -660,10 +701,12 @@ def _plan(symbol, pointed):
                 cuts[2] += 1
             else:
                 cuts[0 if row.code1 % 100 == 10 else 1] += 1
-        plan.append((row.kind, row, row.code1 // 100 == 1))
-    if pointed and cuts not in ([1, 1, 0], [0, 0, 1]):
+        plan.append((kind, row, row.code1 // 100 == 1))
+    if pointed and cuts not in ([1, 1, 0], [1, 0, 0], [0, 0, 1]):
+        # left only: the right part of the line is not drawn again (sk44)
         _refuse("a symbol on a pointed line needs, as in the samples, one row with control code (1) 10 "
-                "and one with control code (2) 10, or one row 110 10 alone")
+                "and one with control code (2) 10, one row with control code (1) 10 alone, "
+                "or one row 110 10 alone")
     if not pointed and cuts != [0, 0, 0]:
         _refuse("rows with control code 10 need a pointed line (line_index)")
     return plan, next_symbol, cuts == [0, 0, 1]
@@ -673,9 +716,17 @@ def _digit(value, low):
     return value in [str(v) for v in range(low, 10)]
 
 
-def _check_values(row):
+def _check_values(row, kind):
     """Only the attribute values of the samples' forms."""
     f = row.fields
+    if kind == "arc":  # start before end, within one turn (sk48)
+        begin, end = _floats(f[2:4])
+        values_ok = f[4:6] == ("0", "0") or (_digit(f[4], 0) and _digit(f[5], 1))
+        if row.note or not values_ok or f[6:8] != ("-11", "e") or not 0 <= begin < end <= 360 \
+                or float(f[8]) <= 0:
+            _refuse("only arcs 'start end c t -11 e r' with 0 <= start < end <= 360, a positive radius and "
+                    "colour 0-9 and line type 1-9 (or '0 0') were checked (line %d)" % row.line)
+        return
     if row.kind == "line":
         # none, or colour 0-9 and line type 1-9 without a layer (sk32)
         if not (len(f) == 4 or (len(f) == 6 and _digit(f[4], 0) and _digit(f[5], 1))):
@@ -729,7 +780,7 @@ def _pointed(doc, index, point, plan, scale, whole):
                 left = t + scale * float(row.fields[2])
             elif kind == "line" and row.code2 == 10:
                 right = t + scale * float(row.fields[0])
-        if not 0 < left <= right < length:
+        if not (0 < left < length if right is None else 0 < left <= right < length):
             _refuse("the symbol does not fit on the pointed line")
     origin = (sx + t * ux, sy + t * uy)
     source = dict(color=a["pen_color"], linetype=a["pen_style"], layer=a["layer"],
