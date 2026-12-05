@@ -734,6 +734,8 @@ def _plan(symbol, pointed, changed):
         _refuse("a symbol on a pointed line needs, as in the samples, one row with control code (1) 10 "
                 "and one with control code (2) 10, one row with control code (1) 10 alone, "
                 "or one row 110 10 alone")
+    if command is not None and not plan:
+        _refuse("the samples with a command row 15000 drew other rows; this symbol draws nothing")
     if not pointed and cuts != [0, 0, 0]:
         _refuse("rows with control code 10 need a pointed line (line_index)")
     return plan, next_symbol, cuts == [0, 0, 1], command
