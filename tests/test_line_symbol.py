@@ -109,7 +109,8 @@ class LineSymbolTests(unittest.TestCase):
                                 ("01 01 0 0 10 0 10 0 -1 a8 0 5 0 5 1", "1 S"), ("01 01 0 0 0 0 30000", "1 S"),
                                 ("700 1 1", "1 S"), ("10000 1.5", "1 S"), ('00 00 0 0 1 0 10000 "A', "1 S"),
                                 ("1 1 0 0 1 0 2 1 -11 5", "1 S"), ("760 1", "1 S"), ("750 1", "1 S")],
-            "unknown_control_code": [("15000", "1 S"), ("111 01 0 0 1 0", "1 S"), ("07 01 0 0 1 0", "1 S"),
+            # 15000 is read as a command row since Issue #104 (samples sk43, sk54); other numbers are not
+            "unknown_control_code": [("15001", "1 S"), ("14000", "1 S"), ("111 01 0 0 1 0", "1 S"), ("07 01 0 0 1 0", "1 S"),
                                      ("01 11 0 0 1 0", "1 S"), ("400 01 0 0 1 0", "1 S"),
                                      ("20000 00 0 0 1 0", "1 S"), ("01 101 0 0 1 0", "1 S"),
                                      ("01 111 0 0 0 360 0 0 -11 e 2", "1 S"), ("01 300 0 0 0 360 0 0 -11 e 2", "1 S"),
@@ -174,6 +175,26 @@ class LineSymbolTests(unittest.TestCase):
         self.assertEqual(summary["unreadable_reasons"], {"no_separator": 1, "too_many_parts": 1})
         self.assertEqual(f.as_dict()["groups"][0]["count_differs_note"], COUNT_DIFFERS_NOTE)
         self.assertIsNone(f.as_dict()["groups"][1]["count_differs_note"])
+
+    def test_command_15000_and_symbols_after_a_decimal_count(self):
+        # Issue #104: 15000 is a command row (sk43, sk54); a symbol whose instruction count is a
+        # decimal is still one symbol, so the numbers after it are certain (sk53)
+        s = self.one("15000
+00 00 0 0 1 0")
+        self.assertTrue(s.readable)
+        self.assertEqual([(r.kind, r.code1) for r in s.rows], [("command", 15000), ("line", 0)])
+        f = self.write("
+".join(["#G", "3", "999", "1.5 A", "00 00 0 0 1 0", "999", "1 B", "10000 3", "999",
+                                  "1 C", "00 00 0 0 1 0", "999"]) + "
+")
+        a, b, c = f.groups[0].symbols
+        self.assertEqual([x for x, _ in a.reasons], ["instruction_count"])
+        self.assertEqual([(s.number, s.readable) for s in (b, c)], [(2, True), (3, True)])
+        # another unread count (no number) still makes the later numbers uncertain
+        f = self.write("
+".join(["#G", "2", "999", "A", "00 00 0 0 1 0", "999", "1 B", "999"]) + "
+")
+        self.assertEqual([x for x, _ in f.groups[0].symbols[1].reasons], ["number_uncertain"])
 
     def test_numbers_after_a_possible_shift_are_uncertain(self):
         def group(*lines):

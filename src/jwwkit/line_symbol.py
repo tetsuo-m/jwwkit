@@ -53,8 +53,11 @@ _SPACES = re.compile(r"[ \t]+")
 _BASES = {0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 20}
 _NO_POINTED = _BASES - {10, 20}  # sections 3 and 6 do not describe 10 and 20
 _CIRCLE_CODE2 = _NO_POINTED | {11, 12, 13, 14}  # section 3-9: 1* in code (2) reverses arcs
-_COMMANDS = {"11400", "12930"}  # section 10 lists only these
-_CONTROL_HEAD = re.compile(r"500|700|800|75[01]|76[0-8]|10000|11400|12930")
+# Section 10 lists 11400 and 12930.  15000 is not listed there, but the owner's samples
+# (Issue #104: sk43 at the end of a symbol, sk54 at the start) drew the other rows as usual.
+_COMMANDS = {"11400", "12930", "15000"}
+_CONTROL_HEAD = re.compile(r"500|700|800|75[01]|76[0-8]|10000|11400|12930|15000")
+_DECIMAL = re.compile(r"\d+\.\d+")
 _SHIFTING = {"possible_missing_separator", "no_separator"}
 
 
@@ -280,10 +283,14 @@ class _Parser:
                 i += 1
                 continue
             # The first other line after a separator is the symbol's header (section 1).
+            i_start = i
             symbol, i = self.symbol(i, len(symbols) + 1, uncertain_from)
             symbols.append(symbol)
+            # A symbol whose instruction count is a decimal still counts as one symbol
+            # (Issue #104, sample sk53); other unread counts may be a shifted header.
             if uncertain_from is None and ({c for c, _ in symbol.reasons} & _SHIFTING
-                                           or symbol.instruction_count is None):
+                                           or (symbol.instruction_count is None
+                                               and not _DECIMAL.fullmatch(self.tok[i_start][0]))):
                 uncertain_from = symbol.line
         return LineSymbolGroup(name, name_line + 1, declared, tuple(symbols)), i
 
@@ -495,10 +502,12 @@ class LineSymbolDrawing:
     in the order of the symbol's rows.  removed: the index the pointed line had
     before it was cut, or None.  next_symbol: the number (counted from 1 in the
     same group) of the symbol a next-symbol row (10000) names, or None; it is
-    not drawn."""
+    not drawn.  command: the number of a command row (15000), or None; it is not
+    run, and the other rows are drawn as usual."""
     added: tuple
     removed: object
     next_symbol: object
+    command: object = None
 
 
 _WRITE_KEYS = ("color", "linetype", "layer", "layer_group")
@@ -508,7 +517,8 @@ _WRITE_KEYS = ("color", "linetype", "layer", "layer_group")
 _PLACED_CODES = {0, 1}
 # Pointed-line symbols: 10 01 / 01 10 / 01 01 (sk01-sk04), 110 01 / 101 01 (sk15, sk17),
 # 101 10 (sk27) and 110 10 (sk28).
-_POINTED_LINES = {(10, 1), (1, 10), (1, 1), (110, 1), (101, 1), (101, 10), (110, 10)}
+_POINTED_LINES = {(10, 1), (1, 10), (1, 1), (110, 1), (101, 1), (101, 10), (110, 10),
+                  (100, 0)}  # 100 00: not turned (sk45), the line's attributes (sk45b)
 _POINTED_CIRCLES = {(1, 1), (101, 1)}  # sk18; 101 01 copies the line's attributes (sk46)
 _POINTED_TEXT = {(1, 1)}     # sk33, sk34
 _MIDDLE_MIDDLE = 4           # text reference point 中中 (section 5-3); Jw_cad stores it as 5 (sk21)
@@ -560,7 +570,7 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=1.
     if symbol.instruction_count == 0 and (line_index is not None or angle != 0):
         # sk49, sk50: one left click; the symbol was put at the clicked point, not turned
         _refuse("a symbol with the instruction count 0 is placed at point only, with angle 0")
-    plan, next_symbol, whole = _plan(symbol, line_index is not None, angle != 0 or scale != 1)
+    plan, next_symbol, whole, command = _plan(symbol, line_index is not None, angle != 0 or scale != 1)
     inputs = sum(kind == "text" and row.code1 in _TEXT_INPUT for kind, row, _ in plan)
     if len(texts) != inputs:
         raise ValueError("texts must give %d text(s), one for each text input or change row" % inputs)
@@ -634,7 +644,7 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=1.
     except Exception:
         doc.entities = saved
         raise
-    return LineSymbolDrawing(tuple(range(start, len(doc.entities))), line_index, next_symbol)
+    return LineSymbolDrawing(tuple(range(start, len(doc.entities))), line_index, next_symbol, command)
 
 
 def _own_values(attrs, color, linetype):
@@ -649,8 +659,13 @@ def _own_values(attrs, color, linetype):
 def _plan(symbol, pointed, changed):
     """Check every row before anything is drawn; return (kind, row, copy) items,
     the next symbol's number, and whether one 110 10 row redraws the whole line."""
-    plan, next_symbol, cuts = [], None, [0, 0, 0]
+    plan, next_symbol, cuts, command = [], None, [0, 0, 0], None
     for row in symbol.rows:
+        if row.kind == "command" and row.code1 == 15000:  # not run; the other rows are drawn (sk43, sk54)
+            if command is not None:
+                _refuse("more than one command row")
+            command = row.code1
+            continue
         if row.kind == "next_symbol":
             if next_symbol is not None:
                 _refuse("more than one next-symbol row")
@@ -689,9 +704,12 @@ def _plan(symbol, pointed, changed):
             _refuse("the control codes %d %d of a%s %s row were not checked with samples (line %d)"
                     % (row.code1, row.code2, "n" if row.kind == "ellipse" else "", row.kind, row.line))
         _check_values(row, kind)
-        if row.code1 // 100 == 1 and (len(row.fields) != 4 if kind == "line" else row.fields[4:6] != ("0", "0")):
-            _refuse("rows copying the pointed line's attributes (1xx) with their own colour and line type "
-                    "were not checked (line %d)" % row.line)
+        # 1xx lines with their own colour and line type: those values, and the pointed line's
+        # layer and layer group (sk47b).  Colour 0 there, and 1xx circles with values, were not checked.
+        if row.code1 // 100 == 1 and (row.fields[4:6] != ("0", "0") if kind != "line"
+                                      else len(row.fields) == 6 and row.fields[4] == "0"):
+            _refuse("rows copying the pointed line's attributes (1xx) with these own values were not checked "
+                    "(line %d)" % row.line)
         if row.kind == "line" and (row.code1 % 100 == 10 or row.code2 == 10):
             x1, y1, x2, y2 = _floats(row.fields[:4])
             if y1 != 0 or y2 != 0 or not x1 < x2:
@@ -709,7 +727,7 @@ def _plan(symbol, pointed, changed):
                 "or one row 110 10 alone")
     if not pointed and cuts != [0, 0, 0]:
         _refuse("rows with control code 10 need a pointed line (line_index)")
-    return plan, next_symbol, cuts == [0, 0, 1]
+    return plan, next_symbol, cuts == [0, 0, 1], command
 
 
 def _digit(value, low):
