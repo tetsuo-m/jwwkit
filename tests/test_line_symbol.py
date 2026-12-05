@@ -179,21 +179,16 @@ class LineSymbolTests(unittest.TestCase):
     def test_command_15000_and_symbols_after_a_decimal_count(self):
         # Issue #104: 15000 is a command row (sk43, sk54); a symbol whose instruction count is a
         # decimal is still one symbol, so the numbers after it are certain (sk53)
-        s = self.one("15000
-00 00 0 0 1 0")
+        s = self.one("15000\n00 00 0 0 1 0")
         self.assertTrue(s.readable)
         self.assertEqual([(r.kind, r.code1) for r in s.rows], [("command", 15000), ("line", 0)])
-        f = self.write("
-".join(["#G", "3", "999", "1.5 A", "00 00 0 0 1 0", "999", "1 B", "10000 3", "999",
-                                  "1 C", "00 00 0 0 1 0", "999"]) + "
-")
+        f = self.write("\n".join(["#G", "3", "999", "1.5 A", "00 00 0 0 1 0", "999", "1 B", "10000 3", "999",
+                                  "1 C", "00 00 0 0 1 0", "999"]) + "\n")
         a, b, c = f.groups[0].symbols
         self.assertEqual([x for x, _ in a.reasons], ["instruction_count"])
         self.assertEqual([(s.number, s.readable) for s in (b, c)], [(2, True), (3, True)])
         # another unread count (no number) still makes the later numbers uncertain
-        f = self.write("
-".join(["#G", "2", "999", "A", "00 00 0 0 1 0", "999", "1 B", "999"]) + "
-")
+        f = self.write("\n".join(["#G", "2", "999", "A", "00 00 0 0 1 0", "999", "1 B", "999"]) + "\n")
         self.assertEqual([x for x, _ in f.groups[0].symbols[1].reasons], ["number_uncertain"])
 
     def test_numbers_after_a_possible_shift_are_uncertain(self):
