@@ -548,9 +548,11 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=1.
         raise ValueError("point, angle and scale must be finite, and scale positive")
     if not symbol.readable:
         _refuse("it is not readable: " + ", ".join(sorted({c for c, _ in symbol.reasons})))
-    if isinstance(texts, str) or not all(isinstance(t, str) for t in texts):
+    if isinstance(texts, str):
         raise TypeError("texts must be a sequence of strings")
     texts = tuple(texts)
+    if not all(isinstance(t, str) for t in texts):
+        raise TypeError("texts must be a sequence of strings")
     if any(not t or set(t) & set('"\r\n') or t.startswith("$") for t in texts):
         raise ValueError("each text must be one line, not empty, without '\"' and not starting with '$'")
     if symbol.instruction_count not in (0, 1):
@@ -558,7 +560,7 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=1.
     if symbol.instruction_count == 0 and (line_index is not None or angle != 0):
         # sk49, sk50: one left click; the symbol was put at the clicked point, not turned
         _refuse("a symbol with the instruction count 0 is placed at point only, with angle 0")
-    plan, next_symbol, whole = _plan(symbol, line_index is not None, angle != 0)
+    plan, next_symbol, whole = _plan(symbol, line_index is not None, angle != 0 or scale != 1)
     inputs = sum(kind == "text" and row.code1 in _TEXT_INPUT for kind, row, _ in plan)
     if len(texts) != inputs:
         raise ValueError("texts must give %d text(s), one for each text input or change row" % inputs)
@@ -644,7 +646,7 @@ def _own_values(attrs, color, linetype):
         attrs["linetype"] = int(linetype)
 
 
-def _plan(symbol, pointed, turned):
+def _plan(symbol, pointed, changed):
     """Check every row before anything is drawn; return (kind, row, copy) items,
     the next symbol's number, and whether one 110 10 row redraws the whole line."""
     plan, next_symbol, cuts = [], None, [0, 0, 0]
@@ -654,26 +656,26 @@ def _plan(symbol, pointed, turned):
                 _refuse("more than one next-symbol row")
             next_symbol = int(row.fields[0])
             continue
-        if row.kind == "origin_shift":  # the drawn position did not move (sk51)
+        if row.kind == "origin_shift" and not pointed:  # the drawn position did not move (sk51)
             continue
         if row.kind not in ("line", "circle", "ellipse", "text"):
             _refuse("rows of the kind %r were not checked with samples (line %d)" % (row.kind, row.line))
         if row.code1 == 8:  # shown in the list only (section 2-8, 3-12; samples sk11, sk16)
             continue
         codes = (row.code1, row.code2)
+        if symbol.instruction_count == 0 and (codes != (0, 0) or row.kind == "text" and row.code1 in _TEXT_INPUT):
+            _refuse("only rows 00 00 were checked in a symbol with the instruction count 0 (line %d)" % row.line)
         kind = row.kind
         if kind == "circle" and not (float(row.fields[2]) == 0 and float(row.fields[3]) == 360):
             kind = "arc"
-            if pointed or turned or codes != (0, 0):
-                _refuse("only arcs with control codes 00 00, placed with angle 0, were checked with samples "
-                        "(line %d)" % row.line)
+            if pointed or changed or codes != (0, 0):
+                _refuse("only arcs with control codes 00 00, placed with angle 0 and scale 1, were checked with "
+                        "samples (line %d)" % row.line)
         if kind == "text" and row.code1 in _TEXT_INPUT:
             if pointed or row.code2 != 0:
                 _refuse("only text input and change rows 20000 00 / 21000 00 of a placed symbol were checked "
                         "with samples (line %d)" % row.line)
             codes = (0, 0)
-        if symbol.instruction_count == 0 and codes != (0, 0):
-            _refuse("only rows 00 00 were checked in a symbol with the instruction count 0 (line %d)" % row.line)
         if pointed:
             ok = codes in {"line": _POINTED_LINES, "circle": _POINTED_CIRCLES,
                            "text": _POINTED_TEXT}.get(row.kind, ())

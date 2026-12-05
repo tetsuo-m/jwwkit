@@ -129,6 +129,8 @@ class DrawLineSymbolTests(unittest.TestCase):
             cut = ("10 1 -10 0 -2 0", "1 10 2 0 10 0")
             placed = [
                 symbol("01 01 0 0 1 0", header="0 S"),                       # instruction count 0 with 01
+                symbol('20000 00 0 0 1 0 10000 2 -11 "A', header="0 S"),     # ... with text input
+                symbol("00 00 0 0 1 0", "00 01 0 0 1 0", header="0 S"),        # ... with 00 01
                 symbol("00 00 0 0 1 0", header="2 S"), symbol("00 00 0 0 1 0", header="10 S"),
                 symbol("02 02 0 0 1 0"),                                     # pointed line 2
                 symbol("20 1 -10 0 -2 0"),
@@ -147,6 +149,9 @@ class DrawLineSymbolTests(unittest.TestCase):
                 symbol("01 01 0 0 0 180 0 0 -11 e 2"),                       # arc 01 01 (sample: 00 00)
                 symbol("00 00 0 0 270 90 0 0 -11 e 2"),                      # arc passing 0 degrees
                 symbol("00 00 0 0 0 400 0 0 -11 e 2"),
+                symbol("00 00 0 0 90 90 0 0 -11 e 2"),                       # arc of no length
+                symbol('21000 01 0 0 1 0 10000 2 "A'),                        # text change 01
+                symbol('20001 00 0 0 1 0 10000 2 -11 "A'),                   # text input 20001
                 symbol("00 00 0 0 0 180 1 0 -11 e 2"),                       # arc with line type 0
                 symbol("01 01 0 0 0 360 0 0 -11 e -2 0.5"),                  # ellipse 01 01 (sample: 00 00)
                 symbol("00 00 0 0 0 180 0 0 -11 e -2 0.5"),                  # elliptic arc
@@ -185,6 +190,8 @@ class DrawLineSymbolTests(unittest.TestCase):
                 symbol("101 01 0 0 0 360 3 4 -11 e 3", *cut),                # copied circle with own values
                 symbol('20000 00 0 0 1 0 10000 2 -11 "A', *cut),             # text input on a pointed line
                 symbol("01 01 0 0 1 0", *cut, header="0 S"),                 # instruction count 0 on a line
+                symbol("500 10 10", *cut),                                   # origin shift on a pointed line
+                symbol("10 1 -100 0 -60 0"),                                 # left cut outside the line
                 symbol("10 1 -10 1 -2 1", "1 10 2 0 10 0"),                  # not through the origin
                 symbol("10 10 -10 0 10 0"),
                 symbol("201 01 0 0 1 0", *cut),
@@ -233,6 +240,8 @@ class DrawLineSymbolTests(unittest.TestCase):
         cases = [
             dict(symbol=d["TEST33"], point=(0, 0), angle=30),                   # instruction count 0 turned
             dict(symbol=d["TEST32"], point=(0, 0), angle=30),                   # arc placed with an angle
+            dict(symbol=d["TEST32"], point=(0, 0), scale=2),                    # arc with a scale
+            dict(symbol=d["TEST34"], point=(0, 0), texts=iter(["A"])),          # texts given once only
             dict(symbol=d["TEST21"], point=(0, 0)),                             # no texts
             dict(symbol=d["TEST21"], point=(0, 0), texts=["A", "B"]),           # too many texts
             dict(symbol=d["TEST21"], point=(0, 0), texts=[""]),
