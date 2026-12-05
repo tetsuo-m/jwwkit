@@ -601,8 +601,8 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=1.
             if kind == "line":
                 x1, y1, x2, y2 = _floats(f[:4])
                 a, b = at(x1, y1), at(x2, y2)
-                if line_index is not None and (row.code1 % 100, row.code2) == (0, 0):
-                    # 00 on a pointed line: moved to the point, not turned with the line (sk45)
+                if line_index is not None and (row.code1, row.code2) == (100, 0):
+                    # 100 00 on a pointed line: moved to the point, not turned with the line (sk45)
                     a = (origin[0] + scale * x1, origin[1] + scale * y1)
                     b = (origin[0] + scale * x2, origin[1] + scale * y2)
                 if row.code1 % 100 == 10:
@@ -665,9 +665,14 @@ def _plan(symbol, pointed, changed):
     the next symbol's number, and whether one 110 10 row redraws the whole line."""
     plan, next_symbol, cuts, command = [], None, [0, 0, 0], None
     for row in symbol.rows:
-        if row.kind == "command" and row.code1 == 15000:  # not run; the other rows are drawn (sk43, sk54)
+        if row.kind == "command" and row.code1 == 15000:
+            # Not run; the other rows are drawn.  The samples: a placed symbol with the
+            # instruction count 1, the row last (sk43) or first (sk54).
             if command is not None:
                 _refuse("more than one command row")
+            if pointed or symbol.instruction_count != 1 or row not in (symbol.rows[0], symbol.rows[-1]):
+                _refuse("only a command row 15000 first or last in a placed symbol with the instruction "
+                        "count 1 was checked with samples (line %d)" % row.line)
             command = row.code1
             continue
         if row.kind == "next_symbol":
@@ -708,10 +713,10 @@ def _plan(symbol, pointed, changed):
             _refuse("the control codes %d %d of a%s %s row were not checked with samples (line %d)"
                     % (row.code1, row.code2, "n" if row.kind == "ellipse" else "", row.kind, row.line))
         _check_values(row, kind)
-        # 1xx lines with their own colour and line type: those values, and the pointed line's
-        # layer and layer group (sk47b).  Colour 0 there, and 1xx circles with values, were not checked.
+        # A 110 01 line with its own colour and line type: those values, and the pointed line's
+        # layer and layer group (sk47b).  Other 1xx rows with values, and colour 0, were not checked.
         if row.code1 // 100 == 1 and (row.fields[4:6] != ("0", "0") if kind != "line"
-                                      else len(row.fields) == 6 and row.fields[4] == "0"):
+                                      else len(row.fields) == 6 and (codes != (110, 1) or row.fields[4] == "0")):
             _refuse("rows copying the pointed line's attributes (1xx) with these own values were not checked "
                     "(line %d)" % row.line)
         if row.kind == "line" and (row.code1 % 100 == 10 or row.code2 == 10):

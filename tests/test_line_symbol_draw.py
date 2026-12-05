@@ -178,6 +178,8 @@ class DrawLineSymbolTests(unittest.TestCase):
                 symbol("01 01 0 0 0 0 30000 2 -11"),                         # point
                 symbol("01 01 0 0 10 0 10 0 -1 a1 0 5 0 5 12632256"),        # solid
                 symbol("700 2"), symbol("800 1"), symbol("750"), symbol("11400"), symbol("12930"),
+                symbol("00 00 0 0 1 0", "15000", "00 00 0 0 2 0"),           # 15000 between rows
+                symbol("15000", "00 00 0 0 1 0", header="0 S"),              # 15000, instruction count 0
                 symbol("10000 1", "10000 2"),                                # two next-symbol rows
                 symbol(*cut),                                                # code 10 without a line
                 symbol("1 1 0 0 1 0", "999 0.5", header="1 S"),              # unreadable
@@ -198,6 +200,10 @@ class DrawLineSymbolTests(unittest.TestCase):
                 symbol("1 10 2 0 10 0"),                                     # a right cut row alone
                 symbol("10 1 -10 0 -2 0", "10 1 -10 0 -2 0"),                # two left cut rows
                 symbol("15000", "15000", "01 01 0 0 1 0", *cut),             # two command rows
+                symbol("15000", "01 01 0 0 1 0", *cut),                      # 15000 with a pointed line
+                symbol("110 10 -10 0 10 0 6 2"),                             # values on 1xx other than 110 01
+                symbol("101 10 -10 0 -2 0 3 4", "1 10 2 0 10 0"),
+                symbol("100 00 -2 -2 2 -2 3 4", *cut),
                 symbol("00 00 0 0 0 180 0 0 -11 e 2", *cut),                 # arc on a pointed line
                 symbol("101 01 0 0 0 360 3 4 -11 e 3", *cut),                # copied circle with own values
                 symbol('20000 00 0 0 1 0 10000 2 -11 "A', *cut),             # text input on a pointed line
