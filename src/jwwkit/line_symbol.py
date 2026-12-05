@@ -601,6 +601,10 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=1.
             if kind == "line":
                 x1, y1, x2, y2 = _floats(f[:4])
                 a, b = at(x1, y1), at(x2, y2)
+                if line_index is not None and (row.code1 % 100, row.code2) == (0, 0):
+                    # 00 on a pointed line: moved to the point, not turned with the line (sk45)
+                    a = (origin[0] + scale * x1, origin[1] + scale * y1)
+                    b = (origin[0] + scale * x2, origin[1] + scale * y2)
                 if row.code1 % 100 == 10:
                     a = ends[0]
                 if row.code2 == 10:
