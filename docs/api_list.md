@@ -603,7 +603,7 @@ list_line_symbol_files(folder)
 
 対応範囲・拒否条件：下のフォルダは探さない。ほかの名前のファイルは返さない。大文字・小文字だけが違う同じ文字のファイルが 2 つあれば拒否。詳しくは[線記号変形のデータを読む](line_symbol_data.md)。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L174)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L177)。
 
 ### `LineSymbolFile.open`
 
@@ -615,7 +615,7 @@ LineSymbolFile.open(path)
 
 対応範囲・拒否条件：Jw_cad が読まない名前、16 MiB を超えるファイル、シフト JIS（cp932）として読めないバイトは拒否。説明（Jw_cad に付いてくる「データの説明」§1〜§10）にない書き方の記号は、`reasons` に理由を入れて「読めない」として返す。データ数と記号の数が違うグループは `count_differs` を真にする。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L115)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L118)。
 
 ### `LineSymbolFile.summary`
 
@@ -627,7 +627,7 @@ LineSymbolFile.summary()
 
 対応範囲・拒否条件：数えるだけ。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L139)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L142)。
 
 ### `LineSymbolFile.as_dict`
 
@@ -639,7 +639,7 @@ LineSymbolFile.as_dict()
 
 対応範囲・拒否条件：データ名・文字・座標がそのまま入る。書籍の付録などの著作物を扱うときは、共有に使わない。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L157)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L160)。
 
 ### `draw_line_symbol`
 
@@ -647,11 +647,11 @@ LineSymbolFile.as_dict()
 draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=1.0, write=None, font_name='ＭＳ ゴシック', texts=())
 ```
 
-読んだ線記号変形の記号 1 つを、開いた図面に紙の上の mm で描き、`LineSymbolDrawing`（足した要素の番号、切った指示線の番号、次の記号の番号）を返す。保存はしない。
+読んだ線記号変形の記号 1 つを、開いた図面に紙の上の mm で描き、`LineSymbolDrawing`（足した要素の番号、切った指示線の番号、次の記号の番号、コマンドの番号）を返す。保存はしない。
 
-対応範囲・拒否条件：所有者が Jw_cad で描いた見本と同じ結果になると確かめた形だけ。指示回数 1、指示線がない記号の 00・01 の線と 00 00・01 01 の全円と 00 00 の楕円・文字・円弧（角度 0・倍率 1 のときだけ）と、指示線 1 の記号の見本の形の線（101 10・110 10 も。左を切る行だけの記号は左の残りだけ）と 01 01・101 01 の全円と 01 01 の文字（線は左から右、0 度以上 90 度未満。point は線の上）。指示回数 0 は point の 1 点に角度 0 で置き、00 00 の行だけ（文字の入力・変更は拒否）。文字の入力・変更（20000 00・21000 00）は texts の文字を行の順に描き、数が合わなければ拒否。原点のずらし（500）は、指示線がない記号では読み飛ばす。線色・線種を書いた行は 1〜9（線色 0 は書込み）。文字は基準点なしか「中中」、倍率 1 だけ。08 の行は描かない。次の記号へ移る指定は描かずに番号を返す。指示線 2、ほかの文字の入力・変更、回した円弧・00 00 でない円弧、点・ソリッド、レイヤを書いた線、線種 0 や 10 以上の値、中中以外の基準点、指示線 1 の記号の 00・100 00 の行・楕円・円弧・01 01 でない文字・01 01 と 101 01 でない円、右を切る行だけの記号、見本と違う向きの指示線、線幅のある指示線への属性の写しなどは、図面を変えずに拒否する。詳しくは[線記号変形のデータを読む・記号を描く](line_symbol_data.md)。
+対応範囲・拒否条件：所有者が Jw_cad で描いた見本と同じ結果になると確かめた形だけ。指示回数 1、指示線がない記号の 00・01 の線と 00 00・01 01 の全円と 00 00 の楕円・文字・円弧（角度 0・倍率 1 のときだけ）と、指示線 1 の記号の見本の形の線（101 10・110 10・回さずに属性を写す 100 00 も。左を切る行だけの記号は左の残りだけ。1xx の線に書いた線色・線種はその値、レイヤは指示線）と 01 01・101 01 の全円と 01 01 の文字（線は左から右、0 度以上 90 度未満。point は線の上）。指示回数 0 は point の 1 点に角度 0 で置き、00 00 の行だけ（文字の入力・変更は拒否）。文字の入力・変更（20000 00・21000 00）は texts の文字を行の順に描き、数が合わなければ拒否。原点のずらし（500）は、指示線がない記号では読み飛ばす。コマンドの行 15000 は実行せず、番号を返す（ほかの行は描く）。線色・線種を書いた行は 1〜9（線色 0 は書込み）。文字は基準点なしか「中中」、倍率 1 だけ。08 の行は描かない。次の記号へ移る指定は描かずに番号を返す。指示線 2、ほかの文字の入力・変更、回した円弧・00 00 でない円弧、点・ソリッド、レイヤを書いた線、線種 0 や 10 以上の値、中中以外の基準点、指示線 1 の記号の 00 00 の行・楕円・円弧・01 01 でない文字・01 01 と 101 01 でない円、右を切る行だけの記号、見本と違う向きの指示線、線幅のある指示線への属性の写しなどは、図面を変えずに拒否する。詳しくは[線記号変形のデータを読む・記号を描く](line_symbol_data.md)。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L527)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/line_symbol.py#L537)。
 
 ### `compare_drawings`
 
