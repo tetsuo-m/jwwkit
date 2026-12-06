@@ -208,6 +208,8 @@ class DrawLineSymbolTests(unittest.TestCase):
                 symbol('20000 01 0 0 1 0 10000 2 -11 "A'),                   # text input 01
                 symbol('22000 00 0 0 1 0 10000 2 -11 "A'),                   # text skip
                 symbol('25006 06 0 0 1 0 10000 2 -11 "A'),                   # text with a mouse scale
+                symbol('25006 06 0 0 1 0 10000 302 -11 "A'),                 # ... 左中 without a mouse scale
+                symbol('25006 06 0 0 1 0 10000 502 -11 "A', header="0 S"),   # ... 右中, instruction count 0
                 symbol("01 01 0 0 0 0 30000 2 -11"),                         # point
                 symbol("01 01 0 0 10 0 10 0 -1 a1 0 5 0 5 12632256"),        # solid
                 symbol("700 2"), symbol("800 1"), symbol("750"), symbol("11400"), symbol("12930"),
@@ -311,9 +313,14 @@ class DrawLineSymbolTests(unittest.TestCase):
                 (symbol("762 10 5", '25006 06 5 0 15 0 10000 402 -11 "A'), reference),  # 中中 in 25006
                 (symbol("762 10 5", '25006 06 5 0 15 0 10000 102 -11 "A'), reference),  # 中下
                 (symbol("762 10 5", '25006 06 5 0 15 0 10000 702 -11 "A'), reference),  # 中上
+                (symbol("762 10 5", '25006 06 5 0 15 0 10000 202 -11 "A'), reference),  # 右下
+                (symbol("762 10 5", '25006 06 5 0 15 0 10000 602 -11 "A'), reference),  # 左上
+                (symbol("762 10 5", '25006 06 5 0 15 0 10000 802 -11 "A'), reference),  # 右上
                 (symbol("762 10 5", '20000 00 0 0 10 0 10000 2 -11 "A'), codes),   # text input 20000 00
                 (symbol("762 10 5", '25000 00 0 0 10 0 10000 2 -11 "A'), codes),   # text input 25000 00
                 (symbol("760 10 10", '05 05 0 0 10 0 10000 2 -11 "A'), "checked with 762"),  # text with 760
+                (symbol("760 10 10", line, '25006 06 10.5 10 20 10 10000 302 -11 "A'), "checked with 762"),
+                (self.data["I"]["TEST48"], "has a coordinate 0"),             # sk79 as written: 760 10 0
                 (symbol("762 10 5", '25006 06 5 0 15 0 10000 2 -11 "A', '05 05 0 2 10 2 10000 2 -11 "B'),
                  "more than one text row"),                                  # 25006 with a 05 05 text row
                 (symbol("762 10 5", '05 05 0 2 10 2 10000 2 -11 "B', '25006 06 5 0 15 0 10000 2 -11 "A'),
