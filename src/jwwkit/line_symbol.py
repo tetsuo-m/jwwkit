@@ -788,9 +788,10 @@ def _mouse_scales(mouse, point, scale_point, plan):
         sx = sy = dy / by
     else:
         sx, sy = dx / bx, (dy / by if by else 1.0)
-        if math.isclose(sy, 1.0, rel_tol=1e-9):
-            sy = 1.0  # a y scale off 1 by the last digits of the coordinates is 1
-    if any(kind == "text" for kind, _, _ in plan) and (
+    text = any(kind == "text" for kind, _, _ in plan)
+    if code == 760 and text and math.isclose(sy, 1.0, rel_tol=1e-9):
+        sy = 1.0  # 760 text: a y scale off 1 by the last digits of the coordinates is 1
+    if text and (
             sx < 0 or sy < 0 if code == 762 else sx <= 0 or sy != 1):
         # 762 with a scale of 0 or more (sk65, sk69, sk73, sk75, sk77, sk78, sk89-sk92); 760 with
         # a positive x scale and the y scale 1 (sk79, sk87, sk88, sk93: x 2, y 1)
