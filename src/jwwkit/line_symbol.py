@@ -10,6 +10,7 @@ open drawing, only in the forms the owner's samples drawn in Jw_cad confirmed
 from dataclasses import dataclass
 from pathlib import Path
 import math
+import numbers
 import re
 
 from .model.text_metrics import text_advance
@@ -571,11 +572,11 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
     angle = float(angle)
     if isinstance(scale, (tuple, list)):
         scales = scale
-    elif isinstance(scale, (int, float)) and not isinstance(scale, bool):
+    elif isinstance(scale, numbers.Real) and not isinstance(scale, bool):
         scales = [scale, scale]
     else:
         raise ValueError("scale must be one number or two numbers (horizontal, vertical)")
-    if len(scales) != 2 or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in scales):
+    if len(scales) != 2 or not all(isinstance(v, numbers.Real) and not isinstance(v, bool) for v in scales):
         raise ValueError("scale must be one number or two numbers (horizontal, vertical)")
     scales = _floats(scales)
     if len(point) != 2 or len(scales) != 2 or not all(math.isfinite(v) for v in (*point, angle, *scales)) \

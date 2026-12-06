@@ -4,6 +4,7 @@ Every sample in tests/fixtures/line_symbol was drawn by the owner in Jw_cad from
 symbol data JW_OPT4.DAT / JW_OPT4B.DAT beside it.  The *_moto drawings are the
 drawings before the symbol was placed; the others are what Jw_cad saved."""
 import math
+from fractions import Fraction
 import tempfile
 import unittest
 from pathlib import Path
@@ -350,7 +351,7 @@ class DrawLineSymbolTests(unittest.TestCase):
 
     def test_scale_is_horizontal_and_vertical(self):
         # scale is (horizontal, vertical) as Jw_cad's scale box "x,y"; one number is the same for both
-        for scale in ((2, 2), [2.0, 2.0], 2):
+        for scale in ((2, 2), [2.0, 2.0], 2, Fraction(2), (Fraction(2), 2.0)):
             with self.subTest(scale=scale):
                 doc, _ = self.draw("sk00_moto", [("A", "TEST1", 0, (-9.762506, 11.111111), 0, scale)])
                 same(self, doc.entities, CadDocument.open(HERE / "sk04_bairitsu2.jww").entities, "sk04")
