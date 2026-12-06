@@ -491,6 +491,11 @@ class DrawLineSymbolTests(unittest.TestCase):
                 upright = drawn_doc.entities[drawn.added[1]].geometry
                 self.assertAlmostEqual(upright["end_y"] - upright["start_y"], 2.0, 9)
             text = symbol("762 10 5", '05 05 0 0 10 0 10000 2 -11 "A')
+            # 760 text: the samples had a positive x scale and the y scale 1 (the base point y 10 here)
+            for at in (q(20, 20), q(20, 5), q(0, 10)):
+                with self.subTest(at=at), self.assertRaisesRegex(ValueError, "760 with a positive x scale"):
+                    draw_line_symbol(doc, self.data["J"]["TEST53"], point=P, texts=["X"], scale_point=at)
+                self.assertIs(doc.entities, before)
             # text with a negative mouse scale was not checked, with 762 or 760
             for s, at in ((text, q(0, -5)), (symbol("760 10 10", line, '25006 06 10.5 10 20 10 10000 302 -11 "A'),
                                              q(-20, 10)),
@@ -528,7 +533,13 @@ class DrawLineSymbolTests(unittest.TestCase):
                 (dict(symbol=self.data["D"]["TEST29"], point=(-15.015569, 26.948614), line_index=0,
                       scale=(2, 1)), "rows 100 00"),                                             # sk45's
                 (dict(symbol=self.data["D"]["TEST32"], point=C, scale=(2, 2)), "only arcs"),       # one scale
-                (dict(symbol=self.data["D"]["TEST32"], point=C, angle=30, scale=(1, 1)), "only arcs")):
+                (dict(symbol=self.data["D"]["TEST32"], point=C, angle=30, scale=(1, 1)), "only arcs"),
+                (dict(symbol=self.data["D"]["TEST32"], point=C, scale=(2, 2.000001)), "only arcs"),  # almost one
+                (dict(symbol=self.data["D"]["TEST32"], point=C, angle=30, scale=(1, 1.000001)), "only arcs"),
+                (dict(symbol=circles, point=C, scale=(-2, 1)), "negative scales"),
+                (dict(symbol=circles, point=C, scale=(-1, -1)), "negative scales"),
+                (dict(symbol=self.data["H"]["TEST45"], point=C, scale=(2, 1), texts=["XY"]),
+                 "instruction count 1")):                                                      # sk76's
             with self.subTest(kwargs=kwargs), self.assertRaisesRegex(ValueError, why):
                 draw_line_symbol(doc, **kwargs)
             self.assertIs(doc.entities, before)

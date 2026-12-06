@@ -580,8 +580,10 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
     a circle becomes an ellipse whose radius is the horizontal one, and on a
     pointed line the cut widens by the horizontal scale.  A negative scale is
     taken only as (-1, 1) or (1, -1), for a placed symbol with angle 0: it
-    mirrors the symbol.  Text, ellipse rows and rows 100 00 on a pointed line
-    are drawn with the scale 1 only.  scale_point
+    mirrors the symbol.  With different or negative scales, text, ellipse rows
+    and rows 100 00 on a pointed line are refused, and so is a symbol with the
+    instruction count 0; arcs are drawn at scale 1 and angle 0, or with
+    different scales (also turned).  scale_point
     is, for a symbol whose scale the mouse gives (760, 762), the second point
     Jw_cad asks for, in paper millimetres like point; it must be given for those
     symbols and only for them, with scale (1, 1).  Nothing is saved."""
@@ -602,14 +604,19 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
         raise ValueError("scale must be one number or two numbers (horizontal, vertical)")
     scales = _floats(scales)
     if len(point) != 2 or len(scales) != 2 or not all(math.isfinite(v) for v in (*point, angle, *scales)) \
-            or 0 in scales or (min(scales) < 0 and sorted(scales) != [-1, 1]):
-        raise ValueError("point and angle must be finite, and scale one positive number or two "
-                         "(horizontal, vertical), or (-1, 1) or (1, -1)")
+            or 0 in scales:
+        raise ValueError("point and angle must be finite, and scale one number or two "
+                         "(horizontal, vertical), not 0")
     sx, sy = scales
     mirrored = sx < 0 or sy < 0
+    if mirrored and sorted(scales) != [-1, 1]:
+        _refuse("only the negative scales (-1, 1) and (1, -1) were checked with samples")
     if mirrored and (line_index is not None or angle != 0):
         # -1,1 (sk84) and 1,-1 (sk94): placed symbols with angle 0
         _refuse("a negative scale was checked with placed symbols at angle 0 only")
+    if (sx != sy or mirrored) and symbol.instruction_count == 0:
+        # the samples of different and negative scales had the instruction count 1
+        _refuse("different or negative scales were checked with symbols of the instruction count 1 only")
     if not symbol.readable:
         _refuse("it is not readable: " + ", ".join(sorted({c for c, _ in symbol.reasons})))
     if isinstance(texts, str):
@@ -777,10 +784,12 @@ def _mouse_scales(mouse, point, scale_point, plan):
         sx = sy = dy / by
     else:
         sx, sy = dx / bx, (dy / by if by else 1.0)
-    if any(kind == "text" for kind, _, _ in plan) and (sx < 0 or sy < 0):
+    if any(kind == "text" for kind, _, _ in plan) and (
+            sx < 0 or sy < 0 if code == 762 else sx <= 0 or sy != 1):
         # 762 with a scale of 0 or more (sk65, sk69, sk73, sk75, sk77, sk78, sk89-sk92); 760 with
-        # the x scale 2 and the y scale 1 (sk79, sk87, sk88, sk93)
-        _refuse("text in a symbol whose scale the mouse gives was checked with scales of 0 or more only")
+        # a positive x scale and the y scale 1 (sk79, sk87, sk88, sk93: x 2, y 1)
+        _refuse("text in a symbol whose scale the mouse gives was checked with 762 and scales of 0 or more, "
+                "or 760 with a positive x scale and the y scale 1, only")
     return code, bx, by, sx, sy
 
 
@@ -885,7 +894,9 @@ def _plan(symbol, pointed, angle, scales):
             kind = "arc"
             # placed as written (sk48), or with different horizontal and vertical scales, at angle 0
             # (sk82, sk84, sk94, sk96) or turned (sk85); one scale other than 1 was not checked
-            if pointed or codes != (0, 0) or (sx == sy and (angle != 0 or sx != 1)):
+            # scales that differ by almost nothing count as one scale
+            if pointed or codes != (0, 0) or (sx == sy and (angle != 0 or sx != 1)) \
+                    or (sx != sy and math.isclose(sx, sy, rel_tol=1e-6)):
                 _refuse("only arcs with control codes 00 00, placed with angle 0 and scale 1 or with different "
                         "horizontal and vertical scales, were checked with samples (line %d)" % row.line)
             if mirrored and not 0 <= float(row.fields[2]) < float(row.fields[3]) <= 180:
