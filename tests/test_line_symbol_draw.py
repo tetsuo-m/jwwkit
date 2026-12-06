@@ -325,6 +325,14 @@ class DrawLineSymbolTests(unittest.TestCase):
                  "more than one text row"),                                  # 25006 with a 05 05 text row
                 (symbol("762 10 5", '05 05 0 2 10 2 10000 2 -11 "B', '25006 06 5 0 15 0 10000 2 -11 "A'),
                  "more than one text row"),
+                (symbol("762 10 5", '25006 06 5 0 15 0 10000 2 -11 "A', '25006 06 5 0 15 0 10000 2 -11 "B'),
+                 "more than one text row"),                                  # two rows without a reference
+                (symbol("762 10 5", '25006 06 5 0 15 0 10000 2 -11 "A', '25006 06 5 2 15 2 10000 302 -11 "B'),
+                 "more than one text row"),                                  # none and 左中
+                (symbol("762 10 5", '25006 06 5 0 15 0 10000 302 -11 "A', '25006 06 5 2 15 2 10000 302 -11 "B',
+                        '25006 06 5 4 15 4 10000 302 -11 "C'), "more than one text row"),  # three rows
+                (symbol("762 10 5", '05 05 0 0 10 0 10000 2 -11 "A', '05 05 0 2 10 2 10000 2 -11 "B'),
+                 "more than one text row"),                                  # two 05 05 text rows
                 (symbol("760 10 0", line, '25006 06 10.5 0 20 0 10000 302 -11 "A'), "has a coordinate 0"),  # sk79
                 (symbol("762 10 5", '05 05 0 0 10 10 10000 2 -11 "A'), "drawn left to right"),  # slanting text
                 (symbol("762 10 5", line, "10000 2"), "next-symbol row"),
@@ -358,6 +366,13 @@ class DrawLineSymbolTests(unittest.TestCase):
                     drawn_doc = CadDocument.open(HERE / "sk60_moto.jww")
                     drawn = draw_line_symbol(drawn_doc, s, point=P, texts=texts)
                     self.assertEqual(len(drawn.added), 1)
+            # sk78's symbol with one or three texts: refused before anything is drawn
+            for texts in (["XY"], ["XY", "UV", "W"]):
+                with self.subTest(texts=texts), self.assertRaisesRegex(ValueError, "texts must give 2"):
+                    draw_line_symbol(doc, self.data["I"]["TEST47"], point=P, texts=texts, scale_point=q(20, 10))
+                self.assertIs(doc.entities, before)
+            # sk79 (760 with a base point y of 0) opens; Jw_cad drew it with the y scale 1 (one sample)
+            self.assertEqual(len(CadDocument.open(HERE / "sk79_m760_y0.jww").entities), 7)
             # two text input rows of one reference point (右中), as data B writes them: each is put by
             # the 06 rule and the 右中 of sk78, in row order
             s = symbol("762 10 5", '25006 06 7.5 5 20 5 10000 502 -11 "A', '25006 06 7.5 2 20 2 10000 502 -11 "B')
@@ -369,6 +384,15 @@ class DrawLineSymbolTests(unittest.TestCase):
             for e, y in zip(got, (10, 7)):  # the right end of the text at P + (17.5, y), height 2.5
                 self.assertAlmostEqual(e.geometry["end_x"], q(17.5, y)[0], 4)
                 self.assertAlmostEqual(e.geometry["start_y"], q(17.5, y)[1] - 1.25, 4)
+            # two rows of 左中, the other pairing in data B: the left side of each at P + (22.5, y)
+            s = symbol("762 10 5", '25006 06 12.5 5 20 5 10000 302 -11 "A', '25006 06 12.5 2 20 2 10000 302 -11 "B')
+            drawn_doc = CadDocument.open(HERE / "sk60_moto.jww")
+            drawn = draw_line_symbol(drawn_doc, s, point=P, texts=["XY", "UV"], scale_point=q(20, 10))
+            got = [drawn_doc.entities[i] for i in drawn.added]
+            self.assertEqual([e.attributes["pen_style"] for e in got], [4, 4])
+            for e, y in zip(got, (10, 7)):
+                self.assertAlmostEqual(e.geometry["start_x"], q(22.5, y)[0], 4)
+                self.assertAlmostEqual(e.geometry["start_y"], q(22.5, y)[1] - 1.25, 4)
             text = symbol("762 10 5", '05 05 0 0 10 0 10000 2 -11 "A')
             # a negative scale with text was not checked; scale_point is needed, and only for these symbols
             for kwargs in (dict(scale_point=q(0, -5)), dict(scale_point=None), dict(scale_point=q(20, 10), scale=2),

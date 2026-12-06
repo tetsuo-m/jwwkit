@@ -539,6 +539,11 @@ _MOUSE_TEXT = {(5, 5), (25006, 6)}  # a text row 05 05 (sk65, sk69); text input 
 _MOUSE_TEXT_INPUT = 25006
 
 
+def _side_input(row):
+    """A text input row 25006 06 with the reference point 左中 or 右中 (sk77, sk78)."""
+    return row.code1 == _MOUSE_TEXT_INPUT and int(row.fields[5]) // 100 in (3, 5)
+
+
 def _is_input(row):
     return row.code1 in _TEXT_INPUT or row.code1 == _MOUSE_TEXT_INPUT
 
@@ -690,6 +695,9 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
                     # The start moves by its control code; the size stays the text type's (sk65, sk69).
                     base = _mouse_at(mouse, point, row.code1 % 100, x1, y1)
                 if reference:
+                    if reference not in _REFERENCES:  # the checks above stop these first
+                        _refuse("the text reference point %d was not checked with samples (line %d)"
+                                % (reference, row.line))
                     # The point is that place of the text (中中: its middle, 左中: the middle of its
                     # left side, 右中: of its right side); Jw_cad stores the lower left corner, that
                     # part of the width and height back (sk21, sk30, sk34, sk77, sk78).
@@ -802,12 +810,14 @@ def _plan(symbol, pointed, changed):
                     _MOUSE_REFERENCES if row.code1 == _MOUSE_TEXT_INPUT else (0,)):
                 _refuse("only the text reference points none, 左中 (3) and 右中 (5) of text input rows 25006 06 "
                         "were checked in a symbol whose scale the mouse gives (line %d)" % row.line)
-            if row.kind == "text" and any(kind == "text" and (r.code1 != _MOUSE_TEXT_INPUT
-                                                              or row.code1 != _MOUSE_TEXT_INPUT)
-                                          for kind, r, _ in plan):
-                # sk78: two text input rows 25006 06, asked for in row order
-                _refuse("more than one text row was checked in a symbol whose scale the mouse gives with text "
-                        "input rows 25006 06 only (line %d)" % row.line)
+            earlier = [r for kind, r, _ in plan if kind == "text"]
+            if row.kind == "text" and earlier and (
+                    len(earlier) > 1 or not all(_side_input(r) for r in (earlier[0], row))):
+                # sk78: two text input rows 25006 06 with 左中 and 右中, asked for in row order.  Two
+                # rows of 左中 or 右中 in any pairing are drawn as that sample's combination; rows
+                # without a reference point, and three rows or more, were not checked.
+                _refuse("more than one text row was checked in a symbol whose scale the mouse gives with two "
+                        "text input rows 25006 06 of 左中 or 右中 only (line %d)" % row.line)
             if row.kind == "text" and not (float(row.fields[1]) == float(row.fields[3])
                                            and float(row.fields[0]) < float(row.fields[2])):
                 _refuse("only text rows drawn left to right were checked in a symbol whose scale the mouse "
