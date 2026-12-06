@@ -372,7 +372,11 @@ class DrawLineSymbolTests(unittest.TestCase):
                     draw_line_symbol(doc, self.data["I"]["TEST47"], point=P, texts=texts, scale_point=q(20, 10))
                 self.assertIs(doc.entities, before)
             # sk79 (760 with a base point y of 0) opens; Jw_cad drew it with the y scale 1 (one sample)
-            self.assertEqual(len(CadDocument.open(HERE / "sk79_m760_y0.jww").entities), 7)
+            sk79 = CadDocument.open(HERE / "sk79_m760_y0.jww").entities
+            self.assertEqual(len(sk79), 7)
+            upright = [e for e in sk79 if e.entity_type == "LINE" and abs(e.geometry["start_x"] - P[0]) < 1e-4
+                       and abs(e.geometry["end_x"] - P[0]) < 1e-4]
+            self.assertEqual([round(e.geometry["end_y"] - e.geometry["start_y"], 4) for e in upright], [2.0])
             # two text input rows of one reference point (右中), as data B writes them: each is put by
             # the 06 rule and the 右中 of sk78, in row order
             s = symbol("762 10 5", '25006 06 7.5 5 20 5 10000 502 -11 "A', '25006 06 7.5 2 20 2 10000 502 -11 "B')
