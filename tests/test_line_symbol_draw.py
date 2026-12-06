@@ -307,8 +307,8 @@ class DrawLineSymbolTests(unittest.TestCase):
                  "more than one text row"),
                 (symbol("762 10 5", '05 05 0 0 10 10 10000 2 -11 "A'), "drawn left to right"),  # slanting text
                 (symbol("762 10 5", line, "10000 2"), "next-symbol row"),
-                (symbol("762 10 5", "500 5 0", line), "only one origin shift row"),  # 500 after the mouse row
-                (symbol("500 5 0", "500 5 0", "762 10 5", line), "only one origin shift row"),
+                (symbol("762 10 5", "500 5 0", line), "origin shift row after a mouse"),  # 500 after it
+                (symbol("500 5 0", "500 5 0", "762 10 5", line), "more than one origin shift row"),
                 (symbol("15000", "762 10 5", line), "command row in a symbol whose scale"),
                 (symbol("762 10 5"), "draws nothing"),                       # nothing to draw
                 (symbol("762 10 5", "08 00 0 0 0 360 0 0 -11 e 2"), "draws nothing"),
@@ -328,6 +328,15 @@ class DrawLineSymbolTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, why):
                         draw_line_symbol(doc, s, point=P, texts=["X"] * sum(r.kind == "text" for r in s.rows))
                     self.assertIs(doc.entities, before)
+            # Outside the mouse scale symbols, two 500 rows are read past as before (sk51), and a text
+            # input 中中 in a symbol with the instruction count 0 is drawn like 中中 text (sk21)
+            for s, texts in ((symbol("500 5 0", "500 3 3", "00 00 0 0 1 0", header="1 S"), ()),
+                             (symbol("500 1 1", "500 2 2", "00 00 0 0 1 0"), ()),
+                             (symbol('20000 00 0 0 1 0 10000 402 -11 "A'), ("XY",))):
+                with self.subTest(rows=[r.raw for r in s.rows]):
+                    drawn_doc = CadDocument.open(HERE / "sk60_moto.jww")
+                    drawn = draw_line_symbol(drawn_doc, s, point=P, texts=texts)
+                    self.assertEqual(len(drawn.added), 1)
             text = symbol("762 10 5", '05 05 0 0 10 0 10000 2 -11 "A')
             # a negative scale with text was not checked; scale_point is needed, and only for these symbols
             for kwargs in (dict(scale_point=q(0, -5)), dict(scale_point=None), dict(scale_point=q(20, 10), scale=2),
@@ -349,7 +358,8 @@ class DrawLineSymbolTests(unittest.TestCase):
         before = doc.entities
         with self.assertRaisesRegex(ValueError, "縦横別の倍率は、見本で確かめていない"):
             draw_line_symbol(doc, self.data["A"]["TEST1"], point=(-9.586, 11.1111), line_index=0, scale=(2, 1))
-        for scale in ((1, 1, 1), (1,), (0, 0), (-1, -1), (math.nan, 1), (math.inf, math.inf)):
+        for scale in ((1, 1, 1), (1,), (0, 0), (-1, -1), (math.nan, 1), (math.inf, math.inf), True, "2",
+                      range(2), ("1", "1"), (True, True), None):
             with self.subTest(scale=scale), self.assertRaises(ValueError):
                 draw_line_symbol(doc, self.data["A"]["TEST1"], point=(-9.586, 11.1111), line_index=0, scale=scale)
         self.assertIs(doc.entities, before)

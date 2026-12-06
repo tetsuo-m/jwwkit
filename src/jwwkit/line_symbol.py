@@ -569,7 +569,15 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
         raise ValueError("write takes only " + ", ".join(_WRITE_KEYS))
     point = _floats(point)
     angle = float(angle)
-    scales = _floats(scale) if isinstance(scale, (tuple, list)) else [float(scale)] * 2
+    if isinstance(scale, (tuple, list)):
+        scales = scale
+    elif isinstance(scale, (int, float)) and not isinstance(scale, bool):
+        scales = [scale, scale]
+    else:
+        raise ValueError("scale must be one number or two numbers (horizontal, vertical)")
+    if len(scales) != 2 or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in scales):
+        raise ValueError("scale must be one number or two numbers (horizontal, vertical)")
+    scales = _floats(scales)
     if len(point) != 2 or len(scales) != 2 or not all(math.isfinite(v) for v in (*point, angle, *scales)) \
             or min(scales) <= 0:
         raise ValueError("point and angle must be finite, and scale one positive number or two "
@@ -751,6 +759,9 @@ def _plan(symbol, pointed, changed):
             if row.code1 not in _MOUSE_SCALES or not zero or mouse is not None or plan:
                 _refuse("only one mouse scale row 760 or 762, before the drawn rows of a symbol with the "
                         "instruction count 0, was checked with samples (line %d)" % row.line)
+            if shifts > 1:  # sk75: one 500 row
+                _refuse("more than one origin shift row in a symbol whose scale the mouse gives was not "
+                        "checked with samples (line %d)" % row.line)
             mouse = (row.code1, float(row.fields[0]), float(row.fields[1]))
             continue
         if row.kind == "next_symbol":
@@ -762,9 +773,8 @@ def _plan(symbol, pointed, changed):
             next_symbol = int(row.fields[0])
             continue
         if row.kind == "origin_shift" and not pointed:  # the drawn position did not move (sk51)
-            if mouse is not None or shifts:
-                # sk75: one 500 row, before the mouse scale row
-                _refuse("only one origin shift row, before a mouse scale row, was checked with samples "
+            if mouse is not None:  # sk75: the 500 row is before the mouse scale row
+                _refuse("an origin shift row after a mouse scale row was not checked with samples "
                         "(line %d)" % row.line)
             shifts += 1
             continue
