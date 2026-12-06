@@ -544,7 +544,7 @@ def _floats(values):
     return [float(v) for v in values]
 
 
-def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=1.0, write=None,
+def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1.0, 1.0), write=None,
                      font_name="ＭＳ ゴシック", texts=(), scale_point=None):
     """Draw one line symbol into an open CadDocument, in paper millimetres.
 
@@ -556,18 +556,29 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=1.
     two-digit control codes, colour 0, no layer).  texts gives, in row order, the
     text for each text input or change row (20000, 21000); it must match their
     number.  A symbol with the instruction count 0 is placed at point only, with
-    angle 0 and no line_index.  scale_point is, for a symbol whose scale the mouse
-    gives (760, 762), the second point Jw_cad asks for, in paper millimetres like
-    point; it must be given for those symbols and only for them.  Nothing is saved."""
+    angle 0 and no line_index.  scale is (horizontal, vertical), as Jw_cad's scale
+    box "x,y"; one number means the same for both.  Different horizontal and
+    vertical scales were not checked with samples and are refused.  scale_point
+    is, for a symbol whose scale the mouse gives (760, 762), the second point
+    Jw_cad asks for, in paper millimetres like point; it must be given for those
+    symbols and only for them, with scale (1, 1).  Nothing is saved."""
     if not isinstance(symbol, LineSymbol):
         raise TypeError("symbol must be a LineSymbol")
     write = dict(dict(color=2, linetype=1, layer=0, layer_group=0), **(write or {}))
     if set(write) != set(_WRITE_KEYS):
         raise ValueError("write takes only " + ", ".join(_WRITE_KEYS))
     point = _floats(point)
-    angle, scale = float(angle), float(scale)
-    if len(point) != 2 or not all(math.isfinite(v) for v in (*point, angle, scale)) or scale <= 0:
-        raise ValueError("point, angle and scale must be finite, and scale positive")
+    angle = float(angle)
+    scales = _floats(scale) if isinstance(scale, (tuple, list)) else [float(scale)] * 2
+    if len(point) != 2 or len(scales) != 2 or not all(math.isfinite(v) for v in (*point, angle, *scales)) \
+            or min(scales) <= 0:
+        raise ValueError("point and angle must be finite, and scale one positive number or two "
+                         "(horizontal, vertical)")
+    if scales[0] != scales[1]:
+        # Jw_cad's scale box takes "x,y"; the samples used the same number for both (sk04, sk16).
+        _refuse("different horizontal and vertical scales were not checked with samples "
+                "(縦横別の倍率は、見本で確かめていない)")
+    scale = scales[0]
     if not symbol.readable:
         _refuse("it is not readable: " + ", ".join(sorted({c for c, _ in symbol.reasons})))
     if isinstance(texts, str):
@@ -720,7 +731,7 @@ def _plan(symbol, pointed, changed):
     """Check every row before anything is drawn; return (kind, row, copy) items,
     the next symbol's number, whether one 110 10 row redraws the whole line, the
     command row's number, and the mouse scale row (code, base x, base y) or None."""
-    plan, next_symbol, cuts, command, mouse = [], None, [0, 0, 0], None, None
+    plan, next_symbol, cuts, command, mouse, shifts = [], None, [0, 0, 0], None, None, 0
     zero = symbol.instruction_count == 0
     for row in symbol.rows:
         if row.kind == "command" and row.code1 == 15000:
@@ -743,11 +754,19 @@ def _plan(symbol, pointed, changed):
             mouse = (row.code1, float(row.fields[0]), float(row.fields[1]))
             continue
         if row.kind == "next_symbol":
+            if mouse is not None:
+                _refuse("a next-symbol row in a symbol whose scale the mouse gives was not checked with samples "
+                        "(line %d)" % row.line)
             if next_symbol is not None:
                 _refuse("more than one next-symbol row")
             next_symbol = int(row.fields[0])
             continue
         if row.kind == "origin_shift" and not pointed:  # the drawn position did not move (sk51)
+            if mouse is not None or shifts:
+                # sk75: one 500 row, before the mouse scale row
+                _refuse("only one origin shift row, before a mouse scale row, was checked with samples "
+                        "(line %d)" % row.line)
+            shifts += 1
             continue
         if row.kind not in ("line", "circle", "ellipse", "text"):
             _refuse("rows of the kind %r were not checked with samples (line %d)" % (row.kind, row.line))
@@ -762,6 +781,13 @@ def _plan(symbol, pointed, changed):
             if row.kind == "text" and int(row.fields[5]) // 100 != 0:
                 _refuse("text with a reference point was not checked in a symbol whose scale the mouse gives "
                         "(line %d)" % row.line)
+            if row.kind == "text" and any(kind == "text" for kind, _, _ in plan):
+                _refuse("more than one text row was not checked in a symbol whose scale the mouse gives "
+                        "(line %d)" % row.line)
+            if row.kind == "text" and not (float(row.fields[1]) == float(row.fields[3])
+                                           and float(row.fields[0]) < float(row.fields[2])):
+                _refuse("only text rows drawn left to right were checked in a symbol whose scale the mouse "
+                        "gives (line %d)" % row.line)
             _check_values(row, row.kind)
             if row.kind == "line" and len(row.fields) != 4:
                 _refuse("lines with their own values were not checked in a symbol whose scale the mouse gives "
@@ -771,6 +797,9 @@ def _plan(symbol, pointed, changed):
         if zero and codes != (0, 0) and codes != (20000, 0):
             # 00 00 rows (sk49, sk50) and text input 20000 00 (sk76)
             _refuse("only rows 00 00 and text input 20000 00 were checked in a symbol with the instruction "
+                    "count 0 (line %d)" % row.line)
+        if zero and codes == (20000, 0) and int(row.fields[5]) // 100 != 0:
+            _refuse("text input with a reference point was not checked in a symbol with the instruction "
                     "count 0 (line %d)" % row.line)
         kind = row.kind
         if kind == "circle" and not (float(row.fields[2]) == 0 and float(row.fields[3]) == 360):

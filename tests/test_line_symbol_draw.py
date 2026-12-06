@@ -283,44 +283,76 @@ class DrawLineSymbolTests(unittest.TestCase):
                 return LineSymbolFile.open(folder / "JW_OPT4.DAT").symbols()[0]
 
             line = "05 05 0 0 10 0"
+            one_mouse = "only one mouse scale row"
+            codes = "control codes .* in a symbol whose scale the mouse gives"
             refused = [
-                symbol("765 10 5", line),                                    # 765-768 were not checked
-                symbol("762 10 5", line, header="1 S"),                      # instruction count 1
-                symbol("762 10 5", "762 10 5", line),                        # two mouse scale rows
-                symbol("00 00 0 0 1 0", "762 10 5", line),                   # the mouse row after a drawn row
-                symbol("762 10 0", line),                                    # base y 0 (divided by it)
-                symbol("760 0 5", line),                                     # base x 0 with 760
-                symbol("762 10 5", "00 06 0 0 10 0"),                        # 00 06 (no sample)
-                symbol("762 10 5", "05 00 0 0 10 0"),
-                symbol("762 10 5", "06 05 0 0 10 0"),
-                symbol("762 10 5", "01 01 0 0 10 0"),
-                symbol("762 10 5", "05 05 0 0 10 0 3 4"),                    # own colour and line type
-                symbol("762 10 5", "05 05 0 0 0 360 0 0 -11 e 2"),           # circle
-                symbol("762 10 5", "05 05 0 0 10 0 10 0 -1 a1 0 5 0 5 12632256"),  # solid
-                symbol("762 10 5", '05 05 0 0 10 0 10000 402 -11 "A'),       # text with a reference point
-                symbol("762 10 5", '20000 00 0 0 10 0 10000 2 -11 "A'),      # text input 20000 00
-                symbol("762 10 5", '25000 00 0 0 10 0 10000 2 -11 "A'),      # text input 25000 00
-                symbol("760 10 10", '05 05 0 0 10 0 10000 2 -11 "A'),        # text with 760
-                symbol("15000", "762 10 5", line),                           # a command row too
-                symbol("762 10 5"),                                          # nothing to draw
-                symbol("762 10 5", "08 00 0 0 0 360 0 0 -11 e 2"),
-                symbol("800 1", "760 10 10", line),                          # real size
+                (symbol("765 10 5", line), one_mouse),                       # 765-768 were not checked
+                (symbol("762 10 5", line, header="1 S"), one_mouse),         # instruction count 1
+                (symbol("762 10 5", "762 10 5", line), one_mouse),           # two mouse scale rows
+                (symbol("00 00 0 0 1 0", "762 10 5", line), one_mouse),      # the mouse row after a drawn row
+                (symbol("762 10 0", line), "has a coordinate 0"),            # base y 0 (divided by it)
+                (symbol("760 0 5", line), "has a coordinate 0"),             # base x 0 with 760
+                (symbol("762 10 5", "00 06 0 0 10 0"), codes),               # 00 06 (no sample)
+                (symbol("762 10 5", "05 00 0 0 10 0"), codes),
+                (symbol("762 10 5", "06 05 0 0 10 0"), codes),
+                (symbol("762 10 5", "01 01 0 0 10 0"), codes),
+                (symbol("762 10 5", "05 05 0 0 10 0 3 4"), "lines with their own values"),
+                (symbol("762 10 5", "05 05 0 0 0 360 0 0 -11 e 2"), codes),  # circle
+                (symbol("762 10 5", "05 05 0 0 10 0 10 0 -1 a1 0 5 0 5 12632256"), "kind 'solid'"),
+                (symbol("762 10 5", '05 05 0 0 10 0 10000 402 -11 "A'), "text with a reference point"),
+                (symbol("762 10 5", '20000 00 0 0 10 0 10000 2 -11 "A'), codes),   # text input 20000 00
+                (symbol("762 10 5", '25000 00 0 0 10 0 10000 2 -11 "A'), codes),   # text input 25000 00
+                (symbol("760 10 10", '05 05 0 0 10 0 10000 2 -11 "A'), "checked with 762"),  # text with 760
+                (symbol("762 10 5", '25006 06 5 0 15 0 10000 2 -11 "A', '25006 06 5 0 15 0 10000 2 -11 "B'),
+                 "more than one text row"),
+                (symbol("762 10 5", '05 05 0 0 10 10 10000 2 -11 "A'), "drawn left to right"),  # slanting text
+                (symbol("762 10 5", line, "10000 2"), "next-symbol row"),
+                (symbol("762 10 5", "500 5 0", line), "only one origin shift row"),  # 500 after the mouse row
+                (symbol("500 5 0", "500 5 0", "762 10 5", line), "only one origin shift row"),
+                (symbol("15000", "762 10 5", line), "command row in a symbol whose scale"),
+                (symbol("762 10 5"), "draws nothing"),                       # nothing to draw
+                (symbol("762 10 5", "08 00 0 0 0 360 0 0 -11 e 2"), "draws nothing"),
+                (symbol("800 1", "760 10 10", line), "kind 'real_size'"),    # real size
             ]
-            for s in refused:
+            for s, why in refused:
                 with self.subTest(rows=[r.raw for r in s.rows]):
-                    with self.assertRaises(ValueError):
+                    with self.assertRaisesRegex(ValueError, why):
                         draw_line_symbol(doc, s, point=P, scale_point=q(20, 10), texts=["X"] * sum(
                             r.kind == "text" and r.code1 >= 20000 for r in s.rows))
+                    self.assertIs(doc.entities, before)
+            # instruction count 0 without a mouse scale: only the samples' forms (sk76)
+            for s, why in ((symbol("15000"), "not readable|draws nothing"),
+                           (symbol("15000", "08 00 0 0 1 0"), "draws nothing"),
+                           (symbol('20000 00 0 0 1 0 10000 402 -11 "A'), "text input with a reference point")):
+                with self.subTest(rows=[r.raw for r in s.rows]):
+                    with self.assertRaisesRegex(ValueError, why):
+                        draw_line_symbol(doc, s, point=P, texts=["X"] * sum(r.kind == "text" for r in s.rows))
                     self.assertIs(doc.entities, before)
             text = symbol("762 10 5", '05 05 0 0 10 0 10000 2 -11 "A')
             # a negative scale with text was not checked; scale_point is needed, and only for these symbols
             for kwargs in (dict(scale_point=q(0, -5)), dict(scale_point=None), dict(scale_point=q(20, 10), scale=2),
+                           dict(scale_point=q(20, 10), scale=(2, 2)),
                            dict(scale_point=(math.inf, 0)), dict(scale_point=(1, 2, 3))):
                 with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                     draw_line_symbol(doc, text, point=P, **kwargs)
             with self.assertRaises(ValueError):
                 draw_line_symbol(doc, symbol("00 00 0 0 1 0"), point=P, scale_point=q(20, 10))
             self.assertIs(doc.entities, before)
+
+    def test_scale_is_horizontal_and_vertical(self):
+        # scale is (horizontal, vertical) as Jw_cad's scale box "x,y"; one number is the same for both
+        for scale in ((2, 2), [2.0, 2.0], 2):
+            with self.subTest(scale=scale):
+                doc, _ = self.draw("sk00_moto", [("A", "TEST1", 0, (-9.762506, 11.111111), 0, scale)])
+                same(self, doc.entities, CadDocument.open(HERE / "sk04_bairitsu2.jww").entities, "sk04")
+        doc = CadDocument.open(HERE / "sk00_moto.jww")
+        before = doc.entities
+        with self.assertRaisesRegex(ValueError, "縦横別の倍率は、見本で確かめていない"):
+            draw_line_symbol(doc, self.data["A"]["TEST1"], point=(-9.586, 11.1111), line_index=0, scale=(2, 1))
+        for scale in ((1, 1, 1), (1,), (0, 0), (-1, -1), (math.nan, 1), (math.inf, math.inf)):
+            with self.subTest(scale=scale), self.assertRaises(ValueError):
+                draw_line_symbol(doc, self.data["A"]["TEST1"], point=(-9.586, 11.1111), line_index=0, scale=scale)
+        self.assertIs(doc.entities, before)
 
     def test_pointed_line_conditions(self):
         doc = CadDocument.open(HERE / "sk00_moto.jww")
