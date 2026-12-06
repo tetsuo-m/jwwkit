@@ -253,8 +253,11 @@ class DrawLineSymbolTests(unittest.TestCase):
                         draw_line_symbol(doc, s, point=(0, 0))
                     self.assertIs(doc.entities, before)
             # mirrored arcs: the samples mirrored 0 to 90 degrees (sk84, sk94); within 0 to 180 is taken
+            # with -1, 1 (compared with computed values), within 0 to 90 only with 1, -1
             for rows, scale, ok in ((("00 00 0 0 90 270 0 0 -11 e 2",), (-1, 1), False),
                                     (("00 00 0 0 180 360 0 0 -11 e 2",), (1, -1), False),
+                                    (("00 00 0 0 30 180 0 0 -11 e 2",), (1, -1), False),
+                                    (("00 00 0 0 0 91 0 0 -11 e 2",), (1, -1), False),
                                     (("00 00 0 0 30 180 0 0 -11 e 2",), (-1, 1), True)):
                 with self.subTest(rows=rows, scale=scale):
                     if ok:
@@ -264,7 +267,7 @@ class DrawLineSymbolTests(unittest.TestCase):
                         self.assertAlmostEqual(arc["start_angle"], 0.0, 9)
                         self.assertAlmostEqual(arc["arc_angle"], math.radians(150), 9)
                     else:
-                        with self.assertRaisesRegex(ValueError, "within 0 to 180"):
+                        with self.assertRaisesRegex(ValueError, "within 0 to 180 degrees with the scale -1, 1"):
                             draw_line_symbol(doc, symbol(*rows), point=(0, 0), scale=scale)
                         self.assertIs(doc.entities, before)
             on_line = [
@@ -379,6 +382,12 @@ class DrawLineSymbolTests(unittest.TestCase):
                 (symbol("762 10 5", '25006 06 5 0 15 0 10000 502 -11 "A', '25006 06 5 2 15 2 10000 302 -11 "B',
                         '25006 06 5 4 15 4 10000 302 -11 "C', '25006 06 5 6 15 6 10000 302 -11 "D'),
                  "more than one text row"),                                  # four rows, mixed
+                (symbol("762 10 5", *('25006 06 7.5 %d 20 %d 10000 502 -11 "%s' % (y, y, c)
+                                      for y, c in ((5, "A"), (2, "B"), (-1, "C")))),
+                 "three or more of 左中 only"),                               # three rows of 右中 (no sample)
+                (symbol("762 10 5", *('25006 06 7.5 %d 20 %d 10000 502 -11 "%s' % (y, y, c)
+                                      for y, c in ((5, "A"), (2, "B"), (-1, "C"), (-4, "D")))),
+                 "three or more of 左中 only"),                               # four rows of 右中
                 (symbol("762 10 5", '05 05 0 0 10 0 10000 2 -11 "A', '05 05 0 2 10 2 10000 2 -11 "B'),
                  "more than one text row"),                                  # two 05 05 text rows
                 (symbol("762 10 5", '05 05 0 0 10 10 10000 2 -11 "A'), "drawn left to right"),  # slanting text
@@ -490,6 +499,16 @@ class DrawLineSymbolTests(unittest.TestCase):
                                          scale_point=q(20, dy))
                 upright = drawn_doc.entities[drawn.added[1]].geometry
                 self.assertAlmostEqual(upright["end_y"] - upright["start_y"], 2.0, 9)
+            # 760 text with a y scale off 1 by the last digits of the coordinates (0.9999999999999997 here)
+            # is drawn as with the y scale 1: the same values as the scale point P + (20, 10) gives
+            want_doc = CadDocument.open(HERE / "sk60_moto.jww")
+            want = draw_line_symbol(want_doc, self.data["J"]["TEST53"], point=P, texts=["XY"], scale_point=q(20, 10))
+            near = (q(20, 10)[0], 20.92356687898089)
+            self.assertNotEqual((near[1] - P[1]) / 10, 1.0)
+            got_doc = CadDocument.open(HERE / "sk60_moto.jww")
+            got = draw_line_symbol(got_doc, self.data["J"]["TEST53"], point=P, texts=["XY"], scale_point=near)
+            self.assertEqual([repr(got_doc.entities[i]) for i in got.added],
+                             [repr(want_doc.entities[i]) for i in want.added])
             text = symbol("762 10 5", '05 05 0 0 10 0 10000 2 -11 "A')
             # 760 text: the samples had a positive x scale and the y scale 1 (the base point y 10 here)
             for at in (q(20, 20), q(20, 5), q(0, 10)):
@@ -543,11 +562,79 @@ class DrawLineSymbolTests(unittest.TestCase):
             with self.subTest(kwargs=kwargs), self.assertRaisesRegex(ValueError, why):
                 draw_line_symbol(doc, **kwargs)
             self.assertIs(doc.entities, before)
+        # sk83 (TEST4 with text, 2,1), kept refused: Jw_cad moved the text's start by the scales and kept
+        # the text type's size; the record of the base drawing, the line and the text
+        sk83 = CadDocument.open(HERE / "sk83_bai21_moji.jww").entities
+        self.assertEqual([e.entity_type for e in sk83], ["LINE", "LINE", "TEXT"])
+        line, text = sk83[1].geometry, sk83[2].geometry
+        self.assertEqual([round(v, 4) for v in (line["start_x"] - C[0], line["end_x"] - C[0], line["start_y"] - C[1])],
+                         [-6.0, 6.0, 0.0])                                  # 00 00 -3 0 3 0, twice as wide
+        self.assertEqual([round(v, 4) for v in (text["start_x"] - C[0], text["start_y"] - C[1])], [-2.0, 1.0])
+        self.assertEqual((text["size_x"], text["size_y"]), (1.5, 1.5))      # text type 2, as at the scale 1
         for scale in ((1, 1, 1), (1,), (0, 0), (0, 1), (-1, -1), (-2, 1), (2, -2), (1, -2), (-1, 2),
                       (math.nan, 1), (math.inf, math.inf), True, "2", range(2), ("1", "1"), (True, True), None):
             with self.subTest(scale=scale), self.assertRaises(ValueError):
                 draw_line_symbol(doc, self.data["A"]["TEST1"], point=(-9.586, 11.1111), line_index=0, scale=scale)
         self.assertIs(doc.entities, before)
+
+    def test_one_scale_keeps_the_earlier_values(self):
+        # one scale for both: the sums of the versions before stage 6, the same to the last digit,
+        # on a slanting pointed line and for a symbol placed with an angle
+        for scale in (1, 3, 1.5):
+            with self.subTest(scale=scale):
+                doc = CadDocument.open(HERE / "sk02_moto.jww")
+                (sx, sy), (ex, ey) = doc.line_points(0, units="paper")
+                dx, dy = ex - sx, ey - sy
+                length = math.hypot(dx, dy)
+                theta, ux, uy = math.atan2(dy, dx), dx / length, dy / length
+                point = (-14.642912, 27.163767)
+                t = (point[0] - sx) * ux + (point[1] - sy) * uy
+                origin = (sx + t * ux, sy + t * uy)
+                drawn = draw_line_symbol(doc, self.data["A"]["TEST1"], point=point, line_index=0, scale=scale)
+                cos, sin = math.cos(theta), math.sin(theta)
+                old = lambda x, y: (origin[0] + scale * (x * cos - y * sin), origin[1] + scale * (x * sin + y * cos))
+                squares = [doc.entities[i].geometry for i in drawn.added][-4:]  # the 01 01 rows
+                for g, (a, b) in zip(squares, (((-2, -2), (2, -2)), ((2, -2), (2, 2)), ((2, 2), (-2, 2)),
+                                               ((-2, 2), (-2, -2)))):
+                    self.assertEqual(((g["start_x"], g["start_y"]), (g["end_x"], g["end_y"])), (old(*a), old(*b)))
+        with tempfile.TemporaryDirectory() as tmp:
+            dat = Path(tmp) / "JW_OPT4.DAT"
+            dat.write_bytes(b"#G\r\n1\r\n999\r\n1 S\r\n00 00 1.3 2.7 3.1 -4.9\r\n"
+                            b"00 00 0.7 0.3 0 360 0 0 -11 e 1.9\r\n999\r\n")
+            symbol = LineSymbolFile.open(dat).symbols()[0]
+            for scale, angle in ((1, 30), (3, 17), (1.5, 30)):
+                with self.subTest(scale=scale, angle=angle):
+                    doc = CadDocument.open(HERE / "sk00_moto.jww")
+                    drawn = draw_line_symbol(doc, symbol, point=C, angle=angle, scale=scale)
+                    line, circle = (doc.entities[i].geometry for i in drawn.added)
+                    r = math.radians(angle)
+                    cos, sin = math.cos(r), math.sin(r)
+                    old = lambda x, y: (C[0] + scale * (x * cos - y * sin), C[1] + scale * (x * sin + y * cos))
+                    self.assertEqual(((line["start_x"], line["start_y"]), (line["end_x"], line["end_y"])),
+                                     (old(1.3, 2.7), old(3.1, -4.9)))
+                    self.assertEqual((circle["center_x"], circle["center_y"]), old(0.7, 0.3))
+
+    def test_add_curve_is_built_as_add_circle_and_add_arc(self):
+        from jwwkit.line_symbol import _add_curve
+        for full, start, span in ((True, 0.0, 2 * math.pi), (False, 0.5, 1.2)):
+            with self.subTest(full=full):
+                mine, theirs = CadDocument.open(HERE / "sk00_moto.jww"), CadDocument.open(HERE / "sk00_moto.jww")
+                _add_curve(mine, (1.5, -2.25), 3.0, start, span, full, 1.0, 0.0, dict(WRITE))
+                attrs = dict(WRITE)
+                layer_group = attrs.pop("layer_group")
+                if full:
+                    theirs.add_circle((1.5, -2.25), 3.0, layer_group=layer_group, **attrs)
+                else:
+                    theirs.add_arc((1.5, -2.25), 3.0, start, span, layer_group=layer_group, **attrs)
+                self.assertEqual(repr(mine.entities[-1]), repr(theirs.entities[-1]))
+                self.assertEqual(mine.entities[-1].entity_type, "CIRCLE" if full else "ARC")
+        # the flatness is checked as add_circle checks it: a finite positive number
+        doc = CadDocument.open(HERE / "sk00_moto.jww")
+        before = doc.entities
+        for flatness in (0.0, -1.0, math.inf, math.nan, "1"):
+            with self.subTest(flatness=flatness), self.assertRaisesRegex(ValueError, "扁平率"):
+                _add_curve(doc, (0, 0), 1.0, 0.0, 1.0, False, flatness, 0.0, dict(WRITE))
+            self.assertIs(doc.entities, before)
 
     def test_pointed_line_conditions(self):
         doc = CadDocument.open(HERE / "sk00_moto.jww")

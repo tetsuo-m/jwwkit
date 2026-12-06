@@ -659,6 +659,8 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
     cos, sin = math.cos(theta), math.sin(theta)
 
     def at(x, y):  # stretched along the symbol's own axes, then turned (sk80-sk82, sk84, sk85, sk94-sk96)
+        if sx == sy:  # one scale: the sums of the earlier versions, so the values stay the same to the last digit
+            return (origin[0] + sx * (x * cos - y * sin), origin[1] + sx * (x * sin + y * cos))
         x, y = sx * x, sy * y
         return (origin[0] + x * cos - y * sin, origin[1] + x * sin + y * cos)
 
@@ -764,6 +766,8 @@ def _add_curve(doc, center, radius, start, span, full, flatness, tilt, attrs):
     from .model.common_entities import model_entity
     from .model.preflight import attributes as resolve
     doc._require_editable()
+    if type(flatness) not in (int, float) or not math.isfinite(flatness) or flatness <= 0:
+        raise ValueError("扁平率は有限の正の数を指定してください")  # as add_circle checks it
     layer_group = attrs.pop("layer_group")
     record = Circle(tuple(center), radius, start_angle=start, arc_angle=span, tilt_angle=tilt, flatness=flatness,
                     is_full_circle=full, layer_group=layer_group,
@@ -784,6 +788,8 @@ def _mouse_scales(mouse, point, scale_point, plan):
         sx = sy = dy / by
     else:
         sx, sy = dx / bx, (dy / by if by else 1.0)
+        if math.isclose(sy, 1.0, rel_tol=1e-9):
+            sy = 1.0  # a y scale off 1 by the last digits of the coordinates is 1
     if any(kind == "text" for kind, _, _ in plan) and (
             sx < 0 or sy < 0 if code == 762 else sx <= 0 or sy != 1):
         # 762 with a scale of 0 or more (sk65, sk69, sk73, sk75, sk77, sk78, sk89-sk92); 760 with
@@ -866,15 +872,16 @@ def _plan(symbol, pointed, angle, scales):
             earlier = [r for kind, r, _ in plan if kind == "text"]
             if row.kind == "text" and earlier and not (
                     all(_side_input(r) for r in (*earlier, row))
-                    and (not earlier[1:] or len({int(r.fields[5]) // 100 for r in (*earlier, row)}) == 1)):
+                    and (not earlier[1:]
+                         or all(int(r.fields[5]) // 100 == _LEFT_MIDDLE for r in (*earlier, row)))):
                 # Text input rows 25006 06 of 左中 or 右中, asked for in row order: two in any pairing
-                # (sk78 左中 then 右中, sk90 右中 twice), three or more of one reference point (sk91,
-                # three 左中).  Four rows or more are drawn as a combination of those checked rows.
-                # Rows without a reference point, and three rows or more that mix 左中 and 右中, were
-                # not checked.
+                # (sk78 左中 then 右中, sk90 右中 twice), three or more of 左中 (sk91, three 左中).
+                # Four rows or more are drawn as a combination of those checked rows.  Rows without a
+                # reference point, three rows or more of 右中, and three rows or more that mix 左中 and
+                # 右中 were not checked.
                 _refuse("more than one text row was checked in a symbol whose scale the mouse gives with "
-                        "text input rows 25006 06 of 左中 or 右中 only, three or more of one reference "
-                        "point (line %d)" % row.line)
+                        "text input rows 25006 06 of 左中 or 右中 only, three or more of 左中 only "
+                        "(line %d)" % row.line)
             if row.kind == "text" and not (float(row.fields[1]) == float(row.fields[3])
                                            and float(row.fields[0]) < float(row.fields[2])):
                 _refuse("only text rows drawn left to right were checked in a symbol whose scale the mouse "
@@ -899,9 +906,12 @@ def _plan(symbol, pointed, angle, scales):
                     or (sx != sy and math.isclose(sx, sy, rel_tol=1e-6)):
                 _refuse("only arcs with control codes 00 00, placed with angle 0 and scale 1 or with different "
                         "horizontal and vertical scales, were checked with samples (line %d)" % row.line)
-            if mirrored and not 0 <= float(row.fields[2]) < float(row.fields[3]) <= 180:
-                # the samples mirrored an arc of 0 to 90 degrees (sk84, sk94)
-                _refuse("only arcs within 0 to 180 degrees were checked with a negative scale (line %d)" % row.line)
+            # the samples mirrored an arc of 0 to 90 degrees (sk84, sk94); left to right, the
+            # mirrored arcs within 0 to 180 degrees are checked against computed values in the tests
+            limit = 180 if sx < 0 else 90
+            if mirrored and not 0 <= float(row.fields[2]) < float(row.fields[3]) <= limit:
+                _refuse("only arcs within 0 to 180 degrees with the scale -1, 1, and within 0 to 90 degrees with "
+                        "the scale 1, -1, were checked (line %d)" % row.line)
         if kind == "ellipse" and (sx != sy or mirrored):
             _refuse("ellipse rows were not checked with different or negative scales (line %d)" % row.line)
         if pointed and codes == (100, 0) and sx != sy:
