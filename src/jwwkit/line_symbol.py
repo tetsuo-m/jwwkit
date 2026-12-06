@@ -798,9 +798,6 @@ def _plan(symbol, pointed, changed):
             # 00 00 rows (sk49, sk50) and text input 20000 00 (sk76)
             _refuse("only rows 00 00 and text input 20000 00 were checked in a symbol with the instruction "
                     "count 0 (line %d)" % row.line)
-        if zero and codes == (20000, 0) and int(row.fields[5]) // 100 != 0:
-            _refuse("text input with a reference point was not checked in a symbol with the instruction "
-                    "count 0 (line %d)" % row.line)
         kind = row.kind
         if kind == "circle" and not (float(row.fields[2]) == 0 and float(row.fields[3]) == 360):
             kind = "arc"

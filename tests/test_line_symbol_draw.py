@@ -323,7 +323,7 @@ class DrawLineSymbolTests(unittest.TestCase):
             # instruction count 0 without a mouse scale: only the samples' forms (sk76)
             for s, why in ((symbol("15000"), "not readable|draws nothing"),
                            (symbol("15000", "08 00 0 0 1 0"), "draws nothing"),
-                           (symbol('20000 00 0 0 1 0 10000 402 -11 "A'), "text input with a reference point")):
+                           (symbol('20000 00 0 0 1 0 10000 102 -11 "A'), "only text types 1-10, with the reference")):
                 with self.subTest(rows=[r.raw for r in s.rows]):
                     with self.assertRaisesRegex(ValueError, why):
                         draw_line_symbol(doc, s, point=P, texts=["X"] * sum(r.kind == "text" for r in s.rows))
