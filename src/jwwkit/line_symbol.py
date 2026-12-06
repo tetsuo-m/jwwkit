@@ -576,7 +576,12 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
     number.  A symbol with the instruction count 0 is placed at point only, with
     angle 0 and no line_index.  scale is (horizontal, vertical), as Jw_cad's scale
     box "x,y"; one number means the same for both.  Different horizontal and
-    vertical scales were not checked with samples and are refused.  scale_point
+    vertical scales stretch the symbol along its own axes before it is turned:
+    a circle becomes an ellipse whose radius is the horizontal one, and on a
+    pointed line the cut widens by the horizontal scale.  A negative scale is
+    taken only as (-1, 1) or (1, -1), for a placed symbol with angle 0: it
+    mirrors the symbol.  Text, ellipse rows and rows 100 00 on a pointed line
+    are drawn with the scale 1 only.  scale_point
     is, for a symbol whose scale the mouse gives (760, 762), the second point
     Jw_cad asks for, in paper millimetres like point; it must be given for those
     symbols and only for them, with scale (1, 1).  Nothing is saved."""
@@ -597,14 +602,14 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
         raise ValueError("scale must be one number or two numbers (horizontal, vertical)")
     scales = _floats(scales)
     if len(point) != 2 or len(scales) != 2 or not all(math.isfinite(v) for v in (*point, angle, *scales)) \
-            or min(scales) <= 0:
+            or 0 in scales or (min(scales) < 0 and sorted(scales) != [-1, 1]):
         raise ValueError("point and angle must be finite, and scale one positive number or two "
-                         "(horizontal, vertical)")
-    if scales[0] != scales[1]:
-        # Jw_cad's scale box takes "x,y"; the samples used the same number for both (sk04, sk16).
-        _refuse("different horizontal and vertical scales were not checked with samples "
-                "(縦横別の倍率は、見本で確かめていない)")
-    scale = scales[0]
+                         "(horizontal, vertical), or (-1, 1) or (1, -1)")
+    sx, sy = scales
+    mirrored = sx < 0 or sy < 0
+    if mirrored and (line_index is not None or angle != 0):
+        # -1,1 (sk84) and 1,-1 (sk94): placed symbols with angle 0
+        _refuse("a negative scale was checked with placed symbols at angle 0 only")
     if not symbol.readable:
         _refuse("it is not readable: " + ", ".join(sorted({c for c, _ in symbol.reasons})))
     if isinstance(texts, str):
@@ -619,7 +624,7 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
     if symbol.instruction_count == 0 and (line_index is not None or angle != 0):
         # sk49, sk50: one left click; the symbol was put at the clicked point, not turned
         _refuse("a symbol with the instruction count 0 is placed at point only, with angle 0")
-    plan, next_symbol, whole, command, mouse = _plan(symbol, line_index is not None, angle != 0 or scale != 1)
+    plan, next_symbol, whole, command, mouse = _plan(symbol, line_index is not None, angle, (sx, sy))
     if (mouse is None) != (scale_point is None):
         raise ValueError("scale_point must be given for a symbol whose scale the mouse gives (760, 762), "
                          "and only for it")
@@ -627,14 +632,14 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
         scale_point = _floats(scale_point)
         if len(scale_point) != 2 or not all(math.isfinite(v) for v in scale_point):
             raise ValueError("scale_point must be two finite numbers")
-        if scale != 1:
+        if (sx, sy) != (1, 1):
             _refuse("a symbol whose scale the mouse gives was checked with the scale 1 only")
         mouse = _mouse_scales(mouse, point, scale_point, plan)
     inputs = sum(kind == "text" and _is_input(row) for kind, row, _ in plan)
     if len(texts) != inputs:
         raise ValueError("texts must give %d text(s), one for each text input or change row" % inputs)
     texts = iter(texts)
-    if scale != 1 and any(kind == "text" for kind, _, _ in plan):
+    if (sx, sy) != (1, 1) and any(kind == "text" for kind, _, _ in plan):
         _refuse("text with a scale other than 1 was not checked with samples")
     if line_index is not None and (type(line_index) is not int or not 0 <= line_index < len(doc.entities)):
         raise ValueError("line_index must be the index of an element in the drawing")
@@ -643,11 +648,12 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
     else:
         if angle != 0:
             raise ValueError("a symbol on a pointed line follows the line; angle must be 0")
-        origin, theta, ends, source = _pointed(doc, line_index, point, plan, scale, whole)
+        origin, theta, ends, source = _pointed(doc, line_index, point, plan, sx, whole)
     cos, sin = math.cos(theta), math.sin(theta)
 
-    def at(x, y):
-        return (origin[0] + scale * (x * cos - y * sin), origin[1] + scale * (x * sin + y * cos))
+    def at(x, y):  # stretched along the symbol's own axes, then turned (sk80-sk82, sk84, sk85, sk94-sk96)
+        x, y = sx * x, sy * y
+        return (origin[0] + x * cos - y * sin, origin[1] + x * sin + y * cos)
 
     saved = doc.entities
     try:
@@ -667,9 +673,10 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
                 x1, y1, x2, y2 = _floats(f[:4])
                 a, b = at(x1, y1), at(x2, y2)
                 if line_index is not None and (row.code1, row.code2) == (100, 0):
-                    # 100 00 on a pointed line: moved to the point, not turned with the line (sk45)
-                    a = (origin[0] + scale * x1, origin[1] + scale * y1)
-                    b = (origin[0] + scale * x2, origin[1] + scale * y2)
+                    # 100 00 on a pointed line: moved to the point, not turned with the line (sk45);
+                    # _plan lets it through with one scale for both only
+                    a = (origin[0] + sx * x1, origin[1] + sy * y1)
+                    b = (origin[0] + sx * x2, origin[1] + sy * y2)
                 if row.code1 % 100 == 10:
                     a = ends[0]
                 if row.code2 == 10:
@@ -677,18 +684,32 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
                 if len(f) == 6:  # own colour and line type, writing layer (sk32)
                     _own_values(attrs, f[4], f[5])
                 doc.add_line(a, b, layer_group=attrs.pop("layer_group"), **attrs)
-            elif kind == "arc":  # as written, placed with angle 0 (sk48)
+            elif kind == "arc":  # as written, placed (sk48); stretched and mirrored (sk82, sk84-sk85, sk94, sk96)
                 x, y = _floats(f[:2])
                 _own_values(attrs, f[4], f[5])
                 begin, end = _floats(f[2:4])
-                doc.add_arc(at(x, y), scale * float(f[8]), math.radians(begin), math.radians(end - begin),
-                            layer_group=attrs.pop("layer_group"), **attrs)
+                first, span = math.radians(begin), math.radians(end - begin)
+                if sx < 0:    # mirrored left to right (sk84)
+                    first = math.pi - first - span
+                elif sy < 0:  # mirrored upside down (sk94)
+                    first = -first - span
+                radius, flatness = abs(sx) * float(f[8]), abs(sy / sx)
+                if flatness == 1 and theta == 0:
+                    doc.add_arc(at(x, y), radius, first, span, layer_group=attrs.pop("layer_group"), **attrs)
+                else:  # the radius along the symbol's x axis, tilted with it (sk82, sk85, sk96)
+                    _add_curve(doc, at(x, y), radius, first, span, False, flatness, theta, attrs)
             elif kind in ("circle", "ellipse"):
                 x, y = _floats(f[:2])
                 _own_values(attrs, f[4], f[5])
                 flatness = float(f[9]) if kind == "ellipse" else 1.0  # sk25, sk31
-                doc.add_circle(at(x, y), scale * abs(float(f[8])), flatness=flatness, tilt_angle=theta,
-                               layer_group=attrs.pop("layer_group"), **attrs)
+                # different scales: the radius along the symbol's x axis, the flatness y / x
+                # (sk82, sk85, sk95, sk96); mirrored left to right, the circle starts at 180 degrees (sk84)
+                radius, flatness = abs(sx) * abs(float(f[8])), flatness * abs(sy / sx)
+                if sx < 0:
+                    _add_curve(doc, at(x, y), radius, math.pi, 2 * math.pi, True, flatness, theta, attrs)
+                else:
+                    doc.add_circle(at(x, y), radius, flatness=flatness, tilt_angle=theta,
+                                   layer_group=attrs.pop("layer_group"), **attrs)
             else:  # text: size and colour from the drawing's text type (sk13, sk33, sk34)
                 content = next(texts) if _is_input(row) else row.text
                 x1, y1, x2, y2 = _floats(f[:4])
@@ -700,11 +721,7 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
                 if mouse is not None:
                     # The start moves by its control code; the size stays the text type's (sk65, sk69).
                     base = _mouse_at(mouse, point, row.code1 % 100, x1, y1)
-                if reference:
-                    if reference not in _REFERENCES:
-                        # _plan and _check_values refuse these before anything is drawn
-                        raise RuntimeError("internal error: text reference point %d passed the checks (line %d)"
-                                           % (reference, row.line))
+                if reference:  # _check_values let only references of _REFERENCES through
                     # The point is that place of the text (中中: its middle, 左中: the middle of its
                     # left side, 右中: of its right side); Jw_cad stores the lower left corner, that
                     # part of the width and height back (sk21, sk30, sk34, sk77, sk78).
@@ -733,19 +750,37 @@ def _own_values(attrs, color, linetype):
         attrs["linetype"] = int(linetype)
 
 
+def _add_curve(doc, center, radius, start, span, full, flatness, tilt, attrs):
+    """A circle or arc with a start, flatness and tilt that add_circle and add_arc do not
+    all take (a mirrored circle, a stretched or turned arc); built as they build theirs."""
+    from .model.circle import Circle
+    from .model.common_entities import model_entity
+    from .model.preflight import attributes as resolve
+    doc._require_editable()
+    layer_group = attrs.pop("layer_group")
+    record = Circle(tuple(center), radius, start_angle=start, arc_angle=span, tilt_angle=tilt, flatness=flatness,
+                    is_full_circle=full, layer_group=layer_group,
+                    **resolve(doc, attrs, "CIRCLE" if full else "ARC")).record()
+    doc._validate_addition(record)
+    doc.entities += (model_entity(record),)
+
+
 def _mouse_scales(mouse, point, scale_point, plan):
     """The x and y scales from the mouse: (scale point - point) / base point (sk60-sk65,
-    sk67-sk75).  762 uses the y scale for x too, not the mouse's x (sk62, sk71)."""
+    sk67-sk75).  762 uses the y scale for x too, not the mouse's x (sk62, sk71).  760 with
+    a base point y of 0 has the y scale 1, wherever the scale point is (sk79, sk87, sk88)."""
     code, bx, by = mouse
     dx, dy = scale_point[0] - point[0], scale_point[1] - point[1]
-    if by == 0 or (code == 760 and bx == 0):
+    if (code == 762 and by == 0) or (code == 760 and bx == 0):
         _refuse("the base point of the mouse scale %d has a coordinate 0 that the scale is divided by" % code)
-    sy = dy / by
-    sx = sy if code == 762 else dx / bx
-    if any(kind == "text" for kind, _, _ in plan) and (code != 762 or sy < 0):
-        # 762 with a scale of 0 or more (sk65, sk69, sk73, sk75, sk77, sk78).  760 text (sk79)
-        # had a base point y of 0, which is still refused until more samples show that case.
-        _refuse("text in a symbol whose scale the mouse gives was checked with 762 and a scale of 0 or more only")
+    if code == 762:
+        sx = sy = dy / by
+    else:
+        sx, sy = dx / bx, (dy / by if by else 1.0)
+    if any(kind == "text" for kind, _, _ in plan) and (sx < 0 or sy < 0):
+        # 762 with a scale of 0 or more (sk65, sk69, sk73, sk75, sk77, sk78, sk89-sk92); 760 with
+        # the x scale 2 and the y scale 1 (sk79, sk87, sk88, sk93)
+        _refuse("text in a symbol whose scale the mouse gives was checked with scales of 0 or more only")
     return code, bx, by, sx, sy
 
 
@@ -760,12 +795,14 @@ def _mouse_at(mouse, point, code, x, y):
     return (point[0] + sx * bx + (x - bx), point[1] + sy * by + (y - by))
 
 
-def _plan(symbol, pointed, changed):
+def _plan(symbol, pointed, angle, scales):
     """Check every row before anything is drawn; return (kind, row, copy) items,
     the next symbol's number, whether one 110 10 row redraws the whole line, the
     command row's number, and the mouse scale row (code, base x, base y) or None."""
     plan, next_symbol, cuts, command, mouse, shifts = [], None, [0, 0, 0], None, None, 0
     zero = symbol.instruction_count == 0
+    sx, sy = scales
+    mirrored = sx < 0 or sy < 0
     for row in symbol.rows:
         if row.kind == "command" and row.code1 == 15000:
             # Not run; the other rows are drawn.  The samples: a placed symbol with the
@@ -818,13 +855,17 @@ def _plan(symbol, pointed, changed):
                 _refuse("only the text reference points none, 左中 (3) and 右中 (5) of text input rows 25006 06 "
                         "were checked in a symbol whose scale the mouse gives (line %d)" % row.line)
             earlier = [r for kind, r, _ in plan if kind == "text"]
-            if row.kind == "text" and earlier and (
-                    len(earlier) > 1 or not all(_side_input(r) for r in (earlier[0], row))):
-                # sk78: two text input rows 25006 06 with 左中 and 右中, asked for in row order.  Two
-                # rows of 左中 or 右中 in any pairing are drawn as that sample's combination; rows
-                # without a reference point, and three rows or more, were not checked.
-                _refuse("more than one text row was checked in a symbol whose scale the mouse gives with two "
-                        "text input rows 25006 06 of 左中 or 右中 only (line %d)" % row.line)
+            if row.kind == "text" and earlier and not (
+                    all(_side_input(r) for r in (*earlier, row))
+                    and (not earlier[1:] or len({int(r.fields[5]) // 100 for r in (*earlier, row)}) == 1)):
+                # Text input rows 25006 06 of 左中 or 右中, asked for in row order: two in any pairing
+                # (sk78 左中 then 右中, sk90 右中 twice), three or more of one reference point (sk91,
+                # three 左中).  Four rows or more are drawn as a combination of those checked rows.
+                # Rows without a reference point, and three rows or more that mix 左中 and 右中, were
+                # not checked.
+                _refuse("more than one text row was checked in a symbol whose scale the mouse gives with "
+                        "text input rows 25006 06 of 左中 or 右中 only, three or more of one reference "
+                        "point (line %d)" % row.line)
             if row.kind == "text" and not (float(row.fields[1]) == float(row.fields[3])
                                            and float(row.fields[0]) < float(row.fields[2])):
                 _refuse("only text rows drawn left to right were checked in a symbol whose scale the mouse "
@@ -842,9 +883,18 @@ def _plan(symbol, pointed, changed):
         kind = row.kind
         if kind == "circle" and not (float(row.fields[2]) == 0 and float(row.fields[3]) == 360):
             kind = "arc"
-            if pointed or changed or codes != (0, 0):
-                _refuse("only arcs with control codes 00 00, placed with angle 0 and scale 1, were checked with "
-                        "samples (line %d)" % row.line)
+            # placed as written (sk48), or with different horizontal and vertical scales, at angle 0
+            # (sk82, sk84, sk94, sk96) or turned (sk85); one scale other than 1 was not checked
+            if pointed or codes != (0, 0) or (sx == sy and (angle != 0 or sx != 1)):
+                _refuse("only arcs with control codes 00 00, placed with angle 0 and scale 1 or with different "
+                        "horizontal and vertical scales, were checked with samples (line %d)" % row.line)
+            if mirrored and not 0 <= float(row.fields[2]) < float(row.fields[3]) <= 180:
+                # the samples mirrored an arc of 0 to 90 degrees (sk84, sk94)
+                _refuse("only arcs within 0 to 180 degrees were checked with a negative scale (line %d)" % row.line)
+        if kind == "ellipse" and (sx != sy or mirrored):
+            _refuse("ellipse rows were not checked with different or negative scales (line %d)" % row.line)
+        if pointed and codes == (100, 0) and sx != sy:
+            _refuse("rows 100 00 on a pointed line were not checked with different scales (line %d)" % row.line)
         if kind == "text" and row.code1 in _TEXT_INPUT:
             if pointed or row.code2 != 0:
                 _refuse("only text input and change rows 20000 00 / 21000 00 of a placed symbol were checked "
@@ -927,7 +977,8 @@ def _check_values(row, kind):
         # 左中 and 右中 pass here only for text input rows 25006 06; _plan lets those rows
         # through in a symbol whose scale the mouse gives only (sk77, sk78).
         references = {0} | _PLACED_REFERENCES | (_SIDE_REFERENCES if row.code1 == _MOUSE_TEXT_INPUT else set())
-        if reference not in references or not 1 <= text_type <= 10 \
+        if reference not in references or (reference and reference not in _REFERENCES) \
+                or not 1 <= text_type <= 10 \
                 or (len(f) == 7 and f[6] != "-11"):
             _refuse("only text types 1-10, with the reference point 中中 or none (左中 and 右中 in text "
                     "input rows 25006 06), on the writing layer (-11 or no layer) were checked (line %d)"
@@ -936,8 +987,9 @@ def _check_values(row, kind):
             _refuse("text with fonts or changes was not checked (line %d)" % row.line)
 
 
-def _pointed(doc, index, point, plan, scale, whole):
-    """Origin, angle and ends of the pointed line, and its attributes."""
+def _pointed(doc, index, point, plan, stretch, whole):
+    """Origin, angle and ends of the pointed line, and its attributes.  stretch is the
+    horizontal scale: the cut widens by it (sk80, sk81, sk95)."""
     entity = doc.entities[index]
     if entity.entity_type != "LINE":
         _refuse("the pointed line is not a line")
@@ -964,9 +1016,9 @@ def _pointed(doc, index, point, plan, scale, whole):
         left = right = None
         for kind, row, _ in plan:
             if kind == "line" and row.code1 % 100 == 10:
-                left = t + scale * float(row.fields[2])
+                left = t + stretch * float(row.fields[2])
             elif kind == "line" and row.code2 == 10:
-                right = t + scale * float(row.fields[0])
+                right = t + stretch * float(row.fields[0])
         if not (0 < left < length if right is None else 0 < left <= right < length):
             _refuse("the symbol does not fit on the pointed line")
     origin = (sx + t * ux, sy + t * uy)
