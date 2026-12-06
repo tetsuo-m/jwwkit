@@ -102,6 +102,11 @@ SAMPLES = [
     ("sk75_m762_kumiawase", "sk60_moto", [("H", "TEST44", None, P, 0, 1, {}, ["XY"], q(20, 10))]),
     # instruction count 0: a first command row 15000 is not run; text input is drawn
     ("sk76_15000_ic0", "sk60_moto", [("H", "TEST45", None, P, 0, 1, {}, ["XY"])]),
+    # Issue #104 stage 5 (JW_OPT4I.DAT).  Text input 25006 06 with the reference point 左中 (3) and
+    # 右中 (5); two text input rows are asked for in row order (XY, then UV).  sk79 (760 with a base
+    # point y of 0) is kept as the record of that case; it is still refused (test_mouse_scale_refusals).
+    ("sk77_m762_kijun3", "sk60_moto", [("I", "TEST46", None, P, 0, 1, {}, ["XY"], q(20, 10))]),
+    ("sk78_m762_moji2", "sk60_moto", [("I", "TEST47", None, P, 0, 1, {}, ["XY", "UV"], q(20, 10))]),
 ]
 
 
@@ -123,7 +128,7 @@ def same(test, got, want, label):
 
 class DrawLineSymbolTests(unittest.TestCase):
     def setUp(self):
-        self.data = {letter: symbols(letter) for letter in "ABCDEFGH"}
+        self.data = {letter: symbols(letter) for letter in "ABCDEFGHI"}
 
     def draw(self, base, steps):
         doc = CadDocument.open(HERE / (base + ".jww"))
@@ -286,6 +291,7 @@ class DrawLineSymbolTests(unittest.TestCase):
             line = "05 05 0 0 10 0"
             one_mouse = "only one mouse scale row"
             codes = "control codes .* in a symbol whose scale the mouse gives"
+            reference = r"only the text reference points none, 左中 \(3\) and 右中 \(5\)"
             refused = [
                 (symbol("765 10 5", line), one_mouse),                       # 765-768 were not checked
                 (symbol("762 10 5", line, header="1 S"), one_mouse),         # instruction count 1
@@ -300,12 +306,19 @@ class DrawLineSymbolTests(unittest.TestCase):
                 (symbol("762 10 5", "05 05 0 0 10 0 3 4"), "lines with their own values"),
                 (symbol("762 10 5", "05 05 0 0 0 360 0 0 -11 e 2"), codes),  # circle
                 (symbol("762 10 5", "05 05 0 0 10 0 10 0 -1 a1 0 5 0 5 12632256"), "kind 'solid'"),
-                (symbol("762 10 5", '05 05 0 0 10 0 10000 402 -11 "A'), "text with a reference point"),
+                (symbol("762 10 5", '05 05 0 0 10 0 10000 402 -11 "A'), reference),  # 中中 in 05 05
+                (symbol("762 10 5", '05 05 0 0 10 0 10000 302 -11 "A'), reference),  # 左中 in 05 05
+                (symbol("762 10 5", '25006 06 5 0 15 0 10000 402 -11 "A'), reference),  # 中中 in 25006
+                (symbol("762 10 5", '25006 06 5 0 15 0 10000 102 -11 "A'), reference),  # 中下
+                (symbol("762 10 5", '25006 06 5 0 15 0 10000 702 -11 "A'), reference),  # 中上
                 (symbol("762 10 5", '20000 00 0 0 10 0 10000 2 -11 "A'), codes),   # text input 20000 00
                 (symbol("762 10 5", '25000 00 0 0 10 0 10000 2 -11 "A'), codes),   # text input 25000 00
                 (symbol("760 10 10", '05 05 0 0 10 0 10000 2 -11 "A'), "checked with 762"),  # text with 760
-                (symbol("762 10 5", '25006 06 5 0 15 0 10000 2 -11 "A', '25006 06 5 0 15 0 10000 2 -11 "B'),
+                (symbol("762 10 5", '25006 06 5 0 15 0 10000 2 -11 "A', '05 05 0 2 10 2 10000 2 -11 "B'),
+                 "more than one text row"),                                  # 25006 with a 05 05 text row
+                (symbol("762 10 5", '05 05 0 2 10 2 10000 2 -11 "B', '25006 06 5 0 15 0 10000 2 -11 "A'),
                  "more than one text row"),
+                (symbol("760 10 0", line, '25006 06 10.5 0 20 0 10000 302 -11 "A'), "has a coordinate 0"),  # sk79
                 (symbol("762 10 5", '05 05 0 0 10 10 10000 2 -11 "A'), "drawn left to right"),  # slanting text
                 (symbol("762 10 5", line, "10000 2"), "next-symbol row"),
                 (symbol("762 10 5", "500 5 0", line), "origin shift row after a mouse"),  # 500 after it
@@ -338,6 +351,17 @@ class DrawLineSymbolTests(unittest.TestCase):
                     drawn_doc = CadDocument.open(HERE / "sk60_moto.jww")
                     drawn = draw_line_symbol(drawn_doc, s, point=P, texts=texts)
                     self.assertEqual(len(drawn.added), 1)
+            # two text input rows of one reference point (右中), as data B writes them: each is put by
+            # the 06 rule and the 右中 of sk78, in row order
+            s = symbol("762 10 5", '25006 06 7.5 5 20 5 10000 502 -11 "A', '25006 06 7.5 2 20 2 10000 502 -11 "B')
+            drawn_doc = CadDocument.open(HERE / "sk60_moto.jww")
+            drawn = draw_line_symbol(drawn_doc, s, point=P, texts=["XY", "UV"], scale_point=q(20, 10))
+            got = [drawn_doc.entities[i] for i in drawn.added]
+            self.assertEqual([e.geometry["content"] for e in got], ["XY", "UV"])
+            self.assertEqual([e.attributes["pen_style"] for e in got], [6, 6])
+            for e, y in zip(got, (10, 7)):  # the right end of the text at P + (17.5, y), height 2.5
+                self.assertAlmostEqual(e.geometry["end_x"], q(17.5, y)[0], 4)
+                self.assertAlmostEqual(e.geometry["start_y"], q(17.5, y)[1] - 1.25, 4)
             text = symbol("762 10 5", '05 05 0 0 10 0 10000 2 -11 "A')
             # a negative scale with text was not checked; scale_point is needed, and only for these symbols
             for kwargs in (dict(scale_point=q(0, -5)), dict(scale_point=None), dict(scale_point=q(20, 10), scale=2),

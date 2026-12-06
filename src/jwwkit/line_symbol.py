@@ -523,6 +523,12 @@ _POINTED_LINES = {(10, 1), (1, 10), (1, 1), (110, 1), (101, 1), (101, 10), (110,
 _POINTED_CIRCLES = {(1, 1), (101, 1)}  # sk18; 101 01 copies the line's attributes (sk46)
 _POINTED_TEXT = {(1, 1)}     # sk33, sk34
 _MIDDLE_MIDDLE = 4           # text reference point 中中 (section 5-3); Jw_cad stores it as 5 (sk21)
+# Text reference points (section 5-3: 3 左中, 4 中中, 5 右中) as the part of the text's width
+# and height the point is from the lower left corner, and the value Jw_cad stores in the
+# drawing (keypad order: 4 左中, 5 中中, 6 右中).  Checked: 中中 (sk21), 左中 and 右中 in
+# text input rows of a symbol whose scale the mouse gives (sk77, sk78).
+_REFERENCES = {3: (0.0, 0.5, 4), _MIDDLE_MIDDLE: (0.5, 0.5, 5), 5: (1.0, 0.5, 6)}
+_MOUSE_REFERENCES = {0, 3, 5}  # in text input rows 25006 06: none (sk73, sk75), 左中 (sk77), 右中 (sk78)
 # Text input (20000) and change (21000) rows: the caller's text replaces the row's (sk41, sk42).
 _TEXT_INPUT = {20000, 21000}
 # Symbols whose scale the mouse gives (section 8-2), with the instruction count 0:
@@ -683,15 +689,16 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
                 if mouse is not None:
                     # The start moves by its control code; the size stays the text type's (sk65, sk69).
                     base = _mouse_at(mouse, point, row.code1 % 100, x1, y1)
-                if reference == _MIDDLE_MIDDLE:
-                    # The point is the middle of the text; Jw_cad stores the lower left
-                    # corner, half the width and half the height back (sk21, sk30, sk34).
-                    alignment = 5
-                    half_x = text_advance(content, size_x=preset["size_x"], spacing=preset["spacing"]) / 2
-                    half_y = preset["size_y"] / 2
+                if reference:
+                    # The point is that place of the text (中中: its middle, 左中: the middle of its
+                    # left side, 右中: of its right side); Jw_cad stores the lower left corner, that
+                    # part of the width and height back (sk21, sk30, sk34, sk77, sk78).
+                    part_x, part_y, alignment = _REFERENCES[reference]
+                    back_x = part_x * text_advance(content, size_x=preset["size_x"], spacing=preset["spacing"])
+                    back_y = part_y * preset["size_y"]
                     r = math.radians(direction)
-                    base = (base[0] - (half_x * math.cos(r) - half_y * math.sin(r)),
-                            base[1] - (half_x * math.sin(r) + half_y * math.cos(r)))
+                    base = (base[0] - (back_x * math.cos(r) - back_y * math.sin(r)),
+                            base[1] - (back_x * math.sin(r) + back_y * math.cos(r)))
                 doc.add_text(base, None, content, text_type=text_type, size_x=preset["size_x"],
                              size_y=preset["size_y"], spacing=preset["spacing"], angle=direction,
                              font_name=font_name, color=preset["color"], layer=attrs["layer"],
@@ -721,6 +728,8 @@ def _mouse_scales(mouse, point, scale_point, plan):
     sy = dy / by
     sx = sy if code == 762 else dx / bx
     if any(kind == "text" for kind, _, _ in plan) and (code != 762 or sy < 0):
+        # 762 with a scale of 0 or more (sk65, sk69, sk73, sk75, sk77, sk78).  760 text (sk79)
+        # had a base point y of 0, which is still refused until more samples show that case.
         _refuse("text in a symbol whose scale the mouse gives was checked with 762 and a scale of 0 or more only")
     return code, bx, by, sx, sy
 
@@ -789,12 +798,16 @@ def _plan(symbol, pointed, changed):
             if codes not in allowed:
                 _refuse("the control codes %d %d of a %s row were not checked with samples in a symbol whose "
                         "scale the mouse gives (line %d)" % (row.code1, row.code2, row.kind, row.line))
-            if row.kind == "text" and int(row.fields[5]) // 100 != 0:
-                _refuse("text with a reference point was not checked in a symbol whose scale the mouse gives "
-                        "(line %d)" % row.line)
-            if row.kind == "text" and any(kind == "text" for kind, _, _ in plan):
-                _refuse("more than one text row was not checked in a symbol whose scale the mouse gives "
-                        "(line %d)" % row.line)
+            if row.kind == "text" and int(row.fields[5]) // 100 not in (
+                    _MOUSE_REFERENCES if row.code1 == _MOUSE_TEXT_INPUT else (0,)):
+                _refuse("only the text reference points none, 左中 (3) and 右中 (5) of text input rows 25006 06 "
+                        "were checked in a symbol whose scale the mouse gives (line %d)" % row.line)
+            if row.kind == "text" and any(kind == "text" and (r.code1 != _MOUSE_TEXT_INPUT
+                                                              or row.code1 != _MOUSE_TEXT_INPUT)
+                                          for kind, r, _ in plan):
+                # sk78: two text input rows 25006 06, asked for in row order
+                _refuse("more than one text row was checked in a symbol whose scale the mouse gives with text "
+                        "input rows 25006 06 only (line %d)" % row.line)
             if row.kind == "text" and not (float(row.fields[1]) == float(row.fields[3])
                                            and float(row.fields[0]) < float(row.fields[2])):
                 _refuse("only text rows drawn left to right were checked in a symbol whose scale the mouse "
@@ -894,10 +907,14 @@ def _check_values(row, kind):
                     "(or '0 0') were checked (line %d)" % row.line)
     if row.kind == "text":
         reference, text_type = divmod(int(f[5]), 100)
-        if reference not in (0, _MIDDLE_MIDDLE) or not 1 <= text_type <= 10 \
+        # 左中 and 右中 pass here only for text input rows 25006 06; _plan lets those rows
+        # through in a symbol whose scale the mouse gives only (sk77, sk78).
+        references = (0, _MIDDLE_MIDDLE) + ((3, 5) if row.code1 == _MOUSE_TEXT_INPUT else ())
+        if reference not in references or not 1 <= text_type <= 10 \
                 or (len(f) == 7 and f[6] != "-11"):
-            _refuse("only text types 1-10, with the reference point 中中 or none, on the writing layer "
-                    "(-11 or no layer) were checked (line %d)" % row.line)
+            _refuse("only text types 1-10, with the reference point 中中 or none (左中 and 右中 in text "
+                    "input rows 25006 06), on the writing layer (-11 or no layer) were checked (line %d)"
+                    % row.line)
         if not row.text or '"' in row.text or row.text.startswith("$"):
             _refuse("text with fonts or changes was not checked (line %d)" % row.line)
 
