@@ -524,6 +524,16 @@ _POINTED_TEXT = {(1, 1)}     # sk33, sk34
 _MIDDLE_MIDDLE = 4           # text reference point 中中 (section 5-3); Jw_cad stores it as 5 (sk21)
 # Text input (20000) and change (21000) rows: the caller's text replaces the row's (sk41, sk42).
 _TEXT_INPUT = {20000, 21000}
+# Symbols whose scale the mouse gives (section 8-2), with the instruction count 0:
+# 760 (x and y apart) and 762 (the y scale for both), sk60-sk65 and sk67-sk75.
+_MOUSE_SCALES = {760, 762}
+_MOUSE_LINES = {(5, 5), (0, 5), (6, 6), (0, 0)}
+_MOUSE_TEXT = {(5, 5), (25006, 6)}  # a text row 05 05 (sk65, sk69); text input 25006 06 (sk73, sk75)
+_MOUSE_TEXT_INPUT = 25006
+
+
+def _is_input(row):
+    return row.code1 in _TEXT_INPUT or row.code1 == _MOUSE_TEXT_INPUT
 
 
 def _refuse(why):
@@ -535,7 +545,7 @@ def _floats(values):
 
 
 def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=1.0, write=None,
-                     font_name="ＭＳ ゴシック", texts=()):
+                     font_name="ＭＳ ゴシック", texts=(), scale_point=None):
     """Draw one line symbol into an open CadDocument, in paper millimetres.
 
     Without line_index the symbol is placed at point and turned by angle
@@ -546,7 +556,9 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=1.
     two-digit control codes, colour 0, no layer).  texts gives, in row order, the
     text for each text input or change row (20000, 21000); it must match their
     number.  A symbol with the instruction count 0 is placed at point only, with
-    angle 0 and no line_index.  Nothing is saved."""
+    angle 0 and no line_index.  scale_point is, for a symbol whose scale the mouse
+    gives (760, 762), the second point Jw_cad asks for, in paper millimetres like
+    point; it must be given for those symbols and only for them.  Nothing is saved."""
     if not isinstance(symbol, LineSymbol):
         raise TypeError("symbol must be a LineSymbol")
     write = dict(dict(color=2, linetype=1, layer=0, layer_group=0), **(write or {}))
@@ -570,8 +582,18 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=1.
     if symbol.instruction_count == 0 and (line_index is not None or angle != 0):
         # sk49, sk50: one left click; the symbol was put at the clicked point, not turned
         _refuse("a symbol with the instruction count 0 is placed at point only, with angle 0")
-    plan, next_symbol, whole, command = _plan(symbol, line_index is not None, angle != 0 or scale != 1)
-    inputs = sum(kind == "text" and row.code1 in _TEXT_INPUT for kind, row, _ in plan)
+    plan, next_symbol, whole, command, mouse = _plan(symbol, line_index is not None, angle != 0 or scale != 1)
+    if (mouse is None) != (scale_point is None):
+        raise ValueError("scale_point must be given for a symbol whose scale the mouse gives (760, 762), "
+                         "and only for it")
+    if mouse is not None:
+        scale_point = _floats(scale_point)
+        if len(scale_point) != 2 or not all(math.isfinite(v) for v in scale_point):
+            raise ValueError("scale_point must be two finite numbers")
+        if scale != 1:
+            _refuse("a symbol whose scale the mouse gives was checked with the scale 1 only")
+        mouse = _mouse_scales(mouse, point, scale_point, plan)
+    inputs = sum(kind == "text" and _is_input(row) for kind, row, _ in plan)
     if len(texts) != inputs:
         raise ValueError("texts must give %d text(s), one for each text input or change row" % inputs)
     texts = iter(texts)
@@ -598,7 +620,13 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=1.
         for kind, row, copy in plan:
             attrs = dict(source) if copy else dict(write)
             f = row.fields
-            if kind == "line":
+            if kind == "line" and mouse is not None:
+                x1, y1, x2, y2 = _floats(f[:4])
+                a, b = _mouse_at(mouse, point, row.code1, x1, y1), _mouse_at(mouse, point, row.code2, x2, y2)
+                if math.hypot(b[0] - a[0], b[1] - a[1]) <= 1e-9:
+                    continue  # Jw_cad does not keep lines that the scale made 0 long (sk61, sk64)
+                doc.add_line(a, b, layer_group=attrs.pop("layer_group"), **attrs)
+            elif kind == "line":
                 x1, y1, x2, y2 = _floats(f[:4])
                 a, b = at(x1, y1), at(x2, y2)
                 if line_index is not None and (row.code1, row.code2) == (100, 0):
@@ -625,13 +653,16 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=1.
                 doc.add_circle(at(x, y), scale * abs(float(f[8])), flatness=flatness, tilt_angle=theta,
                                layer_group=attrs.pop("layer_group"), **attrs)
             else:  # text: size and colour from the drawing's text type (sk13, sk33, sk34)
-                content = next(texts) if row.code1 in _TEXT_INPUT else row.text
+                content = next(texts) if _is_input(row) else row.text
                 x1, y1, x2, y2 = _floats(f[:4])
                 reference, text_type = divmod(int(f[5]), 100)
                 preset = doc.get_text_preset(text_type)
                 direction = math.degrees(theta + math.atan2(y2 - y1, x2 - x1))
                 direction = (direction + 180.0) % 360.0 - 180.0
                 base, alignment = at(x1, y1), 1
+                if mouse is not None:
+                    # The start moves by its control code; the size stays the text type's (sk65, sk69).
+                    base = _mouse_at(mouse, point, row.code1 % 100, x1, y1)
                 if reference == _MIDDLE_MIDDLE:
                     # The point is the middle of the text; Jw_cad stores the lower left
                     # corner, half the width and half the height back (sk21, sk30, sk34).
@@ -660,20 +691,56 @@ def _own_values(attrs, color, linetype):
         attrs["linetype"] = int(linetype)
 
 
+def _mouse_scales(mouse, point, scale_point, plan):
+    """The x and y scales from the mouse: (scale point - point) / base point (sk60-sk65,
+    sk67-sk75).  762 uses the y scale for x too, not the mouse's x (sk62, sk71)."""
+    code, bx, by = mouse
+    dx, dy = scale_point[0] - point[0], scale_point[1] - point[1]
+    if by == 0 or (code == 760 and bx == 0):
+        _refuse("the base point of the mouse scale %d has a coordinate 0 that the scale is divided by" % code)
+    sy = dy / by
+    sx = sy if code == 762 else dx / bx
+    if any(kind == "text" for kind, _, _ in plan) and (code != 762 or sy < 0):
+        _refuse("text in a symbol whose scale the mouse gives was checked with 762 and a scale of 0 or more only")
+    return code, bx, by, sx, sy
+
+
+def _mouse_at(mouse, point, code, x, y):
+    """Where a point of a row goes, by its control code: 00 as written, 05 scaled, and 06
+    the scaled base point plus the unscaled offset from the base point (sk70-sk73, sk75)."""
+    _, bx, by, sx, sy = mouse
+    if code == 0:
+        return (point[0] + x, point[1] + y)
+    if code == 5:
+        return (point[0] + sx * x, point[1] + sy * y)
+    return (point[0] + sx * bx + (x - bx), point[1] + sy * by + (y - by))
+
+
 def _plan(symbol, pointed, changed):
     """Check every row before anything is drawn; return (kind, row, copy) items,
-    the next symbol's number, and whether one 110 10 row redraws the whole line."""
-    plan, next_symbol, cuts, command = [], None, [0, 0, 0], None
+    the next symbol's number, whether one 110 10 row redraws the whole line, the
+    command row's number, and the mouse scale row (code, base x, base y) or None."""
+    plan, next_symbol, cuts, command, mouse = [], None, [0, 0, 0], None, None
+    zero = symbol.instruction_count == 0
     for row in symbol.rows:
         if row.kind == "command" and row.code1 == 15000:
             # Not run; the other rows are drawn.  The samples: a placed symbol with the
-            # instruction count 1, the row last (sk43) or first (sk54).
+            # instruction count 1, the row last (sk43) or first (sk54); with the
+            # instruction count 0, the row first (sk76).
             if command is not None:
                 _refuse("more than one command row")
-            if pointed or symbol.instruction_count != 1 or row not in (symbol.rows[0], symbol.rows[-1]):
+            places = (symbol.rows[0],) if zero else (symbol.rows[0], symbol.rows[-1])
+            if pointed or symbol.instruction_count not in (0, 1) or row not in places:
                 _refuse("only a command row 15000 first or last in a placed symbol with the instruction "
-                        "count 1 was checked with samples (line %d)" % row.line)
+                        "count 1, or first with the instruction count 0, was checked with samples (line %d)"
+                        % row.line)
             command = row.code1
+            continue
+        if row.kind == "mouse_scale":
+            if row.code1 not in _MOUSE_SCALES or not zero or mouse is not None or plan:
+                _refuse("only one mouse scale row 760 or 762, before the drawn rows of a symbol with the "
+                        "instruction count 0, was checked with samples (line %d)" % row.line)
+            mouse = (row.code1, float(row.fields[0]), float(row.fields[1]))
             continue
         if row.kind == "next_symbol":
             if next_symbol is not None:
@@ -687,8 +754,24 @@ def _plan(symbol, pointed, changed):
         if row.code1 == 8:  # shown in the list only (section 2-8, 3-12; samples sk11, sk16)
             continue
         codes = (row.code1, row.code2)
-        if symbol.instruction_count == 0 and (codes != (0, 0) or row.kind == "text" and row.code1 in _TEXT_INPUT):
-            _refuse("only rows 00 00 were checked in a symbol with the instruction count 0 (line %d)" % row.line)
+        if mouse is not None:
+            allowed = {"line": _MOUSE_LINES, "text": _MOUSE_TEXT}.get(row.kind, ())
+            if codes not in allowed:
+                _refuse("the control codes %d %d of a %s row were not checked with samples in a symbol whose "
+                        "scale the mouse gives (line %d)" % (row.code1, row.code2, row.kind, row.line))
+            if row.kind == "text" and int(row.fields[5]) // 100 != 0:
+                _refuse("text with a reference point was not checked in a symbol whose scale the mouse gives "
+                        "(line %d)" % row.line)
+            _check_values(row, row.kind)
+            if row.kind == "line" and len(row.fields) != 4:
+                _refuse("lines with their own values were not checked in a symbol whose scale the mouse gives "
+                        "(line %d)" % row.line)
+            plan.append((row.kind, row, False))
+            continue
+        if zero and codes != (0, 0) and codes != (20000, 0):
+            # 00 00 rows (sk49, sk50) and text input 20000 00 (sk76)
+            _refuse("only rows 00 00 and text input 20000 00 were checked in a symbol with the instruction "
+                    "count 0 (line %d)" % row.line)
         kind = row.kind
         if kind == "circle" and not (float(row.fields[2]) == 0 and float(row.fields[3]) == 360):
             kind = "arc"
@@ -736,9 +819,13 @@ def _plan(symbol, pointed, changed):
                 "or one row 110 10 alone")
     if command is not None and not plan:
         _refuse("the samples with a command row 15000 drew other rows; this symbol draws nothing")
+    if command is not None and mouse is not None:
+        _refuse("a command row in a symbol whose scale the mouse gives was not checked with samples")
+    if mouse is not None and not plan:
+        _refuse("this symbol whose scale the mouse gives draws nothing")
     if not pointed and cuts != [0, 0, 0]:
         _refuse("rows with control code 10 need a pointed line (line_index)")
-    return plan, next_symbol, cuts == [0, 0, 1], command
+    return plan, next_symbol, cuts == [0, 0, 1], command, mouse
 
 
 def _digit(value, low):

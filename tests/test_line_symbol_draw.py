@@ -14,8 +14,16 @@ HERE = Path(__file__).parent / "fixtures" / "line_symbol"
 WRITE = dict(color=2, linetype=1, layer=0, layer_group=0)
 
 # result, base drawing, steps: (file letter, symbol, line_index, point, angle, scale
-# [, writing-setting changes [, texts]])
+# [, writing-setting changes [, texts [, scale_point]]])
 # The points are where the owner clicked, as the saved results show them.
+P = (-5.35031847133758, 10.923566878980893)  # the left end of line a in sk60_moto and sk66_moto
+
+
+def q(dx, dy):
+    """The mouse scale point the owner right-clicked: a line end, dx, dy from P."""
+    return (P[0] + dx, P[1] + dy)
+
+
 SAMPLES = [
     ("sk01_kihon", "sk00_moto", [("A", "TEST1", 0, (-9.586, 11.1111), 0, 1)]),
     ("sk02_naname", "sk02_moto", [("A", "TEST1", 0, (-14.642912, 27.163767), 0, 1)]),
@@ -75,6 +83,24 @@ SAMPLES = [
     # after a symbol with a decimal instruction count, "the third" is TEST27 (sk53)
     ("sk53_shosu_tsugi", "sk00_moto", [("E", "TEST26", None, (-33.2166, 10.9236), 0, 1),
                                        ("E", "TEST27", None, (15.6051, 10.9236), 0, 1)]),
+    # Issue #104 stage 4.  The scale the mouse gives (JW_OPT4G.DAT, JW_OPT4H.DAT): (scale point - P) /
+    # base point; 762 uses the y scale for x too; lines that become 0 long are not kept
+    ("sk61_m762_x2", "sk60_moto", [("G", "TEST38", None, P, 0, 1, {}, [], q(20, 0))]),
+    ("sk62_m762_minus", "sk60_moto", [("G", "TEST38", None, P, 0, 1, {}, [], q(-10, 5))]),
+    ("sk63_m760_xy", "sk60_moto", [("G", "TEST39", None, P, 0, 1, {}, [], q(20, 10))]),
+    ("sk64_m760_x", "sk60_moto", [("G", "TEST39", None, P, 0, 1, {}, [], q(-10, 0))]),
+    ("sk65_m762_moji", "sk60_moto", [("G", "TEST40", None, P, 0, 1, {}, [], q(20, 0))]),
+    ("sk67_m762_x2", "sk60_moto", [("G", "TEST38", None, P, 0, 1, {}, [], q(20, 10))]),
+    ("sk68_m762_minus", "sk66_moto", [("G", "TEST38", None, P, 0, 1, {}, [], q(0, -5))]),
+    ("sk69_m762_moji2", "sk60_moto", [("G", "TEST40", None, P, 0, 1, {}, [], q(20, 10))]),
+    # 06: the scaled base point plus the unscaled offset from the base point
+    ("sk70_m762_06", "sk60_moto", [("H", "TEST41", None, P, 0, 1, {}, [], q(20, 10))]),
+    ("sk71_m762_06_1", "sk60_moto", [("H", "TEST41", None, P, 0, 1, {}, [], q(-10, 5))]),
+    ("sk72_m760_06", "sk60_moto", [("H", "TEST42", None, P, 0, 1, {}, [], q(20, 10))]),
+    ("sk73_m762_nyuryoku", "sk60_moto", [("H", "TEST43", None, P, 0, 1, {}, ["XY"], q(20, 10))]),
+    ("sk75_m762_kumiawase", "sk60_moto", [("H", "TEST44", None, P, 0, 1, {}, ["XY"], q(20, 10))]),
+    # instruction count 0: a first command row 15000 is not run; text input is drawn
+    ("sk76_15000_ic0", "sk60_moto", [("H", "TEST45", None, P, 0, 1, {}, ["XY"])]),
 ]
 
 
@@ -96,13 +122,14 @@ def same(test, got, want, label):
 
 class DrawLineSymbolTests(unittest.TestCase):
     def setUp(self):
-        self.data = {letter: symbols(letter) for letter in "ABCDEF"}
+        self.data = {letter: symbols(letter) for letter in "ABCDEFGH"}
 
     def draw(self, base, steps):
         doc = CadDocument.open(HERE / (base + ".jww"))
         results = [draw_line_symbol(doc, self.data[letter][name], point=point, line_index=line, angle=angle,
                                     scale=scale, write=dict(WRITE, **(extra[0] if extra else {})),
-                                    texts=extra[1] if len(extra) > 1 else ())
+                                    texts=extra[1] if len(extra) > 1 else (),
+                                    scale_point=extra[2] if len(extra) > 2 else None)
                    for letter, name, line, point, angle, scale, *extra in steps]
         return doc, results
 
@@ -141,7 +168,7 @@ class DrawLineSymbolTests(unittest.TestCase):
             cut = ("10 1 -10 0 -2 0", "1 10 2 0 10 0")
             placed = [
                 symbol("01 01 0 0 1 0", header="0 S"),                       # instruction count 0 with 01
-                symbol('20000 00 0 0 1 0 10000 2 -11 "A', header="0 S"),     # ... with text input
+                symbol('21000 00 0 0 1 0 10000 2 "A', header="0 S"),         # ... with text change
                 symbol("00 00 0 0 1 0", "00 01 0 0 1 0", header="0 S"),        # ... with 00 01
                 symbol("00 00 0 0 1 0", header="2 S"), symbol("00 00 0 0 1 0", header="10 S"),
                 symbol("02 02 0 0 1 0"),                                     # pointed line 2
@@ -179,7 +206,7 @@ class DrawLineSymbolTests(unittest.TestCase):
                 symbol("01 01 0 0 10 0 10 0 -1 a1 0 5 0 5 12632256"),        # solid
                 symbol("700 2"), symbol("800 1"), symbol("750"), symbol("11400"), symbol("12930"),
                 symbol("00 00 0 0 1 0", "15000", "00 00 0 0 2 0"),           # 15000 between rows
-                symbol("15000", "00 00 0 0 1 0", header="0 S"),              # 15000, instruction count 0
+                symbol("00 00 0 0 1 0", "15000", header="0 S"),              # 15000 last, instruction count 0
                 symbol("15000"), symbol("15000", "08 00 0 0 1 0"),           # 15000 with nothing drawn
                 symbol("10000 1", "10000 2"),                                # two next-symbol rows
                 symbol(*cut),                                                # code 10 without a line
@@ -236,6 +263,64 @@ class DrawLineSymbolTests(unittest.TestCase):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 draw_line_symbol(doc, tsymbol, **args)
         self.assertIs(doc.entities, before)
+
+    def test_mouse_scale_results(self):
+        _, (drawn,) = self.draw("sk60_moto", [("H", "TEST45", None, P, 0, 1, {}, ["XY"])])
+        self.assertEqual((drawn.added, drawn.command), ((4, 5, 6), 15000))
+        # the lines that the scale 0 makes 0 long are not drawn (sk61)
+        _, (nothing,) = self.draw("sk60_moto", [("G", "TEST38", None, P, 0, 1, {}, [], q(20, 0))])
+        self.assertEqual(nothing.added, ())
+
+    def test_mouse_scale_refusals(self):
+        doc = CadDocument.open(HERE / "sk60_moto.jww")
+        before = doc.entities
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+
+            def symbol(*rows, header="0 S"):
+                (folder / "JW_OPT4.DAT").write_bytes(
+                    ("#G\r\n1\r\n999\r\n" + header + "\r\n" + "\r\n".join(rows) + "\r\n999\r\n").encode("cp932"))
+                return LineSymbolFile.open(folder / "JW_OPT4.DAT").symbols()[0]
+
+            line = "05 05 0 0 10 0"
+            refused = [
+                symbol("765 10 5", line),                                    # 765-768 were not checked
+                symbol("762 10 5", line, header="1 S"),                      # instruction count 1
+                symbol("762 10 5", "762 10 5", line),                        # two mouse scale rows
+                symbol("00 00 0 0 1 0", "762 10 5", line),                   # the mouse row after a drawn row
+                symbol("762 10 0", line),                                    # base y 0 (divided by it)
+                symbol("760 0 5", line),                                     # base x 0 with 760
+                symbol("762 10 5", "00 06 0 0 10 0"),                        # 00 06 (no sample)
+                symbol("762 10 5", "05 00 0 0 10 0"),
+                symbol("762 10 5", "06 05 0 0 10 0"),
+                symbol("762 10 5", "01 01 0 0 10 0"),
+                symbol("762 10 5", "05 05 0 0 10 0 3 4"),                    # own colour and line type
+                symbol("762 10 5", "05 05 0 0 0 360 0 0 -11 e 2"),           # circle
+                symbol("762 10 5", "05 05 0 0 10 0 10 0 -1 a1 0 5 0 5 12632256"),  # solid
+                symbol("762 10 5", '05 05 0 0 10 0 10000 402 -11 "A'),       # text with a reference point
+                symbol("762 10 5", '20000 00 0 0 10 0 10000 2 -11 "A'),      # text input 20000 00
+                symbol("762 10 5", '25000 00 0 0 10 0 10000 2 -11 "A'),      # text input 25000 00
+                symbol("760 10 10", '05 05 0 0 10 0 10000 2 -11 "A'),        # text with 760
+                symbol("15000", "762 10 5", line),                           # a command row too
+                symbol("762 10 5"),                                          # nothing to draw
+                symbol("762 10 5", "08 00 0 0 0 360 0 0 -11 e 2"),
+                symbol("800 1", "760 10 10", line),                          # real size
+            ]
+            for s in refused:
+                with self.subTest(rows=[r.raw for r in s.rows]):
+                    with self.assertRaises(ValueError):
+                        draw_line_symbol(doc, s, point=P, scale_point=q(20, 10), texts=["X"] * sum(
+                            r.kind == "text" and r.code1 >= 20000 for r in s.rows))
+                    self.assertIs(doc.entities, before)
+            text = symbol("762 10 5", '05 05 0 0 10 0 10000 2 -11 "A')
+            # a negative scale with text was not checked; scale_point is needed, and only for these symbols
+            for kwargs in (dict(scale_point=q(0, -5)), dict(scale_point=None), dict(scale_point=q(20, 10), scale=2),
+                           dict(scale_point=(math.inf, 0)), dict(scale_point=(1, 2, 3))):
+                with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                    draw_line_symbol(doc, text, point=P, **kwargs)
+            with self.assertRaises(ValueError):
+                draw_line_symbol(doc, symbol("00 00 0 0 1 0"), point=P, scale_point=q(20, 10))
+            self.assertIs(doc.entities, before)
 
     def test_pointed_line_conditions(self):
         doc = CadDocument.open(HERE / "sk00_moto.jww")
