@@ -329,6 +329,10 @@ class DrawLineSymbolTests(unittest.TestCase):
                  "more than one text row"),                                  # two rows without a reference
                 (symbol("762 10 5", '25006 06 5 0 15 0 10000 2 -11 "A', '25006 06 5 2 15 2 10000 302 -11 "B'),
                  "more than one text row"),                                  # none and 左中
+                (symbol("762 10 5", '25006 06 5 2 15 2 10000 302 -11 "B', '25006 06 5 0 15 0 10000 2 -11 "A'),
+                 "more than one text row"),                                  # 左中 and none
+                (symbol("762 10 5", '25006 06 5 2 15 2 10000 302 -11 "B', '05 05 0 0 10 0 10000 2 -11 "A'),
+                 "more than one text row"),                                  # 左中 and a 05 05 text row
                 (symbol("762 10 5", '25006 06 5 0 15 0 10000 302 -11 "A', '25006 06 5 2 15 2 10000 302 -11 "B',
                         '25006 06 5 4 15 4 10000 302 -11 "C'), "more than one text row"),  # three rows
                 (symbol("762 10 5", '05 05 0 0 10 0 10000 2 -11 "A', '05 05 0 2 10 2 10000 2 -11 "B'),
@@ -373,10 +377,12 @@ class DrawLineSymbolTests(unittest.TestCase):
                 self.assertIs(doc.entities, before)
             # sk79 (760 with a base point y of 0) opens; Jw_cad drew it with the y scale 1 (one sample)
             sk79 = CadDocument.open(HERE / "sk79_m760_y0.jww").entities
-            self.assertEqual(len(sk79), 7)
-            upright = [e for e in sk79 if e.entity_type == "LINE" and abs(e.geometry["start_x"] - P[0]) < 1e-4
-                       and abs(e.geometry["end_x"] - P[0]) < 1e-4]
-            self.assertEqual([round(e.geometry["end_y"] - e.geometry["start_y"], 4) for e in upright], [2.0])
+            moto = CadDocument.open(HERE / "sk60_moto.jww").entities
+            self.assertEqual((len(sk79), [repr(e) for e in sk79[:len(moto)]]), (7, [repr(e) for e in moto]))
+            added = [e.geometry for e in sk79[len(moto):] if e.entity_type == "LINE"]
+            # the line 00 05 to the base point x: x scale 2 (20 long); the upright 05 05 0 0 0 2: y scale 1
+            self.assertEqual([(round(g["end_x"] - g["start_x"], 4), round(g["end_y"] - g["start_y"], 4)) for g in added],
+                             [(20.0, 0.0), (0.0, 2.0)])
             # two text input rows of one reference point (右中), as data B writes them: each is put by
             # the 06 rule and the 右中 of sk78, in row order
             s = symbol("762 10 5", '25006 06 7.5 5 20 5 10000 502 -11 "A', '25006 06 7.5 2 20 2 10000 502 -11 "B')
@@ -397,6 +403,22 @@ class DrawLineSymbolTests(unittest.TestCase):
             for e, y in zip(got, (10, 7)):
                 self.assertAlmostEqual(e.geometry["start_x"], q(22.5, y)[0], 4)
                 self.assertAlmostEqual(e.geometry["start_y"], q(22.5, y)[1] - 1.25, 4)
+            # forms drawn as a combination of each row's checked placing, without a sample of their own
+            # (compared with computed values): 右中 alone, and 右中 then 左中 (sk78's rows the other way)
+            for rows, texts, sides in (
+                    (('25006 06 7.5 5 20 5 10000 502 -11 "A',), ["XY"], [(6, 17.5, 10)]),
+                    (('25006 06 7.5 5 20 5 10000 502 -11 "A', '25006 06 12.5 2 20 2 10000 302 -11 "B'),
+                     ["XY", "UV"], [(6, 17.5, 10), (4, 22.5, 7)])):
+                with self.subTest(rows=rows):
+                    drawn_doc = CadDocument.open(HERE / "sk60_moto.jww")
+                    drawn = draw_line_symbol(drawn_doc, symbol("762 10 5", *rows), point=P, texts=texts,
+                                             scale_point=q(20, 10))
+                    got = [drawn_doc.entities[i] for i in drawn.added]
+                    self.assertEqual([e.geometry["content"] for e in got], texts)
+                    for e, (style, x, y) in zip(got, sides):
+                        self.assertEqual(e.attributes["pen_style"], style)
+                        self.assertAlmostEqual(e.geometry["end_x" if style == 6 else "start_x"], q(x, y)[0], 4)
+                        self.assertAlmostEqual(e.geometry["start_y"], q(x, y)[1] - 1.25, 4)
             text = symbol("762 10 5", '05 05 0 0 10 0 10000 2 -11 "A')
             # a negative scale with text was not checked; scale_point is needed, and only for these symbols
             for kwargs in (dict(scale_point=q(0, -5)), dict(scale_point=None), dict(scale_point=q(20, 10), scale=2),

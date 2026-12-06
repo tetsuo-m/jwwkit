@@ -527,8 +527,14 @@ _MIDDLE_MIDDLE = 4           # text reference point 中中 (section 5-3); Jw_cad
 # and height the point is from the lower left corner, and the value Jw_cad stores in the
 # drawing (keypad order: 4 左中, 5 中中, 6 右中).  Checked: 中中 (sk21), 左中 and 右中 in
 # text input rows of a symbol whose scale the mouse gives (sk77, sk78).
-_REFERENCES = {3: (0.0, 0.5, 4), _MIDDLE_MIDDLE: (0.5, 0.5, 5), 5: (1.0, 0.5, 6)}
-_MOUSE_REFERENCES = {0, 3, 5}  # in text input rows 25006 06: none (sk73, sk75), 左中 (sk77), 右中 (sk78)
+_LEFT_MIDDLE, _RIGHT_MIDDLE = 3, 5
+_REFERENCES = {_LEFT_MIDDLE: (0.0, 0.5, 4), _MIDDLE_MIDDLE: (0.5, 0.5, 5), _RIGHT_MIDDLE: (1.0, 0.5, 6)}
+# 左中 and 右中: only in text input rows 25006 06 of a symbol whose scale the mouse gives (sk77, sk78)
+_SIDE_REFERENCES = frozenset(_REFERENCES) - {_MIDDLE_MIDDLE}
+# References other than none of placed text (中中, sk21) and of those text input rows; every
+# reference here has a row in _REFERENCES, so drawing never meets one it cannot place.
+_PLACED_REFERENCES = frozenset({_MIDDLE_MIDDLE})
+_MOUSE_REFERENCES = frozenset({0}) | _SIDE_REFERENCES  # none (sk73, sk75), 左中 (sk77), 右中 (sk78)
 # Text input (20000) and change (21000) rows: the caller's text replaces the row's (sk41, sk42).
 _TEXT_INPUT = {20000, 21000}
 # Symbols whose scale the mouse gives (section 8-2), with the instruction count 0:
@@ -541,7 +547,7 @@ _MOUSE_TEXT_INPUT = 25006
 
 def _side_input(row):
     """A text input row 25006 06 with the reference point 左中 or 右中 (sk77, sk78)."""
-    return row.code1 == _MOUSE_TEXT_INPUT and int(row.fields[5]) // 100 in (3, 5)
+    return row.code1 == _MOUSE_TEXT_INPUT and int(row.fields[5]) // 100 in _SIDE_REFERENCES
 
 
 def _is_input(row):
@@ -695,9 +701,10 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
                     # The start moves by its control code; the size stays the text type's (sk65, sk69).
                     base = _mouse_at(mouse, point, row.code1 % 100, x1, y1)
                 if reference:
-                    if reference not in _REFERENCES:  # the checks above stop these first
-                        _refuse("the text reference point %d was not checked with samples (line %d)"
-                                % (reference, row.line))
+                    if reference not in _REFERENCES:
+                        # _plan and _check_values refuse these before anything is drawn
+                        raise RuntimeError("internal error: text reference point %d passed the checks (line %d)"
+                                           % (reference, row.line))
                     # The point is that place of the text (中中: its middle, 左中: the middle of its
                     # left side, 右中: of its right side); Jw_cad stores the lower left corner, that
                     # part of the width and height back (sk21, sk30, sk34, sk77, sk78).
@@ -919,7 +926,7 @@ def _check_values(row, kind):
         reference, text_type = divmod(int(f[5]), 100)
         # 左中 and 右中 pass here only for text input rows 25006 06; _plan lets those rows
         # through in a symbol whose scale the mouse gives only (sk77, sk78).
-        references = (0, _MIDDLE_MIDDLE) + ((3, 5) if row.code1 == _MOUSE_TEXT_INPUT else ())
+        references = {0} | _PLACED_REFERENCES | (_SIDE_REFERENCES if row.code1 == _MOUSE_TEXT_INPUT else set())
         if reference not in references or not 1 <= text_type <= 10 \
                 or (len(f) == 7 and f[6] != "-11"):
             _refuse("only text types 1-10, with the reference point 中中 or none (左中 and 右中 in text "
