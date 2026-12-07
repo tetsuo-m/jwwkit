@@ -30,7 +30,9 @@ def one_by_one(document, write_target=None, groups=None, layers=None):
 
 class DisplayStatesBatchTests(TempDirTestCase):
     def saved(self, document, name):
-        path = self.folder / name
+        # save never overwrites, so every save gets its own file
+        self.saves = getattr(self, 'saves', 0) + 1
+        path = self.folder / f'{self.saves}_{name}'
         document.save(path)
         return path.read_bytes()
 
