@@ -38,7 +38,7 @@
   - **ブロックの定義が 10,000 個を超える図面が、読めるようになりました。** 前は、ezjww が定義を返さないため、理由を付けて拒否していました。0.7.14 は定義を全部返し、jwwkit が自分で読んだ定義と全部照合してから開きます。何も変えずに保存すると、元と同じバイトになります。
   - 定義がとても多い図面（数万個）は、開くのと保存に、1 件で数分〜十数分かかることがあります。
   - 「定義が ezjww の上限を超える」の拒否の理由は、なくなりました。代わりに、ezjww が定義を返さないのに jwwkit が定義を数えた図面は、数に関係なく、照合できないとして拒否します（`ezjww returned no block definitions`）。
-  - ezjww が定義の一覧を最後まで読めなかった図面（ezjww の診断 `BLOCK_LIST_TRUNCATED`）は、途中までの定義を返さずに拒否します（`Block definition list truncated`）。`read_document()` もこの図面を拒否します。
+  - ezjww が定義の一覧を最後まで読めなかった図面（ezjww の診断 `BLOCK_LIST_TRUNCATED`）は、途中までの定義を返さずに拒否します。`CadDocument.open()` では、たいてい jwwkit 自身の読取りが先に、切れていることを理由に拒否します。`read_document()` も、ezjww の結果を返さずに拒否します（`Block definition list truncated`。jwwkit が読めなかった理由も添えます）。
   - `jwwkit check-folder` の拒否の理由の言葉も、これに合わせました。
   - すでに ezjww 0.7.13 を入れている環境では、jwwkit を入れると ezjww が 0.7.14 に上がります。0.7.15 以上を入れている環境では 0.7.14 に下がり、ほかの用途で 0.7.15 以上が要る環境では、一緒に入れられません。
 
