@@ -183,6 +183,48 @@ class TruncatedBlockListTests(unittest.TestCase):
                 archive.read_document(self.cut)
         self.assertIn(TRUNCATED_MESSAGE, str(caught.exception))
 
+    def test_refusal_keeps_jwwkit_reason_as_its_cause(self):
+        with self.assertRaises(RecordError) as caught:
+            archive.read_document(self.cut)
+        self.assertIsInstance(caught.exception.__cause__, RecordError)
+        self.assertIn('Truncated record', str(caught.exception.__cause__))
+
+    def test_class_schema_reason_wins_over_the_diagnostic(self):
+        # jwwkit's class schema reasons are raised as before, even when ezjww reported the cut list.
+        reason = 'Unsupported class schema: 600, class=CDataSen'
+        with patch.object(archive, 'read_records', side_effect=RecordError(reason)):
+            with self.assertRaises(RecordError) as caught:
+                archive.read_document(self.cut)
+        self.assertEqual(str(caught.exception), reason)
+
+    def test_other_profile_reason_wins_over_the_diagnostic(self):
+        # Outside the strict profile, jwwkit's own reason is raised as before (no limited read).
+        before = self.cut.read_bytes()
+        with self.assertRaises(RecordError) as caught:
+            archive.read_document(self.cut, schema_profile='rebro_schema0')
+        self.assertNotIn(TRUNCATED_MESSAGE, str(caught.exception))
+        self.assertEqual(self.cut.read_bytes(), before)
+
+    def test_check_folder_classifies_the_refusal_with_jwwkit_reason(self):
+        # The refusal ends with jwwkit's own reason; check-folder still names it a cut definition list.
+        from jwwkit._commands import check_folder
+        expected = check_folder.reason_of('Block definition list truncated')
+        self.assertEqual(expected, 'ブロック定義の一覧が途中で切れている')
+        with self.assertRaises(RecordError) as caught:
+            archive.read_document(self.cut)
+        messages = [str(caught.exception)]
+        for reason in ('Unsupported noncanonical/64-bit sequence count (test)', 'Extended sequence count unobserved for (1, 2)',
+                       'Unsupported point style 5', "'cp932' codec can't decode byte 0x81 in position 3: illegal multibyte sequence",
+                       'Unsupported JWW version 250', 'Unobserved point form'):
+            with patch.object(archive, 'read_records', side_effect=RecordError(reason)):
+                with self.assertRaises(RecordError) as caught:
+                    archive.read_document(self.cut)
+            messages.append(str(caught.exception))
+        for message in messages:
+            with self.subTest(message=message):
+                self.assertIn(TRUNCATED_MESSAGE, message)
+                self.assertEqual(check_folder.reason_of(message), expected)
+
     def test_open_refuses_the_cut_drawing(self):
         # CadDocument.open reads the file itself first and stops where it is cut, with its own reason.
         before = self.cut.read_bytes()

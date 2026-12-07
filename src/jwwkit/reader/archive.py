@@ -439,7 +439,8 @@ def _refuse_truncated_block_list(native, own_read_error=None):
             raise RecordError(
                 f'Block definition list truncated: ezjww reported {BLOCK_LIST_TRUNCATED} and read only '
                 f'{len(native.get("block_defs") or ())} definitions, so the drawing is refused'
-                + (f'; jwwkit could not read it either: {own_read_error}' if own_read_error else ''))
+                + (f'; jwwkit could not read it either: {own_read_error}' if own_read_error else '')
+            ) from own_read_error
     return native
 
 

@@ -33,12 +33,13 @@ RESAVE_REASON = ("他のCADの書き出しとみられる形（クラスの版1�
 
 # (part of jwwkit's rejection message, reason in plain Japanese). The first match wins.
 REASONS = (
+    # First: this refusal ends with jwwkit's own reason, whose words (noncanonical, ...) appear further down (#117).
+    ("Block definition list truncated", "ブロック定義の一覧が途中で切れている"),
     ("rebro_schema0", "他のCADの出力で、扱えない形（クラスの版0）"),
     ("Unsupported class schema", "クラスの版が受け付けない値"),
     ("noncanonical", "要素の個数が普通と違う書き方"),
     ("Extended sequence count unobserved", "要素の個数の大きい書き方が、確かめていない組み合わせ"),
     ("ezjww returned no block definitions", "ezjwwがブロック定義を返さなかった（照合できない）"),
-    ("Block definition list truncated", "ブロック定義の一覧が途中で切れている"),
     ("point style", "点の線種が確かめていない値"),
     ("Unobserved point form", "点の形が確かめていない形"),
     ("Unobserved solid form", "ソリッドの形が確かめていない形"),
