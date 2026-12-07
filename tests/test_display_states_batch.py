@@ -112,7 +112,12 @@ class DisplayStatesBatchTests(TempDirTestCase):
             return document
         single = self.refusal(lambda: protected().set_group_state(4, 'hidden'))
         self.assertEqual(single, (ValueError, 'Protected group/layer display changes are unverified'))
-        self.assertEqual(self.refusal(lambda: protected().set_display_states(groups={1: 'hidden', 4: 'hidden'})), single)
+        self.assertEqual(self.refusal(lambda: protected().set_display_states(groups={4: 'hidden'})), single)
+        # With an earlier change, the single calls stop there on the edited header (protect was set in memory);
+        # set_display_states stops at the same change with the same message.
+        changes = dict(groups={1: 'hidden', 4: 'hidden'})
+        self.assertEqual(self.refusal(lambda: protected().set_display_states(**changes)),
+                         self.refusal(lambda: one_by_one(protected(), **changes)))
         self.assertEqual(self.refusal(lambda: protected().set_display_states(write_target=(4, 0))),
                          self.refusal(lambda: protected().set_write_target(4, 0)))
 
