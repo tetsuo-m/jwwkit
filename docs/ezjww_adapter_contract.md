@@ -1,6 +1,6 @@
 # ezjww窓口の内部契約
 
-対象はezjww **0.7.13**（依存の範囲は`>=0.7.13,<0.8`。Issue #46で0.2.13から上げた）。唯一の実行用窓口は `src/jwwkit/_ezjww_adapter.py` の `read_native_document(path)`。利用者向け公開APIではない。`src/jwwkit/reader/archive.py` と `src/jwwkit/writer/template_document.py` はこの窓口を使う。モデルの不要な直接importを除き、src内のezjww import/呼出しをこの1モジュールへ集約した。テストと開発監査の直接呼出しは独立した比較相手として維持する。
+対象はezjww **0.7.14**（依存の範囲は`>=0.7.14,<0.7.15`。Issue #46で0.2.13から0.7.13に、Issue #117で0.7.14に上げた。小さな版でも読み方が変わることがあるので、版を上げるたびに手元の図面の全件で確かめてから範囲を広げる）。唯一の実行用窓口は `src/jwwkit/_ezjww_adapter.py` の `read_native_document(path)`。利用者向け公開APIではない。`src/jwwkit/reader/archive.py` と `src/jwwkit/writer/template_document.py` はこの窓口を使う。モデルの不要な直接importを除き、src内のezjww import/呼出しをこの1モジュールへ集約した。テストと開発監査の直接呼出しは独立した比較相手として維持する。
 
 ## 呼出し契約
 
@@ -76,7 +76,9 @@ nameはnativeの復号/表示用代替名を含むことがある。原保存名
 
 独自wrapperは数値/属性/要素数をnativeと突き合わせるが、font_name/content/timestampは比較から除外し、内包base/typeのnative欠落も従来どおり許容する。その後entities/block_defsを原文字・内包属性・日時を保持する独自rawへ置換する。adapterはこの処理を引き受けず、順序や条件も変えない。
 
-ブロック定義の数の上限：ezjwwは、定義が10,000個を超える図面で`block_defs`を空のlistで返し、diagnosticsも出さない（0.2.13と0.7.13で同じ動きを確認。10,000個までは全件を返す）。図面直下の`entities`は影響を受けず、`validation`では配置が未解決として数えられる。ezjww側には報告済み（monozukuri-ai/ezjwwのIssue #17）。独自wrapperは図面直下の照合の後、定義の照合の直前に「native定義0個かつraw定義が10,000個超」を見分け、`RecordError`（`Block definitions exceed the ezjww limit`）で拒否する。nativeの定義を補ったり照合を外したりはしない。それ以外の数の不一致は従来の`Native/raw record count mismatch`のまま。公開試験`tests/test_block_definition_limit.py`は、この上限が変わると落ちる。
+ブロック定義の数：ezjww 0.7.13までは、定義が10,000個を超える図面で`block_defs`を空のlistで返し、diagnosticsも出さなかった（0.2.13と0.7.13で確認。ezjww側のIssue #17）。0.7.14は全部の定義を返す（合成の図面の10,001・12,000・20,000個と、手元の図面で確かめた。Issue #117）。独自wrapperは見張りとして、図面直下の照合の後、定義の照合の直前に「native定義0個かつraw定義が1個以上」を見分け、数に関係なく`RecordError`（`ezjww returned no block definitions`）で拒否する。nativeの定義を補ったり照合を外したりはしない。nativeが1個以上返して数が違うときは、従来の`Native/raw record count mismatch`のまま。公開試験`tests/test_block_definition_limit.py`は、ezjwwが10,000個を超える定義をまた返さなくなると落ちる。
+
+定義の一覧の切断：ezjww 0.7.14は、定義の一覧を最後まで読めないとき、読めた所までの定義と、診断`BLOCK_LIST_TRUNCATED`（severity error）を返す。`read_document()`と`CadDocument.open`の照合の入口は、ezjwwの結果を受け取った直後に、この診断があれば`RecordError`（`Block definition list truncated`）で拒否する（Issue #117）。`read_document()`の限定の読取りが、途中までの定義を返さないため。窓口（adapter）は判断をしないので、この拒否は窓口ではなく`reader/archive.py`で行う。`CadDocument.open`は、先にjwwkit自身が本文を読むので、切れた図面はふつうそこで止まる。
 
 ### 設定・参照検証・診断
 

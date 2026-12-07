@@ -1,8 +1,10 @@
-"""ブロック定義が 10,000 個を超える図面の拒否（Issue #6）。合成の図面だけを使う。
+"""ブロック定義の数と、定義の一覧の見張り（Issue #6、#117）。合成の図面だけを使う。
 
-ezjww（0.2.13 と 0.7.13）は定義が 10,000 個を超えると block_defs を空で返す（診断なし）。
-jwwkit は照合を弱めずに拒否し、理由だけを専用の文言で示す。
-ezjww の版を上げてこの制限が変わったら、test_ezjww_limit_is_unchanged が落ちる。
+ezjww 0.7.13 までは、定義が 10,000 個を超えると block_defs を空で返した（診断なし）。jwwkit は、その図面を拒否していた。
+ezjww 0.7.14 は全部の定義を返すので、jwwkit はそのまま照合して開く（#117）。
+- ezjww がまた定義を返さなくなったら、test_ezjww_returns_every_definition_above_10000 が落ちる。
+- ezjww が定義を 0 個で返し、jwwkit が数えたときは、数に関係なく専用の文言で拒否する（見張り）。
+- ezjww が定義の一覧を最後まで読めなかった（BLOCK_LIST_TRUNCATED）ときは、照合の前に拒否する。
 """
 import shutil
 import tempfile
@@ -14,9 +16,10 @@ from jwwkit import CadDocument, JwwDocument
 from jwwkit._ezjww_adapter import read_native_document
 from jwwkit.line_document import Line
 from jwwkit.reader import archive
-from jwwkit.reader.archive import EZJWW_BLOCK_DEFINITION_LIMIT, RecordError
+from jwwkit.reader.archive import BLOCK_LIST_TRUNCATED, RecordError
 
-LIMIT_MESSAGE = 'Block definitions exceed the ezjww limit'
+WATCH_MESSAGE = 'ezjww returned no block definitions'
+TRUNCATED_MESSAGE = 'Block definition list truncated'
 GENERIC_MESSAGE = 'Native/raw record count mismatch'
 
 
@@ -28,43 +31,71 @@ def build(path: Path, count: int) -> Path:
     return path
 
 
-class BlockDefinitionLimitTests(unittest.TestCase):
+def cut_in_definitions(source: Path, target: Path) -> Path:
+    """Write source cut in the middle of its block definition list (from the first definition to the end)."""
+    raw = archive.read_records(source)
+    start = min(span['base_offset'] for span in raw['spans'] if span['class_name'] == 'CDataList')
+    assert raw['block_defs'] and start < raw['tail_offset']
+    data = source.read_bytes()
+    target.write_bytes(data[:(start + raw['tail_offset']) // 2])
+    return target
+
+
+def codes(native):
+    return [d.get('code') for d in native['diagnostics'] if isinstance(d, dict)]
+
+
+class BlockDefinitionCountTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.folder = Path(tempfile.mkdtemp(prefix='jwwkit-block-limit-'))
-        cls.at_limit = build(cls.folder / 'at_limit.jww', EZJWW_BLOCK_DEFINITION_LIMIT)
-        cls.over_limit = build(cls.folder / 'over_limit.jww', EZJWW_BLOCK_DEFINITION_LIMIT + 1)
+        cls.at_10000 = build(cls.folder / 'at_10000.jww', 10000)
+        cls.over_10000 = build(cls.folder / 'over_10000.jww', 10001)
         cls.small = build(cls.folder / 'small.jww', 3)
 
     @classmethod
     def tearDownClass(cls):
         shutil.rmtree(cls.folder, ignore_errors=True)
 
-    def test_limit_value(self):
-        self.assertEqual(EZJWW_BLOCK_DEFINITION_LIMIT, 10000)
+    def test_ezjww_returns_every_definition_above_10000(self):
+        # ezjww 0.7.13 returned none above 10000 (#6). If a later ezjww does so again, this fails.
+        self.assertEqual(len(read_native_document(self.at_10000)['block_defs']), 10000)
+        self.assertEqual(len(read_native_document(self.over_10000)['block_defs']), 10001)
 
-    def test_ezjww_limit_is_unchanged(self):
-        # ezjww の版を上げて制限が変わったら、ここが落ちる。そのときは制限と文言を見直す。
-        self.assertEqual(len(read_native_document(self.at_limit)['block_defs']), 10000)
-        self.assertEqual(len(read_native_document(self.over_limit)['block_defs']), 0)
+    def test_at_10000_reads_and_saves_byte_identical(self):
+        self.check_reads_and_saves(self.at_10000, 10000)
 
-    def test_at_limit_reads_and_saves_byte_identical(self):
-        document = CadDocument.open(self.at_limit)
-        self.assertEqual(len(document.block_definitions), 10000)
-        target = self.folder / 'at_limit_saved.jww'
+    def test_over_10000_reads_and_saves_byte_identical(self):
+        # 0.7.13 refused this drawing with the limit reason; 0.7.14 reads it and the cross-check passes.
+        self.check_reads_and_saves(self.over_10000, 10001)
+
+    def check_reads_and_saves(self, path, count):
+        document = CadDocument.open(path)
+        self.assertEqual(len(document.block_definitions), count)
+        target = self.folder / ('saved_' + path.name)
         document.save(target)
-        self.assertEqual(target.read_bytes(), self.at_limit.read_bytes())
+        self.assertEqual(target.read_bytes(), path.read_bytes())
 
-    def test_over_limit_is_rejected_with_specific_reason(self):
-        before = self.over_limit.read_bytes()
-        with self.assertRaises(RecordError) as caught:
-            CadDocument.open(self.over_limit)
-        message = str(caught.exception)
-        self.assertIn(LIMIT_MESSAGE, message)
-        self.assertIn('jwwkit read 10001 definitions', message)
-        self.assertIn('above 10000', message)
-        self.assertNotIn(GENERIC_MESSAGE, message)
-        self.assertEqual(self.over_limit.read_bytes(), before)
+    def test_no_native_definitions_is_rejected_with_the_watch_reason(self):
+        # Whatever jwwkit counts (3 or 10001), ezjww returning none is refused with its own reason.
+        def empty(path):
+            native = read_native_document(path)
+            native['block_defs'] = []
+            return native
+
+        for path, count in ((self.small, 3), (self.over_10000, 10001)):
+            with self.subTest(count=count), patch.object(archive, 'read_native_document', empty):
+                before = path.read_bytes()
+                with self.assertRaises(RecordError) as caught:
+                    archive.read_document(path)
+                message = str(caught.exception)
+                self.assertIn(WATCH_MESSAGE, message)
+                self.assertIn(f'jwwkit read {count}', message)
+                self.assertNotIn(GENERIC_MESSAGE, message)
+                with self.assertRaises(RecordError) as caught:
+                    CadDocument.open(path)
+                self.assertIn(WATCH_MESSAGE, str(caught.exception))
+                self.assertEqual(path.read_bytes(), before)
 
     def test_other_count_mismatch_keeps_generic_reason(self):
         def drop_one(path):
@@ -76,37 +107,25 @@ class BlockDefinitionLimitTests(unittest.TestCase):
             with self.assertRaises(RecordError) as caught:
                 archive.read_document(self.small)
         self.assertIn(GENERIC_MESSAGE, str(caught.exception))
-        self.assertNotIn(LIMIT_MESSAGE, str(caught.exception))
+        self.assertNotIn(WATCH_MESSAGE, str(caught.exception))
 
-    def test_no_native_definitions_within_limit_keeps_generic_reason(self):
-        # ezjww の定義が0個でも、jwwkit 側が上限以下なら専用の文言にしない（確認役の指摘で追加）。
-        def empty(path):
-            native = read_native_document(path)
-            native['block_defs'] = []
-            return native
-
-        with patch.object(archive, 'read_native_document', empty):
-            with self.assertRaises(RecordError) as caught:
-                archive.read_document(self.small)
-        self.assertIn(GENERIC_MESSAGE, str(caught.exception))
-        self.assertNotIn(LIMIT_MESSAGE, str(caught.exception))
-
-    def test_top_level_check_runs_before_limit_check(self):
-        # 図面直下の要素の照合が先に行われ、そこで止まれば専用の文言は出ない（確認役の指摘で追加）。
+    def test_top_level_check_runs_before_definition_check(self):
+        # 図面直下の要素の照合が先に行われ、そこで止まれば見張りの文言は出ない（確認役の指摘で追加）。
         def drop_entity(path):
             native = read_native_document(path)
             native['entities'] = native['entities'][:-1]
+            native['block_defs'] = []
             return native
 
-        self.assertTrue(read_native_document(self.over_limit)['entities'])
+        self.assertTrue(read_native_document(self.small)['entities'])
         with patch.object(archive, 'read_native_document', drop_entity):
             with self.assertRaises(RecordError) as caught:
-                archive.read_document(self.over_limit)
+                archive.read_document(self.small)
         self.assertIn(GENERIC_MESSAGE, str(caught.exception))
-        self.assertNotIn(LIMIT_MESSAGE, str(caught.exception))
+        self.assertNotIn(WATCH_MESSAGE, str(caught.exception))
 
-    def test_over_limit_with_partial_native_definitions_keeps_generic_reason(self):
-        # ezjww が定義を1つでも返したら、専用の文言にはしない（照合は今のまま）。
+    def test_partial_native_definitions_keep_generic_reason(self):
+        # ezjww が定義を1つでも返したら、見張りの文言にはしない（照合は今のまま）。
         one = read_native_document(self.small)['block_defs'][:1]
 
         def partial(path):
@@ -116,9 +135,72 @@ class BlockDefinitionLimitTests(unittest.TestCase):
 
         with patch.object(archive, 'read_native_document', partial):
             with self.assertRaises(RecordError) as caught:
-                archive.read_document(self.over_limit)
+                archive.read_document(self.over_10000)
         self.assertIn(GENERIC_MESSAGE, str(caught.exception))
-        self.assertNotIn(LIMIT_MESSAGE, str(caught.exception))
+        self.assertNotIn(WATCH_MESSAGE, str(caught.exception))
+
+
+class TruncatedBlockListTests(unittest.TestCase):
+    """ezjww 0.7.14 の BLOCK_LIST_TRUNCATED（定義の一覧を最後まで読めなかった、重さ error）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = Path(tempfile.mkdtemp(prefix='jwwkit-block-list-'))
+        cls.whole = build(cls.folder / 'forty.jww', 40)
+        cls.cut = cut_in_definitions(cls.whole, cls.folder / 'cut.jww')
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.folder, ignore_errors=True)
+
+    def test_ezjww_reports_the_cut_list(self):
+        # If ezjww renames or drops the diagnostic, this fails: then review the refusal below.
+        native = read_native_document(self.cut)
+        self.assertIn(BLOCK_LIST_TRUNCATED, codes(native))
+        self.assertLess(len(native['block_defs']), 40)
+
+    def test_read_document_refuses_before_its_own_read(self):
+        # read_document's limited read would otherwise return ezjww's partial list of definitions.
+        before = self.cut.read_bytes()
+        with patch.object(archive, 'read_records', side_effect=AssertionError('jwwkit read first')):
+            with self.assertRaises(RecordError) as caught:
+                archive.read_document(self.cut)
+        self.assertIn(TRUNCATED_MESSAGE, str(caught.exception))
+        self.assertIn(BLOCK_LIST_TRUNCATED, str(caught.exception))
+        self.assertEqual(self.cut.read_bytes(), before)
+
+    def test_open_refuses_the_cut_drawing(self):
+        # CadDocument.open reads the file itself first and stops where it is cut.
+        before = self.cut.read_bytes()
+        with self.assertRaises(RecordError):
+            CadDocument.open(self.cut)
+        self.assertEqual(self.cut.read_bytes(), before)
+
+    def test_diagnostic_is_refused_even_when_jwwkit_reads_the_whole_list(self):
+        # The refusal comes from ezjww's diagnostic itself, before the cross-check, on either entrance.
+        def reported(path):
+            native = read_native_document(path)
+            native['diagnostics'].append({'code': BLOCK_LIST_TRUNCATED, 'severity': 'error', 'message': 'test',
+                                          'action': 'skipped', 'details': {}})
+            return native
+
+        with patch.object(archive, 'read_native_document', reported):
+            for read in (archive.read_document, CadDocument.open):
+                with self.subTest(read=read.__qualname__):
+                    with self.assertRaises(RecordError) as caught:
+                        read(self.whole)
+                    self.assertIn(TRUNCATED_MESSAGE, str(caught.exception))
+
+    def test_other_diagnostics_are_not_refused_here(self):
+        def reported(path):
+            native = read_native_document(path)
+            native['diagnostics'].append({'code': 'IMAGE_LIST_TRUNCATED', 'severity': 'error', 'message': 'test',
+                                          'action': 'skipped', 'details': {}})
+            return native
+
+        with patch.object(archive, 'read_native_document', reported):
+            result = archive.read_document(self.whole)
+        self.assertEqual(len(result['block_defs']), 40)
 
 
 if __name__ == '__main__':

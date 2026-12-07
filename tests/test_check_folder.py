@@ -260,7 +260,8 @@ class CheckFolderTests(unittest.TestCase):
                 ("Invalid embedded image: gzip stream is truncated", "同梱の画像の形が確かめていない形か、壊れている"),
                 ("Embedded image unverified: BMP pixel data is truncated", "同梱の画像の形が確かめていない形か、壊れている"),
                 ("Unsupported noncanonical/64-bit sequence count (… is accepted only in v700 drawings …)", "要素の個数が普通と違う書き方"),
-                ("Block definitions exceed the ezjww limit: …", "ブロック定義が1万個を超える"),
+                ("ezjww returned no block definitions but jwwkit read 3; …", "ezjwwがブロック定義を返さなかった（照合できない）"),
+                ("Block definition list truncated: ezjww reported BLOCK_LIST_TRUNCATED …", "ブロック定義の一覧が途中で切れている"),
                 ("something new", "その他の拒否")):
             with self.subTest(message=message):
                 self.assertEqual(cf.reason_of(message), reason)
