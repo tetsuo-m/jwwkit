@@ -4,7 +4,8 @@ ezjww 0.7.13 までは、定義が 10,000 個を超えると block_defs を空�
 ezjww 0.7.14 は全部の定義を返すので、jwwkit はそのまま照合して開く（#117）。
 - ezjww がまた定義を返さなくなったら、test_ezjww_returns_every_definition_above_10000 が落ちる。
 - ezjww が定義を 0 個で返し、jwwkit が数えたときは、数に関係なく専用の文言で拒否する（見張り）。
-- ezjww が定義の一覧を最後まで読めなかった（BLOCK_LIST_TRUNCATED）ときは、照合の前に拒否する。
+- ezjww が定義の一覧を最後まで読めなかった（BLOCK_LIST_TRUNCATED）ときは、照合の前と、限定の読取りで返す前に拒否する。
+  jwwkit 自身の読取りで止まる図面は、jwwkit の理由のまま（test_v600_schema700 のクラスの版のまざりなど）。
 """
 import shutil
 import tempfile
@@ -159,15 +160,26 @@ class TruncatedBlockListTests(unittest.TestCase):
         self.assertIn(BLOCK_LIST_TRUNCATED, codes(native))
         self.assertLess(len(native['block_defs']), 40)
 
-    def test_read_document_refuses_before_its_own_read(self):
-        # read_document's limited read would otherwise return ezjww's partial list of definitions.
+    def test_read_document_refuses_the_cut_drawing(self):
+        # jwwkit cannot read the cut file, so read_document would fall back to its limited read and
+        # return ezjww's partial list of definitions; the diagnostic refuses it instead.
         before = self.cut.read_bytes()
-        with patch.object(archive, 'read_records', side_effect=AssertionError('jwwkit read first')):
-            with self.assertRaises(RecordError) as caught:
-                archive.read_document(self.cut)
+        with self.assertRaises(RecordError) as caught:
+            archive.read_records(self.cut)
+        self.assertNotIn('Unsupported class schema', str(caught.exception))
+        with self.assertRaises(RecordError) as caught:
+            archive.read_document(self.cut)
         self.assertIn(TRUNCATED_MESSAGE, str(caught.exception))
         self.assertIn(BLOCK_LIST_TRUNCATED, str(caught.exception))
         self.assertEqual(self.cut.read_bytes(), before)
+
+    def test_limited_read_never_returns_a_partial_list(self):
+        # Whatever jwwkit's own read stops on (other than its class schema reasons), the limited read
+        # does not return ezjww's result when ezjww reported the cut list.
+        with patch.object(archive, 'read_records', side_effect=RecordError('Unsupported trailer/layout')):
+            with self.assertRaises(RecordError) as caught:
+                archive.read_document(self.cut)
+        self.assertIn(TRUNCATED_MESSAGE, str(caught.exception))
 
     def test_open_refuses_the_cut_drawing(self):
         # CadDocument.open reads the file itself first and stops where it is cut.

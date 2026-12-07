@@ -26,7 +26,8 @@ REBRO_SCHEMA0_HINT = ('; schema=0: explicit schema_profile="rebro_schema0" permi
                       'v600 CDataSen/CDataEnko/CDataMoji and v700 CDataSen/CDataEnko/CDataMoji/CDataTen/CDataSolid '
                       '(read-only)')
 # ezjww 0.7.14 diagnostic (severity error): the block definition list could not be read to the end, and
-# only the definitions before that point are returned. read_document refuses it before anything else (#117).
+# only the definitions before that point are returned. Such a result is refused before the cross-check and before
+# read_document's limited read returns it (#117); jwwkit's own read still runs first and keeps its reasons.
 BLOCK_LIST_TRUNCATED = 'BLOCK_LIST_TRUNCATED'
 # (file version, class schema) pairs accepted besides schema == version.
 # (600, 700): Jw_cad 10.03.6 saving in the v6 format writes every class
@@ -428,8 +429,8 @@ def read_entity_sequences(c, version):
 def _refuse_truncated_block_list(native):
     """Refuse ezjww's result when it reports a block definition list it could not read to the end (#117).
 
-    Checked before jwwkit's own read, so that neither the cross-check nor read_document's limited read
-    ever returns a partial list of definitions."""
+    Called after jwwkit's own read (whose reasons come first) and before the cross-check or
+    read_document's limited read, so that a partial list of definitions is never compared or returned."""
     for diagnostic in native.get('diagnostics') or ():
         if isinstance(diagnostic, dict) and diagnostic.get('code') == BLOCK_LIST_TRUNCATED:
             raise RecordError(
@@ -440,12 +441,13 @@ def _refuse_truncated_block_list(native):
 
 def read_document(path, *, schema_profile='strict'):
     """既知本文を標準Readerと照合して文字・寸法属性を補う。未照合文字は診断を残し安全な編集保存を保証しない。"""
-    native = _refuse_truncated_block_list(read_native_document(path))
+    native = read_native_document(path)
     try:
         raw = read_records(path, schema_profile=schema_profile)
     except (RecordError, UnicodeError, struct.error) as exc:
         if schema_profile != 'strict' or 'Unsupported class schema' in str(exc):
             raise
+        _refuse_truncated_block_list(native)
         # Basic/native read compatibility is retained; copying lossy text is
         # blocked by the existing save diagnostic check.
         def has_text(items):
@@ -453,7 +455,7 @@ def read_document(path, *, schema_profile='strict'):
         if has_text(native['entities']) or any(has_text(d['entities']) for d in native['block_defs']):
             native['diagnostics'].append(f'Exact text/embedded attributes unverified: {exc}')
         return native
-    return _cross_check(native, raw)
+    return _cross_check(_refuse_truncated_block_list(native), raw)
 
 
 def _read_document_with(path, raw):
