@@ -25,9 +25,11 @@ REBRO_SCHEMA0_TYPES = {600: ('LINE', 'CIRCLE', 'ARC', 'TEXT'),
 REBRO_SCHEMA0_HINT = ('; schema=0: explicit schema_profile="rebro_schema0" permits only observed '
                       'v600 CDataSen/CDataEnko/CDataMoji and v700 CDataSen/CDataEnko/CDataMoji/CDataTen/CDataSolid '
                       '(read-only)')
-# Observed with ezjww 0.2.13 and 0.7.13: above this many block definitions,
-# ezjww returns an empty block_defs list. read_document rejects such drawings.
-EZJWW_BLOCK_DEFINITION_LIMIT = 10000
+# ezjww 0.7.14 diagnostic (severity error): the block definition list could not be read to the end, and
+# only the definitions before that point are returned. Such a result is refused before the cross-check and before
+# read_document's limited read returns it (#117). jwwkit's own read runs first: its class schema reasons (and
+# any failure outside the strict profile) are raised as before; other strict failures are named in the refusal.
+BLOCK_LIST_TRUNCATED = 'BLOCK_LIST_TRUNCATED'
 # (file version, class schema) pairs accepted besides schema == version.
 # (600, 700): Jw_cad 10.03.6 saving in the v6 format writes every class
 # declaration with schema 700; the record layout still follows version 600.
@@ -425,6 +427,23 @@ def read_entity_sequences(c, version):
         del payload, sequence
     return entities, definitions, spans
 
+
+def _refuse_truncated_block_list(native, own_read_error=None):
+    """Refuse ezjww's result when it reports a block definition list it could not read to the end (#117).
+
+    Called after jwwkit's own read and before the cross-check or read_document's limited read, so that a
+    partial list of definitions is never compared or returned. When jwwkit's own read failed, its reason
+    (own_read_error) is added to the refusal."""
+    for diagnostic in native.get('diagnostics') or ():
+        if isinstance(diagnostic, dict) and diagnostic.get('code') == BLOCK_LIST_TRUNCATED:
+            raise RecordError(
+                f'Block definition list truncated: ezjww reported {BLOCK_LIST_TRUNCATED} and read only '
+                f'{len(native.get("block_defs") or ())} definitions, so the drawing is refused'
+                + (f'; jwwkit could not read it either: {own_read_error}' if own_read_error else '')
+            ) from own_read_error
+    return native
+
+
 def read_document(path, *, schema_profile='strict'):
     """既知本文を標準Readerと照合して文字・寸法属性を補う。未照合文字は診断を残し安全な編集保存を保証しない。"""
     native = read_native_document(path)
@@ -433,6 +452,7 @@ def read_document(path, *, schema_profile='strict'):
     except (RecordError, UnicodeError, struct.error) as exc:
         if schema_profile != 'strict' or 'Unsupported class schema' in str(exc):
             raise
+        _refuse_truncated_block_list(native, exc)
         # Basic/native read compatibility is retained; copying lossy text is
         # blocked by the existing save diagnostic check.
         def has_text(items):
@@ -440,7 +460,7 @@ def read_document(path, *, schema_profile='strict'):
         if has_text(native['entities']) or any(has_text(d['entities']) for d in native['block_defs']):
             native['diagnostics'].append(f'Exact text/embedded attributes unverified: {exc}')
         return native
-    return _cross_check(native, raw)
+    return _cross_check(_refuse_truncated_block_list(native), raw)
 
 
 def _read_document_with(path, raw):
@@ -449,7 +469,7 @@ def _read_document_with(path, raw):
     CadDocument.open passes the read it made for the re-serialisation check, so the cross-check
     runs on exactly the records it keeps as the source snapshot. ezjww still reads the file.
     """
-    return _cross_check(read_native_document(path), raw)
+    return _cross_check(_refuse_truncated_block_list(read_native_document(path)), raw)
 
 
 def _cross_check(native, raw):
@@ -475,13 +495,12 @@ def _cross_check(native, raw):
         raise RecordError(f'ezjww returned no elements but jwwkit read {len(raw["entities"])}; '
                           'the drawing cannot be cross-checked')
     check(raw['entities'], native['entities'])
-    # ezjww (0.2.13 and 0.7.13) returns no block definitions (and no diagnostic) when a drawing
-    # has more than 10000. Keep rejecting, but say why; never fill in or skip the check.
-    if not native['block_defs'] and len(raw['block_defs']) > EZJWW_BLOCK_DEFINITION_LIMIT:
-        raise RecordError(
-            f'Block definitions exceed the ezjww limit: jwwkit read {len(raw["block_defs"])} '
-            f'definitions, but ezjww returns none above {EZJWW_BLOCK_DEFINITION_LIMIT}, '
-            'so they cannot be cross-checked')
+    # Guard, like the one for elements: ezjww returning no block definitions while jwwkit reads some.
+    # ezjww up to 0.7.13 did this silently above 10000 definitions (0.7.14 returns them all, #117);
+    # should any version do it again, refuse with this reason. Never fill in or skip the check.
+    if raw['block_defs'] and not native['block_defs']:
+        raise RecordError(f'ezjww returned no block definitions but jwwkit read {len(raw["block_defs"])}; '
+                          'the drawing cannot be cross-checked')
     check(raw['block_defs'], native['block_defs'])
     del check  # check calls itself: drop the closure cycle (#29)
     native['entities'] = raw['entities']

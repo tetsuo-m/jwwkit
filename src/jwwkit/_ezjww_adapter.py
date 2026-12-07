@@ -1,4 +1,4 @@
-"""Internal boundary for the required ezjww 0.7.13 reader (ezjww>=0.7.13,<0.8).
+"""Internal boundary for the required ezjww 0.7.14 reader (ezjww>=0.7.14,<0.7.15).
 
 This is a transparent adapter, not a new parser or validation policy.
 See docs/ezjww_adapter_contract.md for the consumed result contract.
