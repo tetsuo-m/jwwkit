@@ -5,7 +5,8 @@ ezjww 0.7.14 は全部の定義を返すので、jwwkit はそのまま照合し
 - ezjww がまた定義を返さなくなったら、test_ezjww_returns_every_definition_above_10000 が落ちる。
 - ezjww が定義を 0 個で返し、jwwkit が数えたときは、数に関係なく専用の文言で拒否する（見張り）。
 - ezjww が定義の一覧を最後まで読めなかった（BLOCK_LIST_TRUNCATED）ときは、照合の前と、限定の読取りで返す前に拒否する。
-  jwwkit 自身の読取りで止まる図面は、jwwkit の理由のまま（test_v600_schema700 のクラスの版のまざりなど）。
+  jwwkit 自身の読取りがクラスの版の理由で止まる図面は、jwwkit の理由のまま（test_v600_schema700 のクラスの版のまざり）。
+  それ以外で jwwkit が読めないときは、切断の理由で拒否し、jwwkit の理由を文に添える。
 """
 import shutil
 import tempfile
@@ -171,6 +172,7 @@ class TruncatedBlockListTests(unittest.TestCase):
             archive.read_document(self.cut)
         self.assertIn(TRUNCATED_MESSAGE, str(caught.exception))
         self.assertIn(BLOCK_LIST_TRUNCATED, str(caught.exception))
+        self.assertIn('jwwkit could not read it either: Truncated record', str(caught.exception))
         self.assertEqual(self.cut.read_bytes(), before)
 
     def test_limited_read_never_returns_a_partial_list(self):
@@ -182,10 +184,12 @@ class TruncatedBlockListTests(unittest.TestCase):
         self.assertIn(TRUNCATED_MESSAGE, str(caught.exception))
 
     def test_open_refuses_the_cut_drawing(self):
-        # CadDocument.open reads the file itself first and stops where it is cut.
+        # CadDocument.open reads the file itself first and stops where it is cut, with its own reason.
         before = self.cut.read_bytes()
-        with self.assertRaises(RecordError):
+        with self.assertRaises(RecordError) as caught:
             CadDocument.open(self.cut)
+        self.assertIn('Truncated record', str(caught.exception))
+        self.assertNotIn(TRUNCATED_MESSAGE, str(caught.exception))
         self.assertEqual(self.cut.read_bytes(), before)
 
     def test_diagnostic_is_refused_even_when_jwwkit_reads_the_whole_list(self):

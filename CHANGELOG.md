@@ -40,7 +40,7 @@
   - 「定義が ezjww の上限を超える」の拒否の理由は、なくなりました。代わりに、ezjww が定義を返さないのに jwwkit が定義を数えた図面は、数に関係なく、照合できないとして拒否します（`ezjww returned no block definitions`）。
   - ezjww が定義の一覧を最後まで読めなかった図面（ezjww の診断 `BLOCK_LIST_TRUNCATED`）は、途中までの定義を返さずに拒否します（`Block definition list truncated`）。`read_document()` もこの図面を拒否します。
   - `jwwkit check-folder` の拒否の理由の言葉も、これに合わせました。
-  - すでに ezjww 0.7.13 を入れている環境では、jwwkit を入れると ezjww が 0.7.14 に上がります。
+  - すでに ezjww 0.7.13 を入れている環境では、jwwkit を入れると ezjww が 0.7.14 に上がります。0.7.15 以上を入れている環境では 0.7.14 に下がり、ほかの用途で 0.7.15 以上が要る環境では、一緒に入れられません。
 
 ## [0.6.1] - 2026-12-01
 
