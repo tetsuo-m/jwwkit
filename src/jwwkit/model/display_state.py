@@ -75,14 +75,21 @@ def apply_in_order(document,actions):
 
     Each action is refused exactly as its CadDocument method refuses it (the same checks, run on the staged
     copy after the earlier actions); if any is refused, or the final check fails, the document is unchanged.
+    After each change the drawing-wide checks of the save (diagnostics, metadata, the header) run too, as the
+    single method's save check would, so a drawing-wide refusal comes at the same change with the same message.
+    Writing the elements, the costly part of the check, runs once at the end.
     actions: (op, kwargs) pairs, op one of ACTIONS, kwargs with that method's keywords.
     """
     from jwwkit.model.write_target import _apply_move
+    from jwwkit.writer.preserved import _document_bytes,_document_checks
     document._require_editable()
     staged=_stage(document);changed=False
     for op,kwargs in actions:
         op,args=_change(op,kwargs)
-        changed=(_apply_move(staged,*args) if op=='set_write_target' else _apply_state(staged,*args)) or changed
+        if _apply_move(staged,*args) if op=='set_write_target' else _apply_state(staged,*args):
+            changed=True
+            if _document_checks(staged) is None:
+                _document_bytes(staged)   # the read-only save path refuses edits now, as a single call would
     if changed:_commit(document,staged)
 
 def set_display_states(document,write_target=None,groups=None,layers=None):

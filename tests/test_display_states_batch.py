@@ -116,6 +116,32 @@ class DisplayStatesBatchTests(TempDirTestCase):
         self.assertEqual(self.refusal(lambda: protected().set_display_states(write_target=(4, 0))),
                          self.refusal(lambda: protected().set_write_target(4, 0)))
 
+    def test_drawing_wide_refusals_come_at_the_same_change(self):
+        # The save's drawing-wide checks run after each change, as each single call's save check does: the
+        # refusal is the one the first real change gets, not a later entry's own refusal.
+        def metadata():
+            return CadDocument.open(D0, include_metadata=True)
+
+        def edited_header():
+            document = CadDocument.open(D0)
+            document.header['layer_groups'][5]['state'] = 1     # edited directly, not through the API
+            return document
+
+        def unverified():
+            document = CadDocument.open(D0)
+            document.diagnostics = tuple(document.diagnostics) + ('test: unverified structure',)
+            return document
+
+        for label, opened, changes in [
+                ('metadata', metadata, dict(groups={1: 'hidden', 0: 'hidden'})),
+                ('edited header', edited_header, dict(groups={2: 'hidden', 5: 2})),
+                ('edited header, later refusal', edited_header, dict(groups={2: 'hidden', 0: 'hidden'})),
+                ('unverified structure', unverified, dict(write_target=(0, 2), layers={(0, 2): 'hidden'}))]:
+            with self.subTest(label):
+                single = self.refusal(lambda: one_by_one(opened(), **changes))
+                self.assertIsNotNone(single)
+                self.assertEqual(self.refusal(lambda: opened().set_display_states(**changes)), single)
+
     def test_wrong_shapes_are_refused(self):
         document = CadDocument.open(D0)
         for kwargs in (dict(write_target=[1, 0]), dict(write_target=(1,)), dict(groups=[(1, 'hidden')]),

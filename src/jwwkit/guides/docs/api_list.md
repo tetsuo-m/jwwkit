@@ -192,7 +192,7 @@ safe_edit.save_checked(cad, before, source_sha256, output, *, approved_plan_sha2
 
 対応範囲・拒否条件：入力ハッシュ・正常な編集前snapshot必須。workflow_planはschema4の設定/計画/出力と全群の監査を保存前後に検査して記録。上書き・保存不一致を拒否。単独呼出しでも利用者承認は別途必要。不一致では新規生成ファイルが残る場合がある。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/safe_edit.py#L55)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/safe_edit.py#L56)。
 
 ### `write_schema_normalization_plan`
 
@@ -426,7 +426,7 @@ safe_edit.file_sha256(path)
 
 対応範囲・拒否条件：入力を変更しない。存在しない/読めないファイルは例外。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/safe_edit.py#L18)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/safe_edit.py#L19)。
 
 ### `safe_edit.entity_view`
 
@@ -438,7 +438,7 @@ safe_edit.entity_view(entity)
 
 対応範囲・拒否条件：geometry_paper_mmは紙面座標。編集前rawではない。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/safe_edit.py#L28)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/safe_edit.py#L29)。
 
 ### `safe_edit.snapshot`
 
@@ -450,7 +450,7 @@ safe_edit.snapshot(cad)
 
 対応範囲・拒否条件：完全内部バイトの監査ではない。保存用の正常CadDocumentを使用。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/safe_edit.py#L32)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/safe_edit.py#L33)。
 
 ```python
 before = snapshot(cad)
@@ -1431,7 +1431,7 @@ CadDocument.set_display_states(write_target=None, groups=None, layers=None)
 
 書込み先の移動と、群・層の表示状態の変更をまとめて行い、保存と同じ確かめ（全保存/読戻し）を最後に1回だけ行う（Issue #121）。変更が多い図面で、1回ごとに確かめる個別のAPIより速い。
 
-対応範囲・拒否条件：write_targetは(群, 層)のtuple（set_write_targetと同じ）、groupsは{群: 状態}（set_group_stateと同じ）、layersは{(群, 層): 状態}（set_layer_stateと同じ）。当てる順番は、write_target、groups（渡した順）、layers（渡した順）で、書込み先の移動はいつも先に行う（個別のAPIで「移動の前に、移動にかかわる群・層の状態を変える」と拒否される形にはならない）。各変更の拒否の条件と文は個別のAPIと同じで、前の変更を当てた後の状態で判定する（例：移動の後に新しい書込みの群・層の状態を変える指定は、書込み選択として拒否）。どれか1つでも拒否されるか、最後の確かめで拒否されたら、図面は何も変わらない（すべて当てるか、何もしないか）。write_targetがtupleでない、groups・layersがdictでない、layersのキーが(群, 層)でないときはTypeError。何も変わらない指定だけなら、確かめを行わない。計画（safe_edit）の動作には足さない。計画では個別の3つの動作を並べ、続く表示状態・書込み先の動作は、同じ形で1回の確かめでまとめて当てる（共通の結果（edit_result、schema5）の計画の作成と実行は、動作ごとの記録を作るので、今までどおり1つずつ）。
+対応範囲・拒否条件：write_targetは(群, 層)のtuple（set_write_targetと同じ）、groupsは{群: 状態}（set_group_stateと同じ）、layersは{(群, 層): 状態}（set_layer_stateと同じ）。当てる順番は、write_target、groups（渡した順）、layers（渡した順）で、書込み先の移動はいつも先に行う（個別のAPIで「移動の前に、移動にかかわる群・層の状態を変える」と拒否される形にはならない）。各変更の拒否の条件と文は個別のAPIと同じで、前の変更を当てた後の状態で判定する（例：移動の後に新しい書込みの群・層の状態を変える指定は、書込み選択として拒否）。保存の確かめのうち、図面全体の確かめ（未確認の構造の診断、メタデータ付きで開いた図面、ヘッダーの直接の編集、読取り専用の保存）は、個別のAPIと同じく変更のたびに行う。要素を書き出して読み直す確かめだけを最後に1回行うので、要素の書き出しで止まる図面（開けるが保存できない図面）では、後ろの指定の拒否の文が先に出ることがある（どちらでも図面は変わらない）。どれか1つでも拒否されるか、最後の確かめで拒否されたら、図面は何も変わらない（すべて当てるか、何もしないか）。write_targetがtupleでない、groups・layersがdictでない、layersのキーが(群, 層)でないときはTypeError。何も変わらない指定だけなら、確かめを行わない。計画（safe_edit）の動作には足さない。計画では個別の3つの動作を並べ、続く表示状態・書込み先の動作は、同じ形で1回の確かめでまとめて当てる（共通の結果（edit_result、schema5）の計画の作成と実行は、動作ごとの記録を作るので、今までどおり1つずつ）。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L428)。
 
@@ -1529,7 +1529,7 @@ safe_edit.write_plan(cad, indices, actions, output, plan_path, *, dependencies=(
 
 対応範囲・拒否条件：未編集CadDocument・許可操作だけ。selectionは直下complete必須。workflowは既知の差し替えレシピ・設定スナップショット/実効値とactions/全監査の一致が必要。設定変化中の計画/未知/既存出力/競合/無許可対象を拒否。旧schema1～4維持。schema5は共通窓口だけ、workflow同時計画を拒否。承認や実行は行わない。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/safe_edit.py#L210)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/safe_edit.py#L222)。
 
 ```python
 receipt = write_plan(cad, [0], [{'op': 'move_entities', 'indices': [0], 'kwargs': {'delta': [100, 0], 'units': 'real'}}], 'new.jww', 'plan.json')
@@ -1545,7 +1545,7 @@ safe_edit.verify_plan(plan_path, *, approved_sha256)
 
 対応範囲・拒否条件：チャットで承認した64桁SHAを必須指定。変更・不正スキーマ/対象/操作・既存出力・入力/依存との競合を拒否。schema1は従来操作のみ。人の承認を署名で証明するAPIではない。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/safe_edit.py#L292)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/safe_edit.py#L304)。
 
 ```python
 cad, plan = verify_plan('plan.json', approved_sha256=approved_plan_hash)
@@ -1561,7 +1561,7 @@ safe_edit.execute_plan(plan_path, *, approved_sha256)
 
 対応範囲・拒否条件：編集24操作。元番号追跡・要素/定義の型別名。未知API/GUI実行/無許可対象/別名混用/依存変化/既存定義改変/保存不一致等を拒否。途中拒否は元図面不変・未保存。対応一覧はplan_api_coverage.md。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/safe_edit.py#L454)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/safe_edit.py#L471)。
 
 ```python
 report = execute_plan('plan.json', approved_sha256=approved_plan_hash)
@@ -2083,7 +2083,7 @@ safe_edit.diff_report(before, after)
 
 対応範囲・拒否条件：編集前は読込み直後の一意なsource_indexが必要。未知/重複の元番号を拒否。名称/縮尺の変化は図形数と別に数える。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/safe_edit.py#L39)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/safe_edit.py#L40)。
 
 ### `write_comparison`
 
