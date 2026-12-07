@@ -425,6 +425,15 @@ class CadDocument:
         from jwwkit.model.display_state import set_state
         return set_state(self,layer_group,state,layer)
 
+    def set_display_states(self, write_target=None, groups=None, layers=None):
+        """書込み先の移動と、群・層の表示状態の変更をまとめて行い、保存と同じ確かめを最後に1回だけ行う（#121）。
+
+        順番は、write_target（set_write_targetと同じ）、groups（{群: 状態}。set_group_stateと同じ）、
+        layers（{(群, 層): 状態}。set_layer_stateと同じ）。拒否の条件と文は個別のAPIと同じで、
+        どれか1つでも拒否されたら、図面は何も変わらない。"""
+        from jwwkit.model.display_state import set_display_states
+        return set_display_states(self, write_target=write_target, groups=groups, layers=layers)
+
     def summary(self):
         from jwwkit.model.summary import summarize
         return summarize(self)

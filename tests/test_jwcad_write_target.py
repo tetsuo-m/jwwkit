@@ -11,6 +11,7 @@ from unittest import mock
 from pathlib import Path
 
 from jwwkit import CadDocument
+from jwwkit.model import write_target
 from jwwkit.safe_edit import execute_plan, write_plan
 from jwwkit.writer.header import scale_offsets
 from test_v600_schema700 import TempDirTestCase
@@ -284,13 +285,16 @@ class JwcadWriteTargetTests(TempDirTestCase):
         self.assertEqual(report['write_target_after'], dict(layer_group=0, layer=0))
     def test_audit_refuses_a_move_the_plan_does_not_list(self):
         receipt = self.plan([dict(op='set_write_target', kwargs=dict(layer_group=1, layer=2))])
-        real = CadDocument.set_write_target
+        # The plan engine applies the move through write_target._apply_move (#121: runs of display-state and
+        # write-target actions are applied together), so the extra move is made there.
+        real = write_target._apply_move
 
-        def moves_twice(document, layer_group, layer):
-            real(document, layer_group, layer)
-            real(document, 2, 3)
+        def moves_twice(staged, layer_group, layer):
+            changed = real(staged, layer_group, layer)
+            real(staged, 2, 3)
+            return changed
 
-        with mock.patch.object(CadDocument, 'set_write_target', moves_twice):
+        with mock.patch.object(write_target, '_apply_move', moves_twice):
             with self.assertRaisesRegex(Exception, 'Unapproved write group/layer change'):
                 execute_plan(receipt['path'], approved_sha256=receipt['sha256'])
         self.assertFalse((self.folder / 'edited.jww').exists())
