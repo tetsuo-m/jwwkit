@@ -200,8 +200,11 @@ class TruncatedBlockListTests(unittest.TestCase):
     def test_other_profile_reason_wins_over_the_diagnostic(self):
         # Outside the strict profile, jwwkit's own reason is raised as before (no limited read).
         before = self.cut.read_bytes()
+        with self.assertRaises(RecordError) as own:
+            archive.read_records(self.cut, schema_profile='rebro_schema0')
         with self.assertRaises(RecordError) as caught:
             archive.read_document(self.cut, schema_profile='rebro_schema0')
+        self.assertEqual(str(caught.exception), str(own.exception))
         self.assertNotIn(TRUNCATED_MESSAGE, str(caught.exception))
         self.assertEqual(self.cut.read_bytes(), before)
 
