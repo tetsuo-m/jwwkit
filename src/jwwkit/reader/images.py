@@ -55,8 +55,6 @@ def read_image_trailer(cursor):
     progress = getattr(cursor, 'partial', None)   # read_document(allow_truncated=True) only (#130)
     for index in range(count):
         cursor.context = f'trailer.images[{index}]'
-        if progress is not None:
-            progress['open'] = True
         identifier = cursor.string()
         size_offset = cursor.pos
         compressed_size, = cursor.unpack('<I')
@@ -92,7 +90,7 @@ def read_image_trailer(cursor):
                            trailing_bytes=shape.get('trailing', 0), notes=tuple(notes),
                            verified=shape['key'] in VERIFIED_SHAPES[kind] and not notes))
         if progress is not None:
-            progress.update(images=len(images), open=False)
+            progress['images'] = len(images)        # images are not returned: dropped_partial stays False
     return images
 
 

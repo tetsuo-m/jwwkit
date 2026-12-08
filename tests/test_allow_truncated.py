@@ -162,7 +162,55 @@ class AllowTruncatedTests(unittest.TestCase):
         with patch.object(archive, 'read_native_document', fewer):
             with self.assertRaises(RecordError) as caught:
                 archive.read_document(self.cut['in_definition'], allow_truncated=True)
-        self.assertIn('ezjww returned fewer records', str(caught.exception))
+        self.assertIn('ezjww returned 5 entities where jwwkit read', str(caught.exception))
+
+    def test_ezjww_with_more_records_in_a_list_read_to_its_end_is_refused(self):
+        # The cut is in the definitions: jwwkit read the element list to its end, so the counts must agree.
+        def more(path):
+            native = read_native_document(path)
+            native['entities'] = native['entities'] + native['entities'][-1:]
+            return native
+
+        with patch.object(archive, 'read_native_document', more):
+            with self.assertRaises(RecordError) as caught:
+                archive.read_document(self.cut['in_definition'], allow_truncated=True)
+        self.assertIn('stopped in block_defs', str(caught.exception))
+
+    def test_definitions_after_the_list_it_stopped_in_are_refused(self):
+        # Stopped in the elements: ezjww cannot have read any definition.
+        def with_definition(path):
+            native = read_native_document(path)
+            native['block_defs'] = read_native_document(SAVED)['block_defs']
+            return native
+
+        with patch.object(archive, 'read_native_document', with_definition):
+            with self.assertRaises(RecordError) as caught:
+                archive.read_document(self.cut['in_entity'], allow_truncated=True)
+        self.assertIn('block_defs where jwwkit read 0', str(caught.exception))
+
+    def test_checks_on_what_was_read_can_refuse(self):
+        # The checks made after both lists are read (class schema mix, old versions, count forms) also run on
+        # what was read before the cut; a refusal there is kept, with the cut named.
+        reason = 'Unsupported class schema mix (mixed class schemas are unobserved): [600, 700]'
+        with patch.object(archive, '_check_sequences', side_effect=RecordError(reason)):
+            with self.assertRaises(RecordError) as caught:
+                archive.read_document(self.cut['in_definition'], allow_truncated=True)
+        self.assertTrue(str(caught.exception).startswith(reason))
+        self.assertIn('the file also ends early', str(caught.exception))
+
+    def test_a_count_form_inside_the_cut_definition_is_not_counted(self):
+        class Seen:
+            schema_profile = 'strict'
+            class_declarations = [dict(schema=700)]
+            old_extended_counts = 0
+            noncanonical_counts = ['block_defs[1].entities']      # in the definition that was cut
+
+        progress = dict(version=700, stopped_in='block_defs', block_defs=[dict(entities=[])])
+        archive._check_partial(Seen, progress)                    # not refused
+        self.assertEqual(Seen.noncanonical_counts, ['block_defs[1].entities'])   # restored
+        Seen.noncanonical_counts = ['block_defs[1].entities', 'block_defs[7].entities', 'entities']
+        with self.assertRaises(RecordError):                      # a form outside the definitions read
+            archive._check_partial(Seen, dict(progress, block_defs=[dict(entities=[])] * 2))
 
     def test_a_mismatch_with_ezjww_is_refused(self):
         def changed(path):

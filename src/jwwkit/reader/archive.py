@@ -288,7 +288,9 @@ def _check_sequences(c, version, definitions):
 
 def _check_partial(c, progress):
     """Run _check_sequences on what was read completely before the file ended (read_document's
-    allow_truncated, #130). A count form seen in a definition that was not read to its end is not counted."""
+    allow_truncated, #130). A count form seen in a definition that was not read to its end is not counted. The class
+    declarations and old extended counts are those seen so far, including in the record that was cut: they can
+    only refuse more."""
     if 'version' not in progress or progress.get('stopped_in') is None:
         return                                   # the file ended in the header: refused by read_document
     definitions = progress.get('block_defs', [])
@@ -436,9 +438,9 @@ def read_entity_sequences(c, version):
         records = progress[label] if progress is not None else []
         for index in range(n):
             c.context = f'{label}[{index}]'
-            if progress is not None:
-                progress['open'] = True
             tag, = c.unpack('<H')
+            if progress is not None:
+                progress['open'] = True                 # a record has started (its tag is read)
             if tag == 65535:
                 declaration_offset = c.pos - 2
                 schema, length = c.unpack('<HH')
@@ -584,10 +586,16 @@ def _truncated_result(native, progress, exc, file_bytes):
         raise RecordError(f'File truncated in the header: jwwkit could not read the header to the end ({exc}), '
                           'so the drawing is refused even with allow_truncated') from exc
     entities, definitions = progress.get('entities', []), progress.get('block_defs', [])
-    if len(native['entities']) < len(entities) or len(native['block_defs']) < len(definitions):
-        raise RecordError(f'File truncated: ezjww returned fewer records than jwwkit read completely '
-                          f'({len(native["entities"])} < {len(entities)} entities or {len(native["block_defs"])} < '
-                          f'{len(definitions)} definitions), so the drawing is refused') from exc
+    # A list jwwkit read to its end must have the same count in ezjww's result (as in the cross-check); only the
+    # list it stopped in may be longer there (the record that was cut), and none after it may have started.
+    expected = dict(entities=('at_least' if stopped_in == 'entities' else 'equal'),
+                    block_defs=('none' if stopped_in == 'entities' else
+                                'at_least' if stopped_in == 'block_defs' else 'equal'))
+    for key, have in (('entities', len(entities)), ('block_defs', len(definitions))):
+        returned, rule = len(native[key]), expected[key]
+        if (returned < have or (rule == 'equal' and returned != have) or (rule == 'none' and returned)):
+            raise RecordError(f'File truncated: ezjww returned {returned} {key} where jwwkit read {have} completely '
+                              f'(stopped in {stopped_in}), so the drawing is refused') from exc
     names = native['block_def_names']
     native['entities'] = native['entities'][:len(entities)]
     native['block_defs'] = native['block_defs'][:len(definitions)]
