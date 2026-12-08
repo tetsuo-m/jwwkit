@@ -260,14 +260,13 @@ class TruncatedBlockListTests(unittest.TestCase):
         # IMAGE_LIST_TRUNCATED was the example here until #124 refused it too; another code takes its place.
         def reported(path):
             native = read_native_document(path)
-            native['diagnostics'].append({'code': 'CP932_DECODE_REPLACED', 'severity': 'warning', 'message': 'test',
+            native['diagnostics'].append({'code': 'CP932_DECODE_REPLACED', 'severity': 'error', 'message': 'test',
                                           'action': 'skipped', 'details': {}})
             return native
 
         with patch.object(archive, 'read_native_document', reported):
             result = archive.read_document(self.whole)
         self.assertEqual(len(result['block_defs']), 40)
-
 
 
 class TruncatedEntityAndImageListTests(unittest.TestCase):

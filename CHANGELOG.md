@@ -44,7 +44,7 @@
   - 「定義が ezjww の上限を超える」の拒否の理由は、なくなりました。代わりに、ezjww が定義を返さないのに jwwkit が定義を数えた図面は、数に関係なく、照合できないとして拒否します（`ezjww returned no block definitions`）。
   - ezjww が定義の一覧を最後まで読めなかった図面（ezjww の診断 `BLOCK_LIST_TRUNCATED`）は、途中までの定義を返さずに拒否します。`CadDocument.open()` では、たいてい jwwkit 自身の読取りが先に、切れていることを理由に拒否します。`read_document()` も、ezjww の結果を返さずに拒否します（`Block definition list truncated`。jwwkit が読めなかった理由も添えます）。
   - `jwwkit check-folder` の拒否の理由の言葉も、これに合わせました。
-  - **要素の一覧と、同梱の画像の区間が途中で切れた図面も、同じく拒否します**（Issue #124）。ezjww の診断 `ENTITY_LIST_TRUNCATED`・`IMAGE_LIST_TRUNCATED` です。前は、jwwkit が読めないこれらの図面で、`read_document()` が ezjww の途中までの結果を、診断を付けただけで返していました（例外は出ませんでした）。今は `Entity list truncated`・`Image list truncated` で拒否し、jwwkit が読めなかった理由も添えます。`CadDocument.open()` は、前から拒否しています。公開済みの 0.6.1 でも `read_document()` は診断付きで返すので、`diagnostics` を見てください（数字は VERIFICATION.md）。
+  - **要素の一覧と、同梱の画像の区間が途中で切れた図面も、同じく拒否します**（Issue #124）。ezjww の診断 `ENTITY_LIST_TRUNCATED`・`IMAGE_LIST_TRUNCATED` です。前は、jwwkit が読めないこれらの図面で、`read_document()` が ezjww の途中までの結果を、診断を付けただけで返していました（例外は出ませんでした）。今は `Entity list truncated`・`Image list truncated` で拒否し、jwwkit が読めなかった理由も添えます。`CadDocument.open()` は、前から拒否しています。公開済みの 0.6.1 でも `read_document()` は診断付きで返すので、`diagnostics` を見てください（数字は VERIFICATION.md の31）。
   - すでに ezjww 0.7.13 を入れている環境では、jwwkit を入れると ezjww が 0.7.14 に上がります。0.7.15 以上を入れている環境では 0.7.14 に下がり、ほかの用途で 0.7.15 以上が要る環境では、一緒に入れられません。
 
 ## [0.6.1] - 2026-12-01
