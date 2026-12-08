@@ -130,7 +130,9 @@ class Cursor:
 
     def take(self, n):
         if n < 0 or self.pos + n > len(self.data):
-            raise RecordError(f'Truncated record at {self.pos}')
+            exc = RecordError(f'Truncated record at {self.pos}')
+            exc.file_ended = n >= 0      # the data ends before this record does (#127)
+            raise exc
         b = self.data[self.pos:self.pos+n]
         self.pos += n
         return b
@@ -456,8 +458,25 @@ def _refuse_truncated_lists(native, own_read_error=None):
     return native
 
 
+def _file_ended(exc):
+    """True when jwwkit's own read stopped because the file ends before the record it was reading (#127).
+
+    read_records wraps the cursor's error in a RecordError naming the element and offset; the cursor's error is
+    found on the __cause__ chain."""
+    seen = set()
+    while exc is not None and id(exc) not in seen:
+        if getattr(exc, 'file_ended', False):
+            return True
+        seen.add(id(exc))
+        exc = exc.__cause__
+    return False
+
+
 def read_document(path, *, schema_profile='strict'):
-    """既知本文を標準Readerと照合して文字・寸法属性を補う。未照合文字は診断を残し安全な編集保存を保証しない。"""
+    """既知本文を標準Readerと照合して文字・寸法属性を補う。未照合文字は診断を残し安全な編集保存を保証しない。
+
+    jwwkit が読めない図面（strict で、クラスの版でない理由）は、ezjww の結果を照合せずに返す（限定の読取り）。
+    そのときは、いつも診断を付ける。ただし、ファイルが途中で終わっている図面は、返さずに拒否する（#127）。"""
     native = read_native_document(path)
     try:
         raw = read_records(path, schema_profile=schema_profile)
@@ -465,12 +484,19 @@ def read_document(path, *, schema_profile='strict'):
         if schema_profile != 'strict' or 'Unsupported class schema' in str(exc):
             raise
         _refuse_truncated_lists(native, exc)
+        if _file_ended(exc):
+            # The file ends before jwwkit's read does: ezjww's unchecked result may be cut short (#127).
+            raise RecordError(f'File truncated: jwwkit could not read the file to the end ({exc}), '
+                              'so the drawing is refused') from exc
         # Basic/native read compatibility is retained; copying lossy text is
-        # blocked by the existing save diagnostic check.
+        # blocked by the existing save diagnostic check. A diagnostic is always added (#127): with text or
+        # dimensions in the same words as before, otherwise naming that jwwkit could not verify the drawing.
         def has_text(items):
             return any(e['type'] in ('TEXT','DIMENSION') for e in items)
         if has_text(native['entities']) or any(has_text(d['entities']) for d in native['block_defs']):
             native['diagnostics'].append(f'Exact text/embedded attributes unverified: {exc}')
+        else:
+            native['diagnostics'].append(f'jwwkit could not verify the drawing: {exc}')
         return native
     return _cross_check(_refuse_truncated_lists(native), raw)
 

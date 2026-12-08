@@ -46,6 +46,9 @@
   - `jwwkit check-folder` の拒否の理由の言葉も、これに合わせました。
   - **要素の一覧と、同梱の画像の区間が途中で切れた図面も、同じく拒否します**（Issue #124）。ezjww の診断 `ENTITY_LIST_TRUNCATED`・`IMAGE_LIST_TRUNCATED` です。前は、jwwkit が読めないこれらの図面で、`read_document()` が ezjww の途中までの結果を、診断を付けただけで返していました（例外は出ませんでした）。今は `Entity list truncated`・`Image list truncated` で拒否し、jwwkit が読めなかった理由も添えます。実際に途中で切れた図面は、`CadDocument.open()` が前から拒否しています。jwwkit が全部読めたのに ezjww がこれらの診断を返した図面は、`CadDocument.open()` でも開く時点で拒否します（前は開けて、保存だけが止まりました。手元の図面の全件では 0 件でした）。公開済みの 0.6.1 でも `read_document()` は診断付きで返すので（ezjww 0.7.14・0.7.15 で確かめた）、`diagnostics` を見てください（数字は VERIFICATION.md の31）。
   - すでに ezjww 0.7.13 を入れている環境では、jwwkit を入れると ezjww が 0.7.14 に上がります。0.7.15 以上を入れている環境では 0.7.14 に下がり、ほかの用途で 0.7.15 以上が要る環境では、一緒に入れられません。
+- **`read_document()` の限定の読取りを変えました**（Issue #127）。jwwkit が読めない図面で、ezjww の結果を照合せずに返す道です。
+  - ファイルが途中で終わっている図面（jwwkit が読む途中でファイルの終わりに来た図面）は、返さずに拒否します（`RecordError`、`File truncated: jwwkit could not read the file to the end (<理由>), so the drawing is refused`）。前は、ezjww が切れた所まで読んだ結果を返していました（文字のある図面は診断付き、ない図面は診断なし）。`CadDocument.open()` は、前からこれらを拒否しています。
+  - ほかの理由で返すときは、文字の有無に関係なく、いつも診断を付けます。文字・寸法があるときの文は今までと同じ（`Exact text/embedded attributes unverified: <理由>`）で、ないときは `jwwkit could not verify the drawing: <理由>` です。
 
 ## [0.6.1] - 2026-12-01
 
