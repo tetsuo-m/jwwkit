@@ -276,8 +276,10 @@ class TruncatedEntityAndImageListTests(unittest.TestCase):
     def setUpClass(cls):
         cls.folder = Path(tempfile.mkdtemp(prefix='jwwkit-lists-'))
         source = FIXTURES / 'jwcad_saved' / 'jwcad10036_save_v700.jww'
-        span = archive.read_records(source)['spans'][10]        # an entity in the main list
+        # spans give each entity's record as file offsets (base_offset to end): cut in the middle of the 11th
+        span = archive.read_records(source)['spans'][10]
         data = source.read_bytes()
+        cls.source = source
         cls.cut_entities = cls.folder / 'entities.jww'
         cls.cut_entities.write_bytes(data[:(span['base_offset'] + span['end']) // 2])
         cls.images_source = FIXTURES / 'jwcad_images' / 'a1.jww'
@@ -293,10 +295,19 @@ class TruncatedEntityAndImageListTests(unittest.TestCase):
         shutil.rmtree(cls.folder, ignore_errors=True)
 
     def test_ezjww_reports_the_cut_lists(self):
-        # If ezjww renames or drops a diagnostic, this fails: then review the refusals below.
+        # If ezjww renames or drops a diagnostic, or changes what it returns with it, this fails: then review the
+        # refusals below and docs/ezjww_adapter_contract.md.
         for path, code, _ in self.cases:
             with self.subTest(code=code):
                 self.assertIn(code, codes(read_native_document(path)))
+        whole = read_native_document(self.source)
+        cut = read_native_document(self.cut_entities)
+        self.assertEqual(len(cut['entities']), 10)                   # the entities before the cut one
+        self.assertEqual((len(whole['block_defs']), len(cut['block_defs'])), (1, 0))   # definitions not read
+        whole = read_native_document(self.images_source)
+        cut = read_native_document(self.cut_images)
+        self.assertEqual((len(cut['entities']), len(cut['block_defs'])),
+                         (len(whole['entities']), len(whole['block_defs'])))  # the drawing itself is complete
 
     def test_read_document_refuses_the_cut_drawing_with_jwwkit_reason(self):
         # Before #124 the limited read returned ezjww's partial result with the diagnostic.

@@ -490,7 +490,7 @@ read_document(path, *, schema_profile='strict')
 
 対応範囲・拒否条件：strict既定、schema0等のクラススキーマ違反は拒否（観測済みの組のv600・クラスの版700と、古い版の観測済みの組は受け付け、混在は拒否）。ezjwwが要素を0個で返しjwwkitが読めた場合（`ezjww returned no elements`）と、ezjwwがブロック定義を0個で返しjwwkitが1個以上読めた場合（`ezjww returned no block definitions`）は、照合できないので理由を示して拒否。ezjwwが定義の一覧を最後まで読めなかった場合（診断`BLOCK_LIST_TRUNCATED`）は、照合の前にも、strictの下の限定フォールバックの前にも、途中までの定義を返さずに`RecordError`（`Block definition list truncated`）で拒否する（#117。jwwkitが読めなかったときは、その理由を文に添え、元の例外を`__cause__`に残す）。要素の一覧（診断`ENTITY_LIST_TRUNCATED`、`Entity list truncated`）と、v700の同梱の画像の区間（診断`IMAGE_LIST_TRUNCATED`、ezjwwでは重さwarning、`Image list truncated`）を最後まで読めなかった場合も、同じ所・同じ形で拒否する（#124。前は限定フォールバックで、途中までの結果を診断付きで返していた）。2つ以上あるときは、要素、定義、画像の順で最初のものの理由で拒否する。ただし、jwwkit自身の読取りがクラスの版の理由（`Unsupported class schema`）で止まるときと、strict以外（`rebro_schema0`）で止まるときは、今までどおりjwwkitの理由で拒否する。明示schema_profile="rebro_schema0"は観測済みのクラス（v600は3クラス、v700は点・ソリッドを加えた5クラス）と形に限定、失敗時のフォールバックなし。それ以外のstrict本文読込み失敗では限定フォールバックと診断を返す場合があり、診断は安全な編集保存を保証しない。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/reader/archive.py#L458)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/reader/archive.py#L459)。
 
 ### `jwf_setting_catalog`
 

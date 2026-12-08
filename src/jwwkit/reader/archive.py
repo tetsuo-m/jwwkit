@@ -440,7 +440,8 @@ def _refuse_truncated_lists(native, own_read_error=None):
     partial list of entities, definitions or images is never compared or returned. With more than one, the first
     in the order ezjww reads them (entities, definitions, images) is named. When jwwkit's own read failed, its
     reason (own_read_error) is added to the refusal."""
-    reported = {d.get('code') for d in native.get('diagnostics') or () if isinstance(d, dict)}
+    reported = {d.get('code') for d in native.get('diagnostics') or ()
+                if isinstance(d, dict) and isinstance(d.get('code'), str)}
     for code, start in ((ENTITY_LIST_TRUNCATED, f'Entity list truncated: ezjww reported {ENTITY_LIST_TRUNCATED} and '
                                                 f'read only {len(native.get("entities") or ())} entities'),
                         (BLOCK_LIST_TRUNCATED, f'Block definition list truncated: ezjww reported {BLOCK_LIST_TRUNCATED} '
