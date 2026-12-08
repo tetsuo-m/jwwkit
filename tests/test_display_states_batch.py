@@ -141,11 +141,17 @@ class DisplayStatesBatchTests(TempDirTestCase):
                 ('metadata', metadata, dict(groups={1: 'hidden', 0: 'hidden'})),
                 ('edited header', edited_header, dict(groups={2: 'hidden', 5: 2})),
                 ('edited header, later refusal', edited_header, dict(groups={2: 'hidden', 0: 'hidden'})),
-                ('unverified structure', unverified, dict(write_target=(0, 2), layers={(0, 2): 'hidden'}))]:
+                ('unverified structure', unverified, dict(write_target=(0, 2), layers={(0, 2): 'hidden'})),
+                # the read-only save path (_document_checks gives None): refused at the first change
+                ('v600 with metadata', lambda: CadDocument.open(V600, include_metadata=True),
+                 dict(groups={1: 'hidden', 0: 'hidden'}))]:
             with self.subTest(label):
                 single = self.refusal(lambda: one_by_one(opened(), **changes))
                 self.assertIsNotNone(single)
-                self.assertEqual(self.refusal(lambda: opened().set_display_states(**changes)), single)
+                document = opened()
+                before = json.dumps(document.header, sort_keys=True, default=str)
+                self.assertEqual(self.refusal(lambda: document.set_display_states(**changes)), single)
+                self.assertEqual(json.dumps(document.header, sort_keys=True, default=str), before)
 
     def test_wrong_shapes_are_refused(self):
         document = CadDocument.open(D0)
@@ -235,6 +241,42 @@ class PlanBatchTests(TempDirTestCase):
         # write_plan's dry run and execute_plan each apply the plan once.
         self.assertEqual(calls, [['set_write_target', 'set_group_state', 'set_layer_state'],
                                  ['set_layer_state', 'set_group_state']] * 2)
+
+    def test_write_target_moved_twice_in_one_run(self):
+        # Only the final state is written out: moving the write target twice (in the group, then to another
+        # group) gives the bytes of one call at a time.
+        actions = [dict(op='set_write_target', kwargs=dict(layer_group=0, layer=2)),
+                   dict(op='set_layer_state', kwargs=dict(layer_group=0, layer=0, state='hidden')),
+                   dict(op='set_write_target', kwargs=dict(layer_group=0, layer=3)),
+                   dict(op='set_layer_state', kwargs=dict(layer_group=0, layer=2, state='display_only')),
+                   dict(op='set_write_target', kwargs=dict(layer_group=1, layer=0)),
+                   dict(op='set_group_state', kwargs=dict(layer_group=0, state='display_only'))]
+        self.assert_plan_matches_single(actions, 'twice.jww')
+
+    def test_layer_none(self):
+        # CadDocument.set_layer_state(g, None, state) changes the group; set_display_states does the same.
+        single = CadDocument.open(D0)
+        single.set_layer_state(1, None, 'hidden')
+        single.set_layer_state(2, 4, 'hidden')
+        together = CadDocument.open(D0)
+        together.set_display_states(layers={(1, None): 'hidden', (2, 4): 'hidden'})
+        self.assertEqual(together.header['layer_groups'][1]['state'], 0)
+        single.save(self.folder / 'single_none.jww')
+        together.save(self.folder / 'together_none.jww')
+        self.assertEqual((self.folder / 'single_none.jww').read_bytes(), (self.folder / 'together_none.jww').read_bytes())
+        # write_plan refuses a layer of None before anything is applied, as before #121
+        actions = [dict(op='set_layer_state', kwargs=dict(layer_group=1, layer=None, state='hidden'))]
+        with self.assertRaises(ValueError):
+            self.run_plan(actions, 'none.jww')
+        self.assertFalse((self.folder / 'none.jww').exists())
+
+    def assert_plan_matches_single(self, actions, name):
+        self.run_plan(actions, name)
+        single = CadDocument.open(D0)
+        for a in actions:
+            getattr(single, a['op'])(**a['kwargs'])
+        single.save(self.folder / f'single_{name}')
+        self.assertEqual((self.folder / name).read_bytes(), (self.folder / f'single_{name}').read_bytes())
 
     def test_refused_plan_action_has_the_single_method_message(self):
         path = self.folder / 'src.jww'

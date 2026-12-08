@@ -67,7 +67,8 @@ def _change(op,kwargs):
     """Normalise one action the way its CadDocument method does, before anything is staged."""
     if op=='set_write_target':return op,(group_index(kwargs['layer_group']),group_index(kwargs['layer']))
     g=group_index(kwargs['layer_group'])
-    l=group_index(kwargs['layer']) if op=='set_layer_state' else None
+    # set_layer_state passes its layer to set_state, where None means the group (kept as it was)
+    l=group_index(kwargs['layer']) if op=='set_layer_state' and kwargs['layer'] is not None else None
     return op,(g,l,state_value(kwargs['state']))
 
 def apply_in_order(document,actions):
@@ -77,7 +78,9 @@ def apply_in_order(document,actions):
     copy after the earlier actions); if any is refused, or the final check fails, the document is unchanged.
     After each change the drawing-wide checks of the save (diagnostics, metadata, the header) run too, as the
     single method's save check would, so a drawing-wide refusal comes at the same change with the same message.
-    Writing the elements, the costly part of the check, runs once at the end.
+    Writing the elements, the costly part of the check, runs once at the end, on the final state only: an
+    intermediate state is never saved (save checks the final state too), and a run that writes the elements
+    only at an intermediate state is not refused for it (documented in docs/api_list.md).
     actions: (op, kwargs) pairs, op one of ACTIONS, kwargs with that method's keywords.
     """
     from jwwkit.model.write_target import _apply_move

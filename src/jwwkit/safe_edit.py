@@ -403,8 +403,8 @@ def _apply_edit_actions(cad,plan,*,import_results=None,operation_results=None):
     for action_index,a in enumerate(plan['actions']):
         source_positions=None
         op=a['op'];kw=copy.deepcopy(a.get('kwargs',{}));previous=len(cad.entities);before_objects=tuple(cad.entities)
-        if operation_results is None and op in display_actions and set(kw)==set(display_actions[op]):
-            pending.append((op,kw))  # write_plan allows no alias ('as') on these actions
+        if operation_results is None and op in display_actions and set(kw)==set(display_actions[op]) and 'as' not in a:
+            pending.append((op,kw))  # write_plan allows no alias ('as') on these actions; one with 'as' goes one by one
             continue
         flush()
         if op=='import_group':

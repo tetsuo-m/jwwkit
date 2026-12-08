@@ -41,7 +41,7 @@ CadDocumentの編集APIは31件が直接対応。4件は直接名が未登録で
 | CadDocument.delete_image | 直接計画対応 | CadDocumentの同名APIを呼ぶ。共通の結果の計画（schema5）は対象外。 |
 | CadDocument.replace_image | 直接計画対応 | CadDocumentの同名APIを呼ぶ。共通の結果の計画（schema5）は対象外。 |
 | CadDocument.set_write_target | 直接計画対応 | CadDocumentの同名APIを呼ぶ。共通の結果の計画（schema5）は対象外。 |
-| CadDocument.set_display_states | 直接名は計画外 | まとめて変える窓口（#121）。計画では set_write_target・set_group_state・set_layer_state を並べる。続くこの3つの動作は、計画の順のまま、まとめて当てて確かめを1回にする（拒否の条件と文は1つずつと同じ。共通の結果の計画（schema5）は1つずつ）。31件・4件の数には入れない。 |
+| CadDocument.set_display_states | 直接名は計画外 | まとめて変える窓口（#121）。計画では set_write_target・set_group_state・set_layer_state を並べる。続くこの3つの動作は、計画の順のまま、まとめて当てて確かめを1回にする（拒否の条件と文は1つずつと同じ。ただし、要素を書き出せない図面（開けるが保存できない図面）では、後ろの動作の拒否の文が先に出ることがある。共通の結果の計画（schema5）は1つずつ）。31件・4件の数には入れない。 |
 | JwwDocument.set_layer_name | 別の保存経路：計画外 | 計画は既存CadDocumentを編集する。新規テンプレート/限定旧版のオブジェクトを直接操作しない。CadDocumentの同名操作は計画対応。 |
 | JwwDocument.set_group_name | 別の保存経路：計画外 | 計画は既存CadDocumentを編集する。新規テンプレート/限定旧版のオブジェクトを直接操作しない。CadDocumentの同名操作は計画対応。 |
 | JwwDocument.set_group_scale | 別の保存経路：計画外 | 計画は既存CadDocumentを編集する。新規テンプレート/限定旧版のオブジェクトを直接操作しない。CadDocumentの同名操作は計画対応。 |
