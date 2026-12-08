@@ -176,6 +176,17 @@ class AllowTruncatedTests(unittest.TestCase):
                 archive.read_document(self.cut['in_definition'], allow_truncated=True)
         self.assertIn('stopped in block_defs', str(caught.exception))
 
+    def test_more_than_one_extra_record_in_the_list_it_stopped_in_is_refused(self):
+        def two_more(path):
+            native = read_native_document(path)
+            native['entities'] = native['entities'] + read_native_document(SAVED)['entities'][10:12]
+            return native
+
+        with patch.object(archive, 'read_native_document', two_more):
+            with self.assertRaises(RecordError) as caught:
+                archive.read_document(self.cut['in_entity'], allow_truncated=True)
+        self.assertIn('stopped in entities', str(caught.exception))
+
     def test_definitions_after_the_list_it_stopped_in_are_refused(self):
         # Stopped in the elements: ezjww cannot have read any definition.
         def with_definition(path):
@@ -208,9 +219,15 @@ class AllowTruncatedTests(unittest.TestCase):
         progress = dict(version=700, stopped_in='block_defs', block_defs=[dict(entities=[])])
         archive._check_partial(Seen, progress)                    # not refused
         self.assertEqual(Seen.noncanonical_counts, ['block_defs[1].entities'])   # restored
-        Seen.noncanonical_counts = ['block_defs[1].entities', 'block_defs[7].entities', 'entities']
-        with self.assertRaises(RecordError):                      # a form outside the definitions read
-            archive._check_partial(Seen, dict(progress, block_defs=[dict(entities=[])] * 2))
+        two = dict(progress, block_defs=[dict(entities=[])] * 2)
+        # the forms of the definitions read completely are counted: all of them alike is accepted ...
+        Seen.noncanonical_counts = ['block_defs[0].entities', 'block_defs[1].entities', 'block_defs[7].entities']
+        archive._check_partial(Seen, two)
+        # ... and a mix of forms among them is refused, as for a whole drawing
+        Seen.noncanonical_counts = ['block_defs[1].entities', 'block_defs[7].entities']
+        with self.assertRaises(RecordError) as caught:
+            archive._check_partial(Seen, two)
+        self.assertIn(archive.MIXED_DEFINITION_COUNT_MESSAGE, str(caught.exception))
 
     def test_a_mismatch_with_ezjww_is_refused(self):
         def changed(path):

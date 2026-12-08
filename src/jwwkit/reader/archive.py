@@ -587,13 +587,15 @@ def _truncated_result(native, progress, exc, file_bytes):
                           'so the drawing is refused even with allow_truncated') from exc
     entities, definitions = progress.get('entities', []), progress.get('block_defs', [])
     # A list jwwkit read to its end must have the same count in ezjww's result (as in the cross-check); only the
-    # list it stopped in may be longer there (the record that was cut), and none after it may have started.
+    # list it stopped in may be longer there, by the one record that was cut, and none after it may have started.
+    # (On the 68 cut samples that are returned, ezjww's list was never more than one record longer.)
     expected = dict(entities=('at_least' if stopped_in == 'entities' else 'equal'),
                     block_defs=('none' if stopped_in == 'entities' else
                                 'at_least' if stopped_in == 'block_defs' else 'equal'))
     for key, have in (('entities', len(entities)), ('block_defs', len(definitions))):
         returned, rule = len(native[key]), expected[key]
-        if (returned < have or (rule == 'equal' and returned != have) or (rule == 'none' and returned)):
+        if (returned < have or (rule == 'equal' and returned != have) or (rule == 'none' and returned)
+                or (rule == 'at_least' and returned > have + 1)):
             raise RecordError(f'File truncated: ezjww returned {returned} {key} where jwwkit read {have} completely '
                               f'(stopped in {stopped_in}), so the drawing is refused') from exc
     names = native['block_def_names']
