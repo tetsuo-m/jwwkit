@@ -5,6 +5,7 @@ ezjww 0.7.14 は全部の定義を返すので、jwwkit はそのまま照合し
 - ezjww がまた定義を返さなくなったら、test_ezjww_returns_every_definition_above_10000 が落ちる。
 - ezjww が定義を 0 個で返し、jwwkit が数えたときは、数に関係なく専用の文言で拒否する（見張り）。
 - ezjww が定義の一覧を最後まで読めなかった（BLOCK_LIST_TRUNCATED）ときは、照合の前と、限定の読取りで返す前に拒否する。
+  要素の一覧（ENTITY_LIST_TRUNCATED）と同梱の画像の区間（IMAGE_LIST_TRUNCATED）も同じ（#124。同梱の見本を切った図面）。
   jwwkit 自身の読取りがクラスの版の理由で止まる図面は、jwwkit の理由のまま（test_v600_schema700 のクラスの版のまざり）。
   それ以外で jwwkit が読めないときは、切断の理由で拒否し、jwwkit の理由を文に添える。
 """
@@ -18,10 +19,13 @@ from jwwkit import CadDocument, JwwDocument
 from jwwkit._ezjww_adapter import read_native_document
 from jwwkit.line_document import Line
 from jwwkit.reader import archive
-from jwwkit.reader.archive import BLOCK_LIST_TRUNCATED, RecordError
+from jwwkit.reader.archive import BLOCK_LIST_TRUNCATED, ENTITY_LIST_TRUNCATED, IMAGE_LIST_TRUNCATED, RecordError
 
 WATCH_MESSAGE = 'ezjww returned no block definitions'
 TRUNCATED_MESSAGE = 'Block definition list truncated'
+ENTITY_MESSAGE = 'Entity list truncated'
+IMAGE_MESSAGE = 'Image list truncated'
+FIXTURES = Path(__file__).resolve().parent / 'fixtures'
 GENERIC_MESSAGE = 'Native/raw record count mismatch'
 
 
@@ -253,15 +257,121 @@ class TruncatedBlockListTests(unittest.TestCase):
                     self.assertIn(TRUNCATED_MESSAGE, str(caught.exception))
 
     def test_other_diagnostics_are_not_refused_here(self):
+        # IMAGE_LIST_TRUNCATED was the example here until #124 refused it too; another code takes its place.
         def reported(path):
             native = read_native_document(path)
-            native['diagnostics'].append({'code': 'IMAGE_LIST_TRUNCATED', 'severity': 'error', 'message': 'test',
+            native['diagnostics'].append({'code': 'CP932_DECODE_REPLACED', 'severity': 'error', 'message': 'test',
                                           'action': 'skipped', 'details': {}})
             return native
 
         with patch.object(archive, 'read_native_document', reported):
             result = archive.read_document(self.whole)
         self.assertEqual(len(result['block_defs']), 40)
+
+
+class TruncatedEntityAndImageListTests(unittest.TestCase):
+    """ezjww 0.7.14 の ENTITY_LIST_TRUNCATED（要素の一覧）と IMAGE_LIST_TRUNCATED（同梱の画像の区間）（#124）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = Path(tempfile.mkdtemp(prefix='jwwkit-lists-'))
+        source = FIXTURES / 'jwcad_saved' / 'jwcad10036_save_v700.jww'
+        # spans give each entity's record as file offsets (base_offset to end): cut in the middle of the 11th
+        span = archive.read_records(source)['spans'][10]
+        data = source.read_bytes()
+        cls.source = source
+        cls.cut_entities = cls.folder / 'entities.jww'
+        cls.cut_entities.write_bytes(data[:(span['base_offset'] + span['end']) // 2])
+        cls.images_source = FIXTURES / 'jwcad_images' / 'a1.jww'
+        tail = archive.read_records(cls.images_source)['tail_offset']   # the image archive starts here
+        data = cls.images_source.read_bytes()
+        cls.cut_images = cls.folder / 'images.jww'
+        cls.cut_images.write_bytes(data[:(tail + len(data)) // 2])
+        cls.cases = ((cls.cut_entities, ENTITY_LIST_TRUNCATED, ENTITY_MESSAGE),
+                     (cls.cut_images, IMAGE_LIST_TRUNCATED, IMAGE_MESSAGE))
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.folder, ignore_errors=True)
+
+    def test_ezjww_reports_the_cut_lists(self):
+        # If ezjww renames or drops a diagnostic, or changes what it returns with it, this fails: then review the
+        # refusals below and docs/ezjww_adapter_contract.md.
+        for path, code, _ in self.cases:
+            with self.subTest(code=code):
+                self.assertIn(code, codes(read_native_document(path)))
+        whole = read_native_document(self.source)
+        cut = read_native_document(self.cut_entities)
+        self.assertEqual(len(cut['entities']), 10)                   # the entities before the cut one
+        self.assertEqual((len(whole['block_defs']), len(cut['block_defs'])), (1, 0))   # definitions not read
+        whole = read_native_document(self.images_source)
+        cut = read_native_document(self.cut_images)
+        self.assertEqual((len(cut['entities']), len(cut['block_defs'])),
+                         (len(whole['entities']), len(whole['block_defs'])))  # the drawing itself is complete
+
+    def test_read_document_refuses_the_cut_drawing_with_jwwkit_reason(self):
+        # Before #124 the limited read returned ezjww's partial result with the diagnostic.
+        for path, code, message in self.cases:
+            with self.subTest(code=code):
+                before = path.read_bytes()
+                with self.assertRaises(RecordError) as own:
+                    archive.read_records(path)
+                with self.assertRaises(RecordError) as caught:
+                    archive.read_document(path)
+                self.assertTrue(str(caught.exception).startswith(message))
+                self.assertIn(code, str(caught.exception))
+                self.assertIn(f'jwwkit could not read it either: {own.exception}', str(caught.exception))
+                self.assertIsInstance(caught.exception.__cause__, RecordError)
+                self.assertEqual(path.read_bytes(), before)
+
+    def test_class_schema_and_other_profile_reasons_win(self):
+        reason = 'Unsupported class schema: 600, class=CDataSen'
+        for path, code, message in self.cases:
+            with self.subTest(code=code):
+                with patch.object(archive, 'read_records', side_effect=RecordError(reason)):
+                    with self.assertRaises(RecordError) as caught:
+                        archive.read_document(path)
+                self.assertEqual(str(caught.exception), reason)
+                with self.assertRaises(RecordError) as caught:
+                    archive.read_document(path, schema_profile='rebro_schema0')
+                self.assertNotIn(message, str(caught.exception))
+
+    def test_open_refuses_with_its_own_reason(self):
+        for path, code, message in self.cases:
+            with self.subTest(code=code):
+                with self.assertRaises(RecordError) as caught:
+                    CadDocument.open(path)
+                self.assertNotIn(message, str(caught.exception))
+
+    def test_diagnostics_are_refused_even_when_jwwkit_reads_the_whole_drawing(self):
+        # The refusal comes from ezjww's diagnostic itself, before the cross-check, on either entrance; with more
+        # than one, the first in reading order (entities, definitions, images) is named.
+        for added, message in (((ENTITY_LIST_TRUNCATED,), ENTITY_MESSAGE), ((IMAGE_LIST_TRUNCATED,), IMAGE_MESSAGE),
+                               ((IMAGE_LIST_TRUNCATED, BLOCK_LIST_TRUNCATED), TRUNCATED_MESSAGE),
+                               ((IMAGE_LIST_TRUNCATED, BLOCK_LIST_TRUNCATED, ENTITY_LIST_TRUNCATED), ENTITY_MESSAGE)):
+            def reported(path, added=added):
+                native = read_native_document(path)
+                for code in added:
+                    native['diagnostics'].append({'code': code, 'severity': 'error', 'message': 'test',
+                                                  'action': 'skipped', 'details': {}})
+                return native
+
+            with patch.object(archive, 'read_native_document', reported):
+                for read in (archive.read_document, CadDocument.open):
+                    with self.subTest(added=added, read=read.__qualname__):
+                        with self.assertRaises(RecordError) as caught:
+                            read(self.images_source)
+                        self.assertTrue(str(caught.exception).startswith(message))
+                        self.assertNotIn('jwwkit could not read it either', str(caught.exception))
+
+    def test_check_folder_names_the_cut_list(self):
+        from jwwkit._commands import check_folder
+        for path, code, message in self.cases:
+            with self.subTest(code=code):
+                with self.assertRaises(RecordError) as caught:
+                    archive.read_document(path)
+                self.assertEqual(check_folder.reason_of(str(caught.exception)), check_folder.reason_of(message))
+                self.assertNotEqual(check_folder.reason_of(message), 'その他の拒否')
 
 
 if __name__ == '__main__':

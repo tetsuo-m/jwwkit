@@ -25,11 +25,16 @@ REBRO_SCHEMA0_TYPES = {600: ('LINE', 'CIRCLE', 'ARC', 'TEXT'),
 REBRO_SCHEMA0_HINT = ('; schema=0: explicit schema_profile="rebro_schema0" permits only observed '
                       'v600 CDataSen/CDataEnko/CDataMoji and v700 CDataSen/CDataEnko/CDataMoji/CDataTen/CDataSolid '
                       '(read-only)')
-# ezjww 0.7.14 diagnostic (severity error): the block definition list could not be read to the end, and
-# only the definitions before that point are returned. Such a result is refused before the cross-check and before
-# read_document's limited read returns it (#117). jwwkit's own read runs first: its class schema reasons (and
-# any failure outside the strict profile) are raised as before; other strict failures are named in the refusal.
+# ezjww 0.7.14 diagnostics for a list it could not read to the end: the main entity list (severity error;
+# the entities before that point are kept and no block definitions are read), the block definition list (error;
+# the definitions before that point are kept) and the v700 image archive after it (warning; the images before
+# that point are kept). Such a result is refused before the cross-check and before read_document's limited read
+# returns it (#117 for the definitions, #124 for the entities and images). jwwkit's own read runs first: its class
+# schema reasons (and any failure outside the strict profile) are raised as before; other strict failures are
+# named in the refusal.
+ENTITY_LIST_TRUNCATED = 'ENTITY_LIST_TRUNCATED'
 BLOCK_LIST_TRUNCATED = 'BLOCK_LIST_TRUNCATED'
+IMAGE_LIST_TRUNCATED = 'IMAGE_LIST_TRUNCATED'
 # (file version, class schema) pairs accepted besides schema == version.
 # (600, 700): Jw_cad 10.03.6 saving in the v6 format writes every class
 # declaration with schema 700; the record layout still follows version 600.
@@ -428,17 +433,24 @@ def read_entity_sequences(c, version):
     return entities, definitions, spans
 
 
-def _refuse_truncated_block_list(native, own_read_error=None):
-    """Refuse ezjww's result when it reports a block definition list it could not read to the end (#117).
+def _refuse_truncated_lists(native, own_read_error=None):
+    """Refuse ezjww's result when it reports a list it could not read to the end (#117, #124).
 
     Called after jwwkit's own read and before the cross-check or read_document's limited read, so that a
-    partial list of definitions is never compared or returned. When jwwkit's own read failed, its reason
-    (own_read_error) is added to the refusal."""
-    for diagnostic in native.get('diagnostics') or ():
-        if isinstance(diagnostic, dict) and diagnostic.get('code') == BLOCK_LIST_TRUNCATED:
+    partial list of entities, definitions or images is never compared or returned. With more than one, the first
+    in the order ezjww reads them (entities, definitions, images) is named. When jwwkit's own read failed, its
+    reason (own_read_error) is added to the refusal."""
+    reported = {d.get('code') for d in native.get('diagnostics') or ()
+                if isinstance(d, dict) and isinstance(d.get('code'), str)}
+    for code, start in ((ENTITY_LIST_TRUNCATED, f'Entity list truncated: ezjww reported {ENTITY_LIST_TRUNCATED} and '
+                                                f'read only {len(native.get("entities") or ())} entities'),
+                        (BLOCK_LIST_TRUNCATED, f'Block definition list truncated: ezjww reported {BLOCK_LIST_TRUNCATED} '
+                                               f'and read only {len(native.get("block_defs") or ())} definitions'),
+                        (IMAGE_LIST_TRUNCATED, f'Image list truncated: ezjww reported {IMAGE_LIST_TRUNCATED} and could '
+                                               f'not read the embedded images to the end')):
+        if code in reported:
             raise RecordError(
-                f'Block definition list truncated: ezjww reported {BLOCK_LIST_TRUNCATED} and read only '
-                f'{len(native.get("block_defs") or ())} definitions, so the drawing is refused'
+                f'{start}, so the drawing is refused'
                 + (f'; jwwkit could not read it either: {own_read_error}' if own_read_error else '')
             ) from own_read_error
     return native
@@ -452,7 +464,7 @@ def read_document(path, *, schema_profile='strict'):
     except (RecordError, UnicodeError, struct.error) as exc:
         if schema_profile != 'strict' or 'Unsupported class schema' in str(exc):
             raise
-        _refuse_truncated_block_list(native, exc)
+        _refuse_truncated_lists(native, exc)
         # Basic/native read compatibility is retained; copying lossy text is
         # blocked by the existing save diagnostic check.
         def has_text(items):
@@ -460,7 +472,7 @@ def read_document(path, *, schema_profile='strict'):
         if has_text(native['entities']) or any(has_text(d['entities']) for d in native['block_defs']):
             native['diagnostics'].append(f'Exact text/embedded attributes unverified: {exc}')
         return native
-    return _cross_check(_refuse_truncated_block_list(native), raw)
+    return _cross_check(_refuse_truncated_lists(native), raw)
 
 
 def _read_document_with(path, raw):
@@ -469,7 +481,7 @@ def _read_document_with(path, raw):
     CadDocument.open passes the read it made for the re-serialisation check, so the cross-check
     runs on exactly the records it keeps as the source snapshot. ezjww still reads the file.
     """
-    return _cross_check(_refuse_truncated_block_list(read_native_document(path)), raw)
+    return _cross_check(_refuse_truncated_lists(read_native_document(path)), raw)
 
 
 def _cross_check(native, raw):

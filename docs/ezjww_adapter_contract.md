@@ -26,7 +26,7 @@
   - 例：0.7.13は、ヘッダーの線種の表のSXFの名前がCP932として正しくないとき `header.line_types.sxf[n].name` の警告を出す。表を取り除くので、この警告も取り除く。レイヤ名の警告（`header.layer_groups[…]…`）は0.2.13と同じく残る。
   - 要素の中の欄（文字の`image`、寸法の中の`base`）を指す診断は、`entities[n]…`・`block_defs[n].entities[m]…` の形のものを取り除く。ただし、手元の図面（作者の手元にある、非公開の図面）の全件で見た要素の診断の場所は `entity.text.content` の形（番号なし）で、取り除いた欄を指すものは0件だった。この形の条件は念のためのもので、実物では確かめていない。
 - 欄の名前は公開の見本で調べ、手元の図面の全件でもほかに増えた欄がないことを確かめた（Issue #46）。例外は診断の中の欄で、0.7.13だけが出す同梱の画像の読取りの診断（場所の欄なし）が2件の図面にあった。どちらもjwwkitが拒否するクラスの版0の図面で、利用者には見えない。
-- 場所の欄がない診断（0.7.13の`IMAGE_LIST_TRUNCATED`など）は取り除かない。jwwkitが読める図面で出ると`CadDocument.diagnostics`に増え、`CadDocument`の保存（`header.`のCP932の警告のほかは診断があると止める）・テンプレート・`LegacyDocument`の保存が止まる。拒否の側に倒れる変化で、手元の図面の全件では0件だった。
+- 場所の欄がない診断は取り除かない。jwwkitが読める図面で出ると`CadDocument.diagnostics`に増え、`CadDocument`の保存（`header.`のCP932の警告のほかは診断があると止める）・テンプレート・`LegacyDocument`の保存が止まる。拒否の側に倒れる変化で、手元の図面の全件では0件だった。0.7.13の`IMAGE_LIST_TRUNCATED`もこの例だったが、Issue #124からは、診断に増やさずに開く時点で拒否する（下の「要素の一覧と画像の区間の切断」）。
 - これ以外の知らない欄が増えたときは、捨てずに残す。公開試験の欄の名前の比べで気づける。
 - 取り除いた後も、jwwkitが読めずezjwwが読めた図面では、`read_document()`の限定の読取りが返す要素が0.2.13と違うことがある。0.7.13が前より多く読めるためで、取り除きの対象ではない。
 
@@ -79,6 +79,8 @@ nameはnativeの復号/表示用代替名を含むことがある。原保存名
 ブロック定義の数：ezjww 0.7.13までは、定義が10,000個を超える図面で`block_defs`を空のlistで返し、diagnosticsも出さなかった（0.2.13と0.7.13で確認。ezjww側のIssue #17）。0.7.14は全部の定義を返す（合成の図面の10,001・12,000・20,000個と、手元の図面の全件で確かめた。Issue #117）。独自wrapperは見張りとして、図面直下の照合の後、定義の照合の直前に「native定義0個かつraw定義が1個以上」を見分け、数に関係なく`RecordError`（`ezjww returned no block definitions`）で拒否する。nativeの定義を補ったり照合を外したりはしない。nativeが1個以上返して数が違うときは、従来の`Native/raw record count mismatch`のまま。公開試験`tests/test_block_definition_limit.py`は、ezjwwが10,000個を超える定義をまた返さなくなると落ちる。
 
 定義の一覧の切断：ezjww 0.7.14は、定義の一覧を最後まで読めないとき、読めた所までの定義と、診断`BLOCK_LIST_TRUNCATED`（severity error）を返す。`read_document()`と`CadDocument.open`は、jwwkit自身の本文の読取りの後、照合の前に、この診断があれば`RecordError`（`Block definition list truncated`）で拒否する。jwwkitが読めずに`read_document()`の限定の読取りへ進むときも、ezjwwの結果を返す前に同じく拒否する（Issue #117）。途中までの定義を、照合にも限定の読取りにも渡さないため。jwwkit自身の読取りが、クラスの版の理由（まざりなど）で止まるときと、strict以外の読み方で止まるときは、今までどおりjwwkitの理由のまま拒否する。それ以外のstrictの読取りの失敗では、この切断の理由で拒否し、jwwkitが止まった理由を文に添える。窓口（adapter）は判断をしないので、この拒否は窓口ではなく`reader/archive.py`で行う。
+
+要素の一覧と画像の区間の切断：ezjww 0.7.14は、要素の一覧を最後まで読めないとき、読めた所までの要素と、診断`ENTITY_LIST_TRUNCATED`（severity error）を返し、定義は読まない。v700の同梱の画像の区間を最後まで読めないときは、要素と定義を全部と、診断`IMAGE_LIST_TRUNCATED`（severity warning）を返す。どちらも、上の定義の一覧と同じ所・同じ順番で拒否する（`Entity list truncated`・`Image list truncated`。Issue #124）。#124の前は、jwwkitが読めない図面で`read_document()`の限定の読取りが、この結果を診断付きでそのまま返していた（同梱の見本を切った図面で、要素の一覧の19個、画像の区間の21個）。1つの結果に2つ以上あるときは、ezjwwが読む順（要素、定義、画像）で最初のものの理由で拒否する。
 
 ### 設定・参照検証・診断
 
