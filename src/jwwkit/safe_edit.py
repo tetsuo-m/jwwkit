@@ -387,6 +387,13 @@ def _apply_edit_actions(cad,plan,*,import_results=None,operation_results=None):
                     _require(len(matches)==1,'New entity alias no longer available');result+=matches
             else:result+=selection([value])
         return result
+    # #121: without per-action result records, a run of display-state / write-target actions is applied in plan
+    # order on one staged copy and checked once (the same checks and messages as one call per action).
+    from jwwkit.model.display_state import ACTIONS as display_actions,apply_in_order
+    pending=[]
+    def flush():
+        if pending:
+            apply_in_order(cad,list(pending));pending.clear()
     def invoke(name,/,*args,**kwargs):
         if operation_results is None:return getattr(cad,name)(*args,**kwargs)
         from jwwkit._edit_result_core import apply_method
@@ -396,6 +403,10 @@ def _apply_edit_actions(cad,plan,*,import_results=None,operation_results=None):
     for action_index,a in enumerate(plan['actions']):
         source_positions=None
         op=a['op'];kw=copy.deepcopy(a.get('kwargs',{}));previous=len(cad.entities);before_objects=tuple(cad.entities)
+        if operation_results is None and op in display_actions and set(kw)==set(display_actions[op]) and 'as' not in a:
+            pending.append((op,kw))  # write_plan allows no alias ('as') on these actions; one with 'as' goes one by one
+            continue
+        flush()
         if op=='import_group':
             imported=invoke('import_group',**kw)
             if import_results is not None:import_results.append(dict(action_index=action_index,receipt=imported))
@@ -454,6 +465,7 @@ def _apply_edit_actions(cad,plan,*,import_results=None,operation_results=None):
                 positions=[i for i,e in enumerate(before_objects) if any(e is o for o in objects)]
                 if positions:aliases[name]=[cad.entities[i] for i in positions]
         if 'as' in a and op!='add_block_definition':aliases[a['as']]=list(cad.entities[previous:])
+    flush()
     return alignment_results
 
 def execute_plan(plan_path,*,approved_sha256):

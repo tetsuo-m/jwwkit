@@ -26,21 +26,89 @@ def get_state(document,layer_group,layer=None):
         effective_editable=parent['editable'] and result['editable'])
     return result
 
-def set_state(document,layer_group,state,layer=None):
-    g=group_index(layer_group);l=None if layer is None else group_index(layer)
-    value=state_value(state);group=document.header['layer_groups'][g]
+def _stage(document):
+    """A copy whose header and edit records can change without touching the document (#121)."""
+    staged=copy.copy(document);staged.header=copy.deepcopy(document.header)
+    staged._state_edits=dict(document._state_edits)
+    return staged
+
+def _commit(document,staged):
+    """Check the staged document the way save does, once, then keep its header and edit records."""
+    from jwwkit.writer.preserved import _document_bytes
+    _document_bytes(staged)
+    document.header=staged.header;document._state_edits=staged._state_edits
+    document._write_moves=staged._write_moves
+
+def _apply_state(staged,g,l,value):
+    """One display-state change on the staged copy, with the checks of set_state; False if nothing changes."""
+    group=staged.header['layer_groups'][g]
     record=group if l is None else group['layers'][l]
     old=state_value(record['state'])
-    if old==value:return
+    if old==value:return False
     if old==3 or value==3:
         raise ValueError('Writing-group/layer selection cannot be changed by display-state API')
     if group['protect'] or record['protect']:
         raise ValueError('Protected group/layer display changes are unverified')
-    staged=copy.copy(document);staged.header=copy.deepcopy(document.header)
-    staged._state_edits=dict(document._state_edits);staged._state_edits[g,l]=value
-    target=staged.header['layer_groups'][g]
-    if l is not None:target=target['layers'][l]
-    target['state']=value
-    from jwwkit.writer.preserved import _document_bytes
-    _document_bytes(staged)
-    document.header=staged.header;document._state_edits=staged._state_edits
+    staged._state_edits[g,l]=value
+    record['state']=value
+    return True
+
+def set_state(document,layer_group,state,layer=None):
+    g=group_index(layer_group);l=None if layer is None else group_index(layer)
+    value=state_value(state)
+    staged=_stage(document)
+    if _apply_state(staged,g,l,value):_commit(document,staged)
+
+# Plan actions that apply_in_order takes (#121), with the keywords of the CadDocument methods.
+ACTIONS={'set_group_state':('layer_group','state'),'set_layer_state':('layer_group','layer','state'),
+         'set_write_target':('layer_group','layer')}
+
+def _change(op,kwargs):
+    """Normalise one action the way its CadDocument method does, before anything is staged."""
+    if op=='set_write_target':return op,(group_index(kwargs['layer_group']),group_index(kwargs['layer']))
+    g=group_index(kwargs['layer_group'])
+    # set_layer_state passes its layer to set_state, where None means the group (kept as it was)
+    l=group_index(kwargs['layer']) if op=='set_layer_state' and kwargs['layer'] is not None else None
+    return op,(g,l,state_value(kwargs['state']))
+
+def apply_in_order(document,actions):
+    """Apply display-state and write-target actions in the given order on one staged copy and check it once.
+
+    Each action is refused exactly as its CadDocument method refuses it (the same checks, run on the staged
+    copy after the earlier actions); if any is refused, or the final check fails, the document is unchanged.
+    After each change the drawing-wide checks of the save (diagnostics, metadata, the header) run too, as the
+    single method's save check would, so a drawing-wide refusal comes at the same change with the same message.
+    Writing the elements, the costly part of the check, runs once at the end, on the final state only: an
+    intermediate state is never saved (save checks the final state too), and a run that writes the elements
+    only at an intermediate state is not refused for it (documented in docs/api_list.md).
+    actions: (op, kwargs) pairs, op one of ACTIONS, kwargs with that method's keywords.
+    """
+    from jwwkit.model.write_target import _apply_move
+    from jwwkit.writer.preserved import _document_bytes,_document_checks
+    document._require_editable()
+    staged=_stage(document);changed=False
+    for op,kwargs in actions:
+        op,args=_change(op,kwargs)
+        if _apply_move(staged,*args) if op=='set_write_target' else _apply_state(staged,*args):
+            changed=True
+            if _document_checks(staged) is None:
+                _document_bytes(staged)   # the read-only save path refuses edits now, as a single call would
+    if changed:_commit(document,staged)
+
+def set_display_states(document,write_target=None,groups=None,layers=None):
+    """CadDocument.set_display_states: the write target first, then groups, then layers (#121)."""
+    if write_target is not None and (type(write_target) is not tuple or len(write_target)!=2):
+        raise TypeError('write_target must be a (layer_group, layer) tuple')
+    for name,value in (('groups',groups),('layers',layers)):
+        if value is not None and not isinstance(value,dict):
+            raise TypeError(f'{name} must be a dict')
+    actions=[]
+    if write_target is not None:
+        actions.append(('set_write_target',dict(layer_group=write_target[0],layer=write_target[1])))
+    for g,state in (groups or {}).items():
+        actions.append(('set_group_state',dict(layer_group=g,state=state)))
+    for key,state in (layers or {}).items():
+        if type(key) is not tuple or len(key)!=2:
+            raise TypeError('layers keys must be (layer_group, layer) tuples')
+        actions.append(('set_layer_state',dict(layer_group=key[0],layer=key[1],state=state)))
+    apply_in_order(document,actions)

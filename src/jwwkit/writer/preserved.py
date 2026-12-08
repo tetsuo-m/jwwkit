@@ -243,8 +243,12 @@ def validate_records(records, originals, label, defined_numbers):
             raise ValueError(f'未解決ブロック参照: element={location}, def_number={record["def_number"]}')
 
 
-def _document_bytes(document):
-    """Validate a complete candidate in memory without creating an output file."""
+def _document_checks(document):
+    """The drawing-wide checks of _document_bytes, before any element is written (#121).
+
+    Returns the header the edits should give, or None when the drawing is saved by the read-only path.
+    set_display_states runs them after each change, so a drawing-wide refusal comes at the same change,
+    with the same message, as with one call per change; the rest of _document_bytes runs once at the end."""
     if document._source_bytes is None or document._source_records is None:
         raise ValueError("原ファイルの保存用スナップショットがありません")
     blocking = []
@@ -260,10 +264,10 @@ def _document_bytes(document):
         raise ValueError(f"未確認の構造があるため保存できません: {document.diagnostics}")
     if (document._source_records.get('schema_profile') == 'rebro_schema0'
             or is_read_only_version(document._source_records['version'])):
-        return _readonly_bytes(document)
+        return None
     if keeps_class_declarations(document._source_records) and document.includes_metadata:
         # (600, 700) opened with include_metadata=True: unedited save-as only (as in #11).
-        return _readonly_bytes(document)
+        return None
     if document.includes_metadata:
         raise ValueError("Metadata-inclusive editing is not supported")
     expected_header = copy.deepcopy(document._source_header)
@@ -284,6 +288,14 @@ def _document_bytes(document):
             expected_header['layer_groups'][slot - 256]['name'] = name
     if document.header != expected_header or document.version != document._source_records["version"]:
         raise ValueError("生ヘッダー保持方式ではヘッダーの直接編集に対応しません")
+    return expected_header
+
+
+def _document_bytes(document):
+    """Validate a complete candidate in memory without creating an output file."""
+    expected_header = _document_checks(document)
+    if expected_header is None:
+        return _readonly_bytes(document)
     original = document._source_records
     # 公開番号ではなく原要素番号で再配置する。削除してもメタデータを前後させない。
     metadata = set(document._source_metadata_indices)
