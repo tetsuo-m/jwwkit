@@ -48,6 +48,8 @@
   - すでに ezjww 0.7.13 を入れている環境では、jwwkit を入れると ezjww が 0.7.14 に上がります。0.7.15 以上を入れている環境では 0.7.14 に下がり、ほかの用途で 0.7.15 以上が要る環境では、一緒に入れられません。
 - **`read_document()` の限定の読取りを変えました**（Issue #127）。jwwkit が読めない図面で、ezjww の結果を照合せずに返す道です。
   - ファイルが途中で終わっている図面（jwwkit が読む途中でファイルの終わりに来た図面）は、返さずに拒否します（`RecordError`、`File truncated: jwwkit could not read the file to the end (<理由>), so the drawing is refused`）。前は、ezjww が切れた所まで読んだ結果を返していました（文字のある図面は診断付き、ない図面は診断なし）。`CadDocument.open()` は、前からこれらを拒否しています。
+    - 見分けは、jwwkit が「残りのバイトより長く読もうとした」ことによります。そのため、ファイルは切れていなくても、長さの欄が壊れていてファイルの終わりを超える図面も、同じ文で拒否します。
+    - 切れた図面でも、要素の個数の欄や同梱の画像の枚数の欄の確かめ（`Sequence count exceeds remaining record-tag capacity`・`image count exceeds the remaining bytes`）で止まったものは、この拒否に入らず、下の診断を付けて返ります（同梱の見本と合成の図面を切った 171 個では、こうして返るものは 0 個でした）。
   - ほかの理由で返すときは、文字の有無に関係なく、いつも診断を付けます。文字・寸法があるときの文は今までと同じ（`Exact text/embedded attributes unverified: <理由>`）で、ないときは `jwwkit could not verify the drawing: <理由>` です。
 
 ## [0.6.1] - 2026-12-01
