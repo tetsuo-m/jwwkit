@@ -123,6 +123,16 @@ class Record(dict):
     source_strings = None
 
 
+def _truncated_record(pos, *, file_ended):
+    """The cursor's error, marked when the data ends before the record does (#127).
+
+    Built here rather than in Cursor.take, so that take's frame holds no reference to the error (that would be a
+    reference cycle keeping the cursor and the file's bytes alive until the cyclic collector runs, #29)."""
+    exc = RecordError(f'Truncated record at {pos}')
+    exc.file_ended = file_ended
+    return exc
+
+
 class Cursor:
     def __init__(self, data):
         self.data, self.pos = data, 0
@@ -130,9 +140,7 @@ class Cursor:
 
     def take(self, n):
         if n < 0 or self.pos + n > len(self.data):
-            exc = RecordError(f'Truncated record at {self.pos}')
-            exc.file_ended = n >= 0      # the data ends before this record does (#127)
-            raise exc
+            raise _truncated_record(self.pos, file_ended=n >= 0)
         b = self.data[self.pos:self.pos+n]
         self.pos += n
         return b
