@@ -194,6 +194,19 @@ class AlwaysDiagnosedTests(unittest.TestCase):
         result = self.read(reason='Truncated record at 3')
         self.assertEqual(result['diagnostics'][-1], f'{TEXT_DIAGNOSTIC}Truncated record at 3')
 
+    def test_a_broken_length_that_is_not_an_early_end_is_returned(self):
+        # A negative length is a broken count, not an early end of the file: the cursor does not mark it, and the
+        # limited read returns the result with its diagnostic as before.
+        def broken(path, *, schema_profile='strict'):
+            try:
+                Cursor(b'abc').take(-1)
+            except RecordError as exc:
+                raise RecordError(f'{exc}; element=trailer; offset=0') from exc
+
+        with patch.object(archive, 'read_records', broken):
+            result = archive.read_document(self.source)
+        self.assertEqual(result['diagnostics'][-1], f'{TEXT_DIAGNOSTIC}Truncated record at 0; element=trailer; offset=0')
+
     def test_a_whole_drawing_gets_no_diagnostic(self):
         # jwwkit reads the uncut drawing: the cross-check runs and nothing is added (unchanged by #127).
         before = read_native_document(self.source)['diagnostics']

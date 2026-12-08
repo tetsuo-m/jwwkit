@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 
 from jwwkit import CadDocument, JwwDocument, Line, Text
+from jwwkit.reader import archive
 from jwwkit.reader.archive import Cursor, RecordError, read_records_bytes
 from jwwkit.writer.preserved import capture_source
 
@@ -125,6 +126,7 @@ class ReadCycleTests(unittest.TestCase):
             'truncated bytes': lambda: read_records_bytes(data[:len(data) - 40]),
             'truncated file (capture)': lambda: capture_source(broken),
             'truncated file (open)': lambda: CadDocument.open(broken),
+            'truncated file (read_document)': lambda: archive.read_document(broken),   # refused since #127
         }
         for name, function in cases.items():
             with self.subTest(case=name):
