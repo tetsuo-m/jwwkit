@@ -176,16 +176,35 @@ class AllowTruncatedTests(unittest.TestCase):
                 archive.read_document(self.cut['in_definition'], allow_truncated=True)
         self.assertIn('stopped in block_defs', str(caught.exception))
 
-    def test_more_than_one_extra_record_in_the_list_it_stopped_in_is_refused(self):
-        def two_more(path):
+    def test_an_extra_element_in_the_list_it_stopped_in_is_refused(self):
+        # ezjww's element list was never longer than jwwkit's on the cut samples (unobserved): refused.
+        def one_more(path):
             native = read_native_document(path)
-            native['entities'] = native['entities'] + read_native_document(SAVED)['entities'][10:12]
+            native['entities'] = native['entities'] + read_native_document(SAVED)['entities'][10:11]
             return native
 
-        with patch.object(archive, 'read_native_document', two_more):
+        with patch.object(archive, 'read_native_document', one_more):
             with self.assertRaises(RecordError) as caught:
                 archive.read_document(self.cut['in_entity'], allow_truncated=True)
-        self.assertIn('stopped in entities', str(caught.exception))
+        self.assertIn('ezjww returned 11 entities where jwwkit read 10 completely (stopped in entities)',
+                      str(caught.exception))
+
+    def test_definitions_one_more_is_the_cut_one_and_two_more_are_refused(self):
+        # Stopped in the definitions: ezjww's list may hold the definition that was cut (seen on the samples).
+        whole = read_native_document(SAVED)['block_defs']
+        def more(count):
+            def native(path):
+                result = read_native_document(path)
+                result['block_defs'] = (whole * 3)[:count]
+                return result
+            return native
+
+        with patch.object(archive, 'read_native_document', more(1)):
+            self.assertEqual(archive.read_document(self.cut['in_definition'], allow_truncated=True)['block_defs'], [])
+        with patch.object(archive, 'read_native_document', more(2)):
+            with self.assertRaises(RecordError) as caught:
+                archive.read_document(self.cut['in_definition'], allow_truncated=True)
+        self.assertIn('ezjww returned 2 block_defs where jwwkit read 0 completely', str(caught.exception))
 
     def test_definitions_after_the_list_it_stopped_in_are_refused(self):
         # Stopped in the elements: ezjww cannot have read any definition.
