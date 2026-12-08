@@ -1,0 +1,252 @@
+"""途中で切れた図面を、頼んだときだけ読む read_document(allow_truncated=True)（Issue #130）。
+
+- 既定（allow_truncated=False）は今のまま拒否する（#117・#124・#127）。
+- allow_truncated=True のときは、jwwkit が最後まで読み切り、ezjww の結果と一致した記録だけを返す。
+  途中で切れた記録（定義の中の要素も含む）は返さない。ezjww は、末尾の近くで切れた図面で、最後のブロック定義を
+  要素が欠けたまま診断なしで返すことがあるので、ezjww の結果をそのまま返さない。
+- 結果には、いつも truncated と truncated_at を付ける（切れていなければ False と None）。
+- ヘッダーの中で切れたもの、ezjww 自身が読めないもの、クラスの版の理由、strict 以外、照合が合わないものは、
+  allow_truncated=True でも拒否する。
+同梱の見本を切った図面と、合成の図面だけを使う。
+"""
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from jwwkit import CadDocument, JwwDocument
+from jwwkit._ezjww_adapter import read_native_document
+from jwwkit.line_document import Line
+from jwwkit.reader import archive
+from jwwkit.reader.archive import BLOCK_LIST_TRUNCATED, ENTITY_LIST_TRUNCATED, IMAGE_LIST_TRUNCATED, RecordError
+
+FIXTURES = Path(__file__).resolve().parent / 'fixtures'
+SAVED = FIXTURES / 'jwcad_saved' / 'jwcad10036_save_v700.jww'
+IMAGES = FIXTURES / 'jwcad_images' / 'a1.jww'
+AT_KEYS = {'stopped_in', 'offset', 'file_bytes', 'entities', 'block_defs', 'images', 'dropped_partial'}
+
+
+def codes(result):
+    return {d.get('code') for d in result['diagnostics'] if isinstance(d, dict)}
+
+
+class AllowTruncatedTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = Path(tempfile.mkdtemp(prefix='jwwkit-allow-truncated-'))
+        cls.whole = archive.read_document(SAVED)
+        raw = archive.read_records(SAVED)
+        data = SAVED.read_bytes()
+        span = raw['spans'][10]                                  # the 11th entity: a block reference
+        cls.cut = {}
+        for name, end in (('in_entity', (span['base_offset'] + span['end']) // 2),       # ezjww: ENTITY_LIST_TRUNCATED
+                          ('in_definition', raw['tail_offset'] - 2),                     # ezjww: no diagnostic
+                          ('in_trailer', len(data) - 1),                                 # in the image count
+                          ('in_header', raw['header_end'] // 2)):
+            path = cls.folder / f'{name}.jww'
+            path.write_bytes(data[:end])
+            cls.cut[name] = path
+        tail = archive.read_records(IMAGES)['tail_offset']
+        images = IMAGES.read_bytes()
+        cls.cut['in_images'] = cls.folder / 'in_images.jww'
+        cls.cut['in_images'].write_bytes(images[:(tail + len(images)) // 2])
+        cls.whole_images = archive.read_document(IMAGES)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.folder, ignore_errors=True)
+
+    def assert_prefix(self, result, whole):
+        k, d = len(result['entities']), len(result['block_defs'])
+        self.assertEqual(result['entities'], whole['entities'][:k])
+        self.assertEqual(result['block_defs'], whole['block_defs'][:d])
+        self.assertEqual(result['header'], whole['header'])
+        return k, d
+
+    def test_default_still_refuses(self):
+        expected = {'in_entity': 'Entity list truncated', 'in_definition': 'File truncated',
+                    'in_trailer': 'File truncated', 'in_images': 'Image list truncated'}
+        for name, start in expected.items():
+            with self.subTest(name=name):
+                with self.assertRaises(RecordError) as caught:
+                    archive.read_document(self.cut[name])
+                self.assertTrue(str(caught.exception).startswith(start), caught.exception)
+                with self.assertRaises(RecordError) as caught:
+                    archive.read_document(self.cut[name], allow_truncated=False)
+                self.assertTrue(str(caught.exception).startswith(start))
+
+    def test_whole_drawing_gets_the_two_keys(self):
+        result = archive.read_document(SAVED, allow_truncated=True)
+        self.assertIs(result['truncated'], False)
+        self.assertIsNone(result['truncated_at'])
+        self.assertEqual({k: v for k, v in result.items() if k not in ('truncated', 'truncated_at')}, self.whole)
+        self.assertNotIn('truncated', self.whole)
+
+    def test_cut_in_an_entity_returns_the_entities_before_it(self):
+        native = read_native_document(self.cut['in_entity'])
+        self.assertIn(ENTITY_LIST_TRUNCATED, codes(native))
+        result = archive.read_document(self.cut['in_entity'], allow_truncated=True)
+        k, d = self.assert_prefix(result, self.whole)
+        self.assertEqual((k, d), (10, 0))
+        self.assertIs(result['truncated'], True)
+        at = result['truncated_at']
+        self.assertEqual(set(at), AT_KEYS)
+        self.assertEqual((at['stopped_in'], at['entities'], at['block_defs'], at['images'], at['dropped_partial']),
+                         ('entities', 10, 0, 0, True))
+        self.assertEqual(at['file_bytes'], self.cut['in_entity'].stat().st_size)
+        self.assertLessEqual(at['offset'], at['file_bytes'])
+        self.assertIn(ENTITY_LIST_TRUNCATED, codes(result))                 # ezjww's diagnostic is kept
+        self.assertTrue(result['diagnostics'][-1].startswith('File truncated: '))
+        self.assertEqual(sum(result['entity_counts'].values()), 10)
+
+    def test_the_last_definition_cut_in_its_elements_is_not_returned(self):
+        # ezjww returns that definition with only part of its elements and no diagnostic.
+        native = read_native_document(self.cut['in_definition'])
+        self.assertFalse(codes(native) & {ENTITY_LIST_TRUNCATED, BLOCK_LIST_TRUNCATED, IMAGE_LIST_TRUNCATED})
+        self.assertEqual(len(native['block_defs']), 1)
+        self.assertLess(len(native['block_defs'][0]['entities']), len(self.whole['block_defs'][0]['entities']))
+        result = archive.read_document(self.cut['in_definition'], allow_truncated=True)
+        k, d = self.assert_prefix(result, self.whole)
+        self.assertEqual((k, d), (len(self.whole['entities']), 0))
+        self.assertEqual(result['truncated_at']['stopped_in'], 'block_defs')
+        self.assertIs(result['truncated_at']['dropped_partial'], True)
+        # the block reference stays, marked as unresolved; the name ezjww took from the definition is gone
+        self.assertEqual(result['validation'], dict(total_references=1, resolved_references=0,
+                                                    unresolved_def_numbers=[0], has_unresolved=True))
+        self.assertEqual(result['block_def_names'], {})
+
+    def test_cut_in_the_trailer_returns_the_whole_lists(self):
+        result = archive.read_document(self.cut['in_trailer'], allow_truncated=True)
+        self.assert_prefix(result, self.whole)
+        self.assertEqual(len(result['entities']), len(self.whole['entities']))
+        self.assertEqual(len(result['block_defs']), len(self.whole['block_defs']))
+        self.assertEqual(result['truncated_at']['stopped_in'], 'images')
+        self.assertIs(result['truncated_at']['dropped_partial'], False)
+        self.assertEqual(result['validation'], self.whole['validation'])
+        self.assertEqual(result['entity_counts'], self.whole['entity_counts'])
+        self.assertEqual(result['metadata_settings'], self.whole['metadata_settings'])
+        self.assertEqual(result['block_def_names'], self.whole['block_def_names'])
+
+    def test_cut_in_the_images(self):
+        self.assertIn(IMAGE_LIST_TRUNCATED, codes(read_native_document(self.cut['in_images'])))
+        result = archive.read_document(self.cut['in_images'], allow_truncated=True)
+        self.assert_prefix(result, self.whole_images)
+        self.assertEqual(len(result['entities']), len(self.whole_images['entities']))
+        at = result['truncated_at']
+        self.assertEqual(at['stopped_in'], 'images')
+        self.assertLess(at['images'], len(archive.read_records(IMAGES)['images']))
+
+    def test_metadata_settings_follow_the_returned_entities(self):
+        result = archive.read_document(self.cut['in_entity'], allow_truncated=True)
+        self.assertTrue(all(s['entity_index'] < len(result['entities']) for s in result['metadata_settings']))
+        self.assertEqual(result['metadata_settings'],
+                         [s for s in self.whole['metadata_settings'] if s['entity_index'] < 10])
+
+    def test_cut_in_the_header_is_refused(self):
+        # ezjww cannot read such a file either; with a result from it, jwwkit still refuses.
+        with patch.object(archive, 'read_native_document', lambda path: read_native_document(SAVED)):
+            with self.assertRaises(RecordError) as caught:
+                archive.read_document(self.cut['in_header'], allow_truncated=True)
+        self.assertTrue(str(caught.exception).startswith('File truncated in the header'))
+        self.assertIsInstance(caught.exception.__cause__, RecordError)
+        with self.assertRaises(Exception):
+            archive.read_document(self.cut['in_header'], allow_truncated=True)
+
+    def test_ezjww_with_fewer_records_is_refused(self):
+        def fewer(path):
+            native = read_native_document(path)
+            native['entities'] = native['entities'][:5]
+            return native
+
+        with patch.object(archive, 'read_native_document', fewer):
+            with self.assertRaises(RecordError) as caught:
+                archive.read_document(self.cut['in_definition'], allow_truncated=True)
+        self.assertIn('ezjww returned fewer records', str(caught.exception))
+
+    def test_a_mismatch_with_ezjww_is_refused(self):
+        def changed(path):
+            native = read_native_document(path)
+            line = next(e for e in native['entities'] if e['type'] == 'LINE')
+            line['end_x'] = line['end_x'] + 1.0
+            return native
+
+        with patch.object(archive, 'read_native_document', changed):
+            with self.assertRaises(RecordError) as caught:
+                archive.read_document(self.cut['in_definition'], allow_truncated=True)
+        self.assertIn('Native/raw', str(caught.exception))
+
+    def test_class_schema_and_other_profile_reasons_win(self):
+        reason = 'Unsupported class schema: 600, class=CDataSen'
+        with patch.object(archive, '_read_records_bytes', side_effect=RecordError(reason)):
+            with self.assertRaises(RecordError) as caught:
+                archive.read_document(self.cut['in_definition'], allow_truncated=True)
+        self.assertEqual(str(caught.exception), reason)
+        with self.assertRaises(RecordError) as own:
+            archive.read_records(self.cut['in_definition'], schema_profile='rebro_schema0')
+        with self.assertRaises(RecordError) as caught:
+            archive.read_document(self.cut['in_definition'], schema_profile='rebro_schema0', allow_truncated=True)
+        self.assertEqual(str(caught.exception), str(own.exception))
+
+    def test_other_reasons_keep_the_limited_read(self):
+        # jwwkit stops for a reason other than the end of the file: returned with the diagnostic as before.
+        with patch.object(archive, '_read_records_bytes', side_effect=RecordError('Unsupported trailer/layout')):
+            result = archive.read_document(SAVED, allow_truncated=True)
+        self.assertEqual(result['diagnostics'][-1], 'Exact text/embedded attributes unverified: Unsupported trailer/layout')
+        self.assertIs(result['truncated'], False)
+        self.assertIsNone(result['truncated_at'])
+
+    def test_open_still_refuses(self):
+        for name, path in self.cut.items():
+            with self.subTest(name=name):
+                with self.assertRaises(RecordError) as caught:
+                    CadDocument.open(path)
+                self.assertIn('Truncated record', str(caught.exception))
+
+    def test_originals_and_cut_files_are_not_changed(self):
+        before = {path: path.read_bytes() for path in self.cut.values()}
+        for path in self.cut.values():
+            try:
+                archive.read_document(path, allow_truncated=True)
+            except ValueError:                       # RecordError, or ezjww that cannot read the header
+                pass
+        self.assertEqual({path: path.read_bytes() for path in self.cut.values()}, before)
+
+
+class SyntheticDefinitionsTests(unittest.TestCase):
+    """合成の図面で、定義の一覧の中で切れたもの：読み切った定義だけを返す。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = Path(tempfile.mkdtemp(prefix='jwwkit-allow-truncated-defs-'))
+        doc = JwwDocument()
+        for number in range(40):
+            doc.add_block_definition(f'B{number}', [Line((0, 0), (1, number))], number=number)
+        cls.source = cls.folder / 'forty.jww'
+        doc.save(cls.source)
+        raw = archive.read_records(cls.source)
+        start = min(s['base_offset'] for s in raw['spans'] if s['class_name'] == 'CDataList')
+        cls.cut = cls.folder / 'cut.jww'
+        cls.cut.write_bytes(cls.source.read_bytes()[:(start + raw['tail_offset']) // 2])
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.folder, ignore_errors=True)
+
+    def test_only_definitions_read_completely(self):
+        native = read_native_document(self.cut)
+        self.assertIn(BLOCK_LIST_TRUNCATED, codes(native))
+        whole = archive.read_document(self.source)
+        result = archive.read_document(self.cut, allow_truncated=True)
+        d = len(result['block_defs'])
+        self.assertTrue(0 < d < 40)
+        self.assertLessEqual(d, len(native['block_defs']))
+        self.assertEqual(result['block_defs'], whole['block_defs'][:d])
+        self.assertEqual(result['entities'], whole['entities'])
+        self.assertEqual(sorted(result['block_def_names']), list(range(d)))
+        self.assertEqual(result['truncated_at']['stopped_in'], 'block_defs')
+        self.assertEqual(result['truncated_at']['block_defs'], d)
+
+
+if __name__ == '__main__':
+    unittest.main()

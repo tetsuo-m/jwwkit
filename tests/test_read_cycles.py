@@ -134,5 +134,14 @@ class ReadCycleTests(unittest.TestCase):
                 self.assertEqual(read_objects_left_after_rejection(function), 0)
 
 
+    def test_reading_a_truncated_file_on_request_leaves_no_cycles(self):
+        # read_document(allow_truncated=True) returns what was read before the cut (#130)
+        data = self.synthetic.read_bytes()
+        broken = self.folder / 'truncated_allowed.jww'
+        broken.write_bytes(data[:len(data) - 40])
+        self.assertTrue(archive.read_document(broken, allow_truncated=True)['truncated'])
+        self.assert_nothing_left(lambda: archive.read_document(broken, allow_truncated=True))
+
+
 if __name__ == '__main__':
     unittest.main()

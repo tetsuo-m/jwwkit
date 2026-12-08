@@ -175,15 +175,30 @@ def read_records(path, *, schema_profile='strict'):
 
 def read_records_bytes(data, *, schema_profile='strict'):
     """原バイト列の本文を読む。strict既定、限定schema0は明示指定し、位置付きで拒否する。"""
+    return _read_records_bytes(data, schema_profile)
+
+
+def _read_records_bytes(data, schema_profile, progress=None):
+    """read_records_bytes; with a progress dict (read_document(allow_truncated=True), #130), what was read
+    completely before the file ended is left in it (see _read_progress)."""
     if schema_profile not in ('strict', 'rebro_schema0'):
         raise ValueError('Unknown schema_profile; use strict or rebro_schema0')
     c = Cursor(data)
     c.schema_profile = schema_profile
     c.class_declarations = []
+    c.partial = progress
     try:
         return _read_records(c)
     except (ValueError, UnicodeError, struct.error) as exc:
+        if progress is not None and _file_ended(exc):
+            progress['offset'] = c.pos
+            try:
+                _check_partial(c, progress)
+            except RecordError as refused:
+                progress['refused'] = str(refused)
         raise RecordError(f'{exc}; element={c.context}; offset={c.pos}') from exc
+    finally:
+        c.partial = None
 
 
 def _read_records(c):
@@ -195,6 +210,8 @@ def _read_records(c):
         raise RecordError(f'Unsupported JWW version {version}: only observed v230/v300/v351/v420/v600/v700 layouts are supported')
     if version not in (600, 700) and c.schema_profile != 'strict':
         raise RecordError('rebro_schema0 applies only to v600/v700')
+    if getattr(c, 'partial', None) is not None:
+        c.partial['version'] = version
     memo = c.string(preserve_header_bytes=True)
     # Header spans follow the official Jw_cad data format description
     # (https://www.jwcad.net/jwdatafmt.txt, Jw_cad 7.02; see VERIFICATION.md).
@@ -217,18 +234,7 @@ def _read_records(c):
     c.old_extended_counts = 0
     c.noncanonical_counts = []
     entities, definitions, spans = read_entity_sequences(c, version)
-    schemas = {d['schema'] for d in c.class_declarations}
-    class_schema = version
-    if c.schema_profile == 'strict' and schemas - {version}:
-        if len(schemas) != 1:
-            raise RecordError(f'Unsupported class schema mix (mixed class schemas are unobserved): {sorted(schemas)}')
-        class_schema, = schemas
-    if version not in (600, 700):
-        if not c.class_declarations:
-            raise RecordError(f'Old version {version} without class declarations is unobserved')
-        if c.old_extended_counts and (version, class_schema) not in OLD_EXTENDED_COUNT_PAIRS:
-            raise RecordError(f'Extended sequence count unobserved for ({version}, {class_schema})')
-    count_forms = _count_forms(c, version, class_schema, definitions)
+    class_schema, count_forms = _check_sequences(c, version, definitions)
     if c.schema_profile == 'rebro_schema0':
         if definitions or any(r['type'] not in REBRO_SCHEMA0_TYPES[version] for r in entities):
             raise RecordError('Unobserved structure for rebro_schema0')
@@ -243,6 +249,8 @@ def _read_records(c):
             raise RecordError('rebro_schema0 requires exclusively schema-0 declarations')
     c.context = 'trailer'
     tail_offset = c.pos
+    if getattr(c, 'partial', None) is not None:
+        c.partial.update(stopped_in='images', open=False, images=0)
     images = read_image_trailer(c) if version == 700 else []
     if c.schema_profile == 'rebro_schema0' and images:
         raise RecordError('Images unobserved for rebro_schema0')
@@ -259,6 +267,38 @@ def _read_records(c):
         # Only drawings that use the form get the key, so the result for every other drawing is unchanged.
         result['count_forms'] = count_forms
     return result
+
+
+def _check_sequences(c, version, definitions):
+    """The checks made once both lists are read: the class schema (a mix is refused), old versions, and the
+    count forms. Returns (class_schema, count_forms). Also run on what was read before the file ended (#130)."""
+    schemas = {d['schema'] for d in c.class_declarations}
+    class_schema = version
+    if c.schema_profile == 'strict' and schemas - {version}:
+        if len(schemas) != 1:
+            raise RecordError(f'Unsupported class schema mix (mixed class schemas are unobserved): {sorted(schemas)}')
+        class_schema, = schemas
+    if version not in (600, 700):
+        if not c.class_declarations:
+            raise RecordError(f'Old version {version} without class declarations is unobserved')
+        if c.old_extended_counts and (version, class_schema) not in OLD_EXTENDED_COUNT_PAIRS:
+            raise RecordError(f'Extended sequence count unobserved for ({version}, {class_schema})')
+    return class_schema, _count_forms(c, version, class_schema, definitions)
+
+
+def _check_partial(c, progress):
+    """Run _check_sequences on what was read completely before the file ended (read_document's
+    allow_truncated, #130). A count form seen in a definition that was not read to its end is not counted."""
+    if 'version' not in progress or progress.get('stopped_in') is None:
+        return                                   # the file ended in the header: refused by read_document
+    definitions = progress.get('block_defs', [])
+    done = {f'block_defs[{index}].entities' for index in range(len(definitions))}
+    kept = c.noncanonical_counts
+    c.noncanonical_counts = [label for label in kept if not label.startswith('block_defs[') or label in done]
+    try:
+        _check_sequences(c, progress['version'], definitions)
+    finally:
+        c.noncanonical_counts = kept
 
 
 def _count_forms(c, version, class_schema, definitions):
@@ -370,6 +410,11 @@ def read_entity_sequences(c, version):
 
     def sequence(label):
         nonlocal next_index
+        # read_document(allow_truncated=True) (#130): the two lists keep what was read completely
+        progress = getattr(c, 'partial', None) if label in ('entities', 'block_defs') else None
+        if progress is not None:
+            progress.update(stopped_in=label, open=False)
+            progress[label] = []
         n, = c.unpack('<H')
         if n == 65535:
             if version not in (600,700):
@@ -388,9 +433,11 @@ def read_entity_sequences(c, version):
                 forms.append(label)
         if n > (len(c.data)-c.pos)//2:
             raise RecordError('Sequence count exceeds remaining record-tag capacity')
-        records = []
+        records = progress[label] if progress is not None else []
         for index in range(n):
             c.context = f'{label}[{index}]'
+            if progress is not None:
+                progress['open'] = True
             tag, = c.unpack('<H')
             if tag == 65535:
                 declaration_offset = c.pos - 2
@@ -431,6 +478,8 @@ def read_entity_sequences(c, version):
             if next_index >= 0x7fffffff:
                 raise RecordError('Reference table limit')
             records.append(payload(name))
+            if progress is not None:
+                progress['open'] = False
         return records
 
     try:
@@ -480,17 +529,23 @@ def _file_ended(exc):
     return False
 
 
-def read_document(path, *, schema_profile='strict'):
+def read_document(path, *, schema_profile='strict', allow_truncated=False):
     """既知本文を標準Readerと照合して文字・寸法属性を補う。未照合文字は診断を残し安全な編集保存を保証しない。
 
     jwwkit が読めない図面（strict で、クラスの版でない理由）は、ezjww の結果を照合せずに返す（限定の読取り）。
-    そのときは、いつも診断を付ける。ただし、ファイルが途中で終わっている図面は、返さずに拒否する（#127）。"""
+    そのときは、いつも診断を付ける。ただし、ファイルが途中で終わっている図面は、返さずに拒否する（#127）。
+    allow_truncated=True のときだけ、途中で終わっている図面の、jwwkit が読み切り ezjww と一致した分を返す（#130）。
+    そのときの結果には、いつも truncated と truncated_at を付ける（切れていなければ False と None）。"""
     native = read_native_document(path)
+    progress = {} if allow_truncated else None
     try:
-        raw = read_records(path, schema_profile=schema_profile)
+        raw = (read_records(path, schema_profile=schema_profile) if progress is None
+               else _read_records_bytes(Path(path).read_bytes(), schema_profile, progress))
     except (RecordError, UnicodeError, struct.error) as exc:
         if schema_profile != 'strict' or 'Unsupported class schema' in str(exc):
             raise
+        if allow_truncated and _file_ended(exc):
+            return _truncated_result(native, progress, exc, Path(path).stat().st_size)
         _refuse_truncated_lists(native, exc)
         if _file_ended(exc):
             # The file ends before jwwkit's read does: ezjww's unchecked result may be cut short (#127).
@@ -505,8 +560,59 @@ def read_document(path, *, schema_profile='strict'):
             native['diagnostics'].append(f'Exact text/embedded attributes unverified: {exc}')
         else:
             native['diagnostics'].append(f'jwwkit could not verify the drawing: {exc}')
+        if allow_truncated:
+            native.update(truncated=False, truncated_at=None)
         return native
-    return _cross_check(_refuse_truncated_lists(native), raw)
+    result = _cross_check(_refuse_truncated_lists(native), raw)
+    if allow_truncated:
+        result.update(truncated=False, truncated_at=None)
+    return result
+
+
+def _truncated_result(native, progress, exc, file_bytes):
+    """read_document(allow_truncated=True) for a file that ends before jwwkit's read does (#130).
+
+    Returns ezjww's result cut to what jwwkit read completely (the record that was cut is not returned), after
+    checking those records against ezjww's like the cross-check does; jwwkit's records are returned, as there.
+    ezjww's own result is not trusted past that point: on files cut near the end it can return the last block
+    definition with only part of its elements and no diagnostic (#130). The counts, names, references and
+    settings that ezjww derived from the whole of its result are derived again from what is returned."""
+    if 'refused' in progress:
+        raise RecordError(f'{progress["refused"]} (the file also ends early: {exc})') from exc
+    stopped_in = progress.get('stopped_in')
+    if stopped_in is None:
+        raise RecordError(f'File truncated in the header: jwwkit could not read the header to the end ({exc}), '
+                          'so the drawing is refused even with allow_truncated') from exc
+    entities, definitions = progress.get('entities', []), progress.get('block_defs', [])
+    if len(native['entities']) < len(entities) or len(native['block_defs']) < len(definitions):
+        raise RecordError(f'File truncated: ezjww returned fewer records than jwwkit read completely '
+                          f'({len(native["entities"])} < {len(entities)} entities or {len(native["block_defs"])} < '
+                          f'{len(definitions)} definitions), so the drawing is refused') from exc
+    names = native['block_def_names']
+    native['entities'] = native['entities'][:len(entities)]
+    native['block_defs'] = native['block_defs'][:len(definitions)]
+    native = _cross_check(native, dict(entities=entities, block_defs=definitions))
+    numbers = {d['number'] for d in definitions}
+    references = [e for e in entities if e['type'] == 'BLOCK']
+    references += [e for d in definitions for e in d['entities'] if e['type'] == 'BLOCK']
+    unresolved = sorted({e['def_number'] for e in references if e['def_number'] not in numbers})
+    counts = {}
+    for e in entities:
+        counts[e['type']] = counts.get(e['type'], 0) + 1
+    native.update(
+        entity_counts=counts,
+        block_def_names={number: name for number, name in names.items() if number in numbers},
+        validation=dict(total_references=len(references), resolved_references=len(references) - sum(
+            e['def_number'] not in numbers for e in references), unresolved_def_numbers=unresolved,
+            has_unresolved=bool(unresolved)),
+        metadata_settings=[s for s in native['metadata_settings'] if s['entity_index'] < len(entities)],
+        truncated=True,
+        truncated_at=dict(stopped_in=stopped_in, offset=progress['offset'], file_bytes=file_bytes,
+                          entities=len(entities), block_defs=len(definitions), images=progress.get('images', 0),
+                          dropped_partial=bool(progress.get('open'))))
+    native['diagnostics'].append(f'File truncated: jwwkit could not read the file to the end ({exc}); only what '
+                                 f'jwwkit read completely is returned (allow_truncated, stopped in {stopped_in})')
+    return native
 
 
 def _read_document_with(path, raw):
