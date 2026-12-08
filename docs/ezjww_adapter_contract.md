@@ -82,6 +82,8 @@ nameはnativeの復号/表示用代替名を含むことがある。原保存名
 
 要素の一覧と画像の区間の切断：ezjww 0.7.14は、要素の一覧を最後まで読めないとき、読めた所までの要素と、診断`ENTITY_LIST_TRUNCATED`（severity error）を返し、定義は読まない。v700の同梱の画像の区間を最後まで読めないときは、要素と定義を全部と、診断`IMAGE_LIST_TRUNCATED`（severity warning）を返す。どちらも、上の定義の一覧と同じ所・同じ順番で拒否する（`Entity list truncated`・`Image list truncated`。Issue #124）。#124の前は、jwwkitが読めない図面で`read_document()`の限定の読取りが、この結果を診断付きでそのまま返していた（同梱の見本を切った図面で、要素の一覧の19個、画像の区間の21個）。1つの結果に2つ以上あるときは、ezjwwが読む順（要素、定義、画像）で最初のものの理由で拒否する。
 
+ファイルが途中で終わる図面（Issue #127）：jwwkit自身の読取りが、記録の途中でファイルの終わりに来て止まった図面は、ezjwwが切断の診断を返さなくても、`read_document()`の限定の読取りで返さずに`RecordError`（`File truncated: jwwkit could not read the file to the end (<jwwkitの理由>), so the drawing is refused`）で拒否する。ezjwwは、末尾の近くで切れた図面を、診断なしで読めた所まで返すことがあり（同梱の見本を切った図面で15個、合成の図面で3個）、それが全部かどうかを照合できないため。上の3つの切断の診断があるときは、そちらの理由が先に出る。ほかの理由で限定の読取りが返すときは、いつも診断を付ける（文字・寸法がないときは`jwwkit could not verify the drawing: <理由>`）。窓口（adapter）は判断をしないので、これも`reader/archive.py`で行う。見分けは、jwwkitの読取りが記録を読む所（`Cursor.take`）で、残りのバイトより長く読もうとしたことだけによる。そのため、ファイルは切れていなくても、長さの欄が大きすぎる壊れ方も、この文で拒否される（拒否が強まる向き）。逆に、`take`の前に「残りのバイトが足りない」で止める所（要素の個数の欄の`Sequence count exceeds remaining record-tag capacity`、同梱の画像の枚数の`image count exceeds the remaining bytes`）は、この見分けに入らず、今までどおり診断を付けて返す。負の長さ（長さの計算が壊れた形）も、ファイルの終わりではないので、この見分けに入らず、診断を付けて返す。限定の読取りの診断は、保存の可否を変えない（`JwwDocument.from_sample`・`LegacyDocument`は、`read_document()`の前に自分の読取りで止まるので、限定の読取りの結果を使わない）。
+
 ### 設定・参照検証・診断
 
 - metadata_settingsの各項目はentity_index:int、key/value/raw:str。対応するentities[entity_index]はTEXTで、contentとrawが対応する。値を数値/boolへ勝手に変換せず、原文字で保持。設定キーを既知6種へ限定した新分類処理は追加しない。

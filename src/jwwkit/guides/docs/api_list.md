@@ -466,7 +466,7 @@ read_records(path, *, schema_profile='strict')
 
 対応範囲・拒否条件：strict既定。明示schema_profile="rebro_schema0"はv600はschema0のSen/Enko/Moji、v700は加えてTen/Solid（点は線種1・仮点でない・記号の欄なし、ソリッドは線種1、円のソリッドは線種101で、どちらもRGB指定なしの形だけ）で宣言の順序/値も返す。strictはクラスの版がファイルの版と同じ宣言（v230/v300/v351/v600/v700）と、観測済みの組（ファイルの版600・230・300・351・420でクラスの版700。宣言がすべて700のときだけ）と、古い版で手元の図面に観測した組（（420,0）（420,1）（420,230）（420,310）（300,1）（351,1）（230,65535）。宣言がすべて同じ値のときだけ）を受け付け、結果のclass_schemaに宣言の版を返す。古い版のヘッダーは公式の説明の区間の表で読み、420未満にはSXFの色名・線種名がない（空の一覧）。（420,700）の根拠は見本1件だけ。600と700の混在は拒否。混在・他クラス・画像/定義は拒否。未知クラス/末尾、切断、64bit/非正規/上限超の個数と未知参照を拒否。65535以上はWORDマーカー+DWORD（古い版では（230,700）と（420,0）だけ）。65535未満をWORDマーカー+DWORDで書く個数は、ファイルの版700・クラスの版700の図面でだけ受け付け、並びの種類（図面直下・定義の並び・定義の中）ごとの書き方を結果のcount_formsに返す（その書き方の図面だけ。定義の中の並びは、定義どうしで同じ書き方のときだけ受け付け、混在は拒否）。それ以外の非正規の個数は拒否し、拒否の文に受け付ける組を示す。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/reader/archive.py#L161)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/reader/archive.py#L171)。
 
 ### `read_records_bytes`
 
@@ -478,7 +478,7 @@ read_records_bytes(data, *, schema_profile='strict')
 
 対応範囲・拒否条件：strict既定。明示schema_profile="rebro_schema0"はv600はschema0のSen/Enko/Moji、v700は加えてTen/Solid（点は線種1・仮点でない・記号の欄なし、ソリッドは線種1、円のソリッドは線種101で、どちらもRGB指定なしの形だけ）で宣言の順序/値も返す。strictはクラスの版がファイルの版と同じ宣言（v230/v300/v351/v600/v700）と、観測済みの組（ファイルの版600・230・300・351・420でクラスの版700。宣言がすべて700のときだけ）と、古い版で手元の図面に観測した組（（420,0）（420,1）（420,230）（420,310）（300,1）（351,1）（230,65535）。宣言がすべて同じ値のときだけ）を受け付け、結果のclass_schemaに宣言の版を返す。古い版のヘッダーは公式の説明の区間の表で読み、420未満にはSXFの色名・線種名がない（空の一覧）。（420,700）の根拠は見本1件だけ。600と700の混在は拒否。混在・他クラス・画像/定義は拒否。未知クラス/末尾、切断、64bit/非正規/上限超の個数と未知参照を拒否。65535以上はWORDマーカー+DWORD（古い版では（230,700）と（420,0）だけ）。65535未満をWORDマーカー+DWORDで書く個数は、ファイルの版700・クラスの版700の図面でだけ受け付け、並びの種類（図面直下・定義の並び・定義の中）ごとの書き方を結果のcount_formsに返す（その書き方の図面だけ。定義の中の並びは、定義どうしで同じ書き方のときだけ受け付け、混在は拒否）。それ以外の非正規の個数は拒否し、拒否の文に受け付ける組を示す。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/reader/archive.py#L166)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/reader/archive.py#L176)。
 
 ### `read_document`
 
@@ -488,9 +488,9 @@ read_document(path, *, schema_profile='strict')
 
 標準Readerと生本文Readerを照合し、文字・寸法属性を補完する。
 
-対応範囲・拒否条件：strict既定、schema0等のクラススキーマ違反は拒否（観測済みの組のv600・クラスの版700と、古い版の観測済みの組は受け付け、混在は拒否）。ezjwwが要素を0個で返しjwwkitが読めた場合（`ezjww returned no elements`）と、ezjwwがブロック定義を0個で返しjwwkitが1個以上読めた場合（`ezjww returned no block definitions`）は、照合できないので理由を示して拒否。ezjwwが定義の一覧を最後まで読めなかった場合（診断`BLOCK_LIST_TRUNCATED`）は、照合の前にも、strictの下の限定フォールバックの前にも、途中までの定義を返さずに`RecordError`（`Block definition list truncated`）で拒否する（#117。jwwkitが読めなかったときは、その理由を文に添え、元の例外を`__cause__`に残す）。要素の一覧（診断`ENTITY_LIST_TRUNCATED`、`Entity list truncated`）と、v700の同梱の画像の区間（診断`IMAGE_LIST_TRUNCATED`、ezjwwでは重さwarning、`Image list truncated`）を最後まで読めなかった場合も、同じ所・同じ形で拒否する（#124。前は限定フォールバックで、途中までの結果を診断付きで返していた）。2つ以上あるときは、要素、定義、画像の順で最初のものの理由で拒否する。ただし、jwwkit自身の読取りがクラスの版の理由（`Unsupported class schema`）で止まるときと、strict以外（`rebro_schema0`）で止まるときは、今までどおりjwwkitの理由で拒否する。明示schema_profile="rebro_schema0"は観測済みのクラス（v600は3クラス、v700は点・ソリッドを加えた5クラス）と形に限定、失敗時のフォールバックなし。それ以外のstrict本文読込み失敗では限定フォールバックと診断を返す場合があり、診断は安全な編集保存を保証しない。
+対応範囲・拒否条件：strict既定、schema0等のクラススキーマ違反は拒否（観測済みの組のv600・クラスの版700と、古い版の観測済みの組は受け付け、混在は拒否）。ezjwwが要素を0個で返しjwwkitが読めた場合（`ezjww returned no elements`）と、ezjwwがブロック定義を0個で返しjwwkitが1個以上読めた場合（`ezjww returned no block definitions`）は、照合できないので理由を示して拒否。ezjwwが定義の一覧を最後まで読めなかった場合（診断`BLOCK_LIST_TRUNCATED`）は、照合の前にも、strictの下の限定フォールバックの前にも、途中までの定義を返さずに`RecordError`（`Block definition list truncated`）で拒否する（#117。jwwkitが読めなかったときは、その理由を文に添え、元の例外を`__cause__`に残す）。要素の一覧（診断`ENTITY_LIST_TRUNCATED`、`Entity list truncated`）と、v700の同梱の画像の区間（診断`IMAGE_LIST_TRUNCATED`、ezjwwでは重さwarning、`Image list truncated`）を最後まで読めなかった場合も、同じ所・同じ形で拒否する（#124。前は限定フォールバックで、途中までの結果を診断付きで返していた）。2つ以上あるときは、要素、定義、画像の順で最初のものの理由で拒否する。ただし、jwwkit自身の読取りがクラスの版の理由（`Unsupported class schema`）で止まるときと、strict以外（`rebro_schema0`）で止まるときは、今までどおりjwwkitの理由で拒否する。明示schema_profile="rebro_schema0"は観測済みのクラス（v600は3クラス、v700は点・ソリッドを加えた5クラス）と形に限定、失敗時のフォールバックなし。それ以外のstrict本文読込み失敗では、ezjwwの結果を照合せずに返す（限定フォールバック）。そのときは、文字の有無に関係なくいつも診断を付ける（文字・寸法があるときは今までどおり`Exact text/embedded attributes unverified: <理由>`、ないときは`jwwkit could not verify the drawing: <理由>`。#127。前は文字のない図面に診断が付かなかった）。ただし、jwwkit自身の読取りが記録の途中でファイルの終わりに来て止まった図面（ファイルが途中で終わっている）は、返さずに`RecordError`（`File truncated: jwwkit could not read the file to the end (<jwwkitの理由>), so the drawing is refused`）で拒否し、元の例外を`__cause__`に残す（#127。上の3つの切断の診断があるときは、そちらの理由が先）。診断は安全な編集保存を保証しない。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/reader/archive.py#L459)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/reader/archive.py#L483)。
 
 ### `jwf_setting_catalog`
 
