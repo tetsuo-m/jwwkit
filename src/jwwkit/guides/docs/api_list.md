@@ -492,7 +492,7 @@ read_document(path, *, schema_profile='strict', allow_truncated=False)
 
 途中で切れた図面の、読めた分（`allow_truncated=True`、#130）：既定（`False`）では、上のとおり、途中で終わっている図面（`File truncated`）と、ezjwwが一覧を最後まで読めなかった図面（`Entity list truncated`など）を拒否する。`allow_truncated=True`を渡したときだけ、jwwkitの読取りがファイルの終わりで止まった図面について、jwwkitが最後まで読み切り、ezjwwの結果と照合して一致した記録（要素・ブロック定義。返すのはjwwkitの記録）だけを返す。途中で切れた記録（定義の中の要素を含む）は返さない。ezjwwの結果をそのままは返さない（末尾の近くで切れた図面で、最後の定義を、要素が欠けたまま診断なしで返すことがあるため）。このときの結果には、いつも`truncated`（真偽）と`truncated_at`（切れていなければ`None`）を付ける。`truncated_at`は`stopped_in`（`entities`・`block_defs`・`images`のどれで止まったか）、`offset`（止まったバイトの位置）、`file_bytes`、`entities`・`block_defs`（返した数）、`images`（読み切った同梱の画像の数。結果に画像は入らない）、`dropped_partial`（要素か定義の一覧の中で、始まった記録が途中で切れて、返さなかったか。画像で止まったときは偽）。`diagnostics`にも`File truncated: …`の文を足す。ezjwwの診断（切断の診断を含む）は、そのまま残す（返さなかった記録を指すものもある）。見分けは#127と同じく「jwwkitが残りのバイトより長く読もうとした」ことなので、ファイルは切れていなくても長さの欄が壊れた図面も、`truncated`が真で頭の部分が返る。`entity_counts`・`block_def_names`・`validation`・`metadata_settings`は、返した記録から数え直す。参照する定義が読めていないブロックの参照は返し、`validation`の`has_unresolved`と`unresolved_def_numbers`で示す。`allow_truncated=True`でも、ヘッダーの中で切れた図面（`File truncated in the header`）、ezjww自身が読めない図面、クラスの版の理由、strict以外の読み方、ezjwwが返した記録の数が合わない図面（要素の一覧の数がjwwkitの読み切った数と違う、定義の一覧で止まったときに定義がjwwkitより少ないか2つ以上多い・それ以外のときに定義の数が違う、止まった一覧より後の一覧を返した）・照合が合わない図面は拒否する。jwwkitがファイルの終わり以外の理由で止まった図面は、既定と同じ限定フォールバック（いつも診断）で、`truncated`は`False`。使う場面：元のファイルがもう無いときに、残った中身を取り出す。使ってはいけない場面：結果が図面の全部だと決めつける、編集や保存の元にする（`CadDocument.open`は今までどおり拒否する）。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/reader/archive.py#L532)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/reader/archive.py#L534)。
 
 ### `jwf_setting_catalog`
 
