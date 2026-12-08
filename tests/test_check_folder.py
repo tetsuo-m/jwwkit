@@ -262,6 +262,10 @@ class CheckFolderTests(unittest.TestCase):
                 ("Unsupported noncanonical/64-bit sequence count (… is accepted only in v700 drawings …)", "要素の個数が普通と違う書き方"),
                 ("ezjww returned no block definitions but jwwkit read 3; …", "ezjwwがブロック定義を返さなかった（照合できない）"),
                 ("Block definition list truncated: ezjww reported BLOCK_LIST_TRUNCATED …", "ブロック定義の一覧が途中で切れている"),
+                ("Entity list truncated: ezjww reported ENTITY_LIST_TRUNCATED …; jwwkit could not read it either: Truncated record",
+                 "要素の一覧が途中で切れている"),
+                ("Image list truncated: ezjww reported IMAGE_LIST_TRUNCATED …; jwwkit could not read it either: "
+                 "Invalid embedded image: gzip stream is truncated", "同梱の画像の区間が途中で切れている"),
                 ("something new", "その他の拒否")):
             with self.subTest(message=message):
                 self.assertEqual(cf.reason_of(message), reason)

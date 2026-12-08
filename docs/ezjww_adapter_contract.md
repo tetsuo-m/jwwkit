@@ -80,6 +80,8 @@ nameはnativeの復号/表示用代替名を含むことがある。原保存名
 
 定義の一覧の切断：ezjww 0.7.14は、定義の一覧を最後まで読めないとき、読めた所までの定義と、診断`BLOCK_LIST_TRUNCATED`（severity error）を返す。`read_document()`と`CadDocument.open`は、jwwkit自身の本文の読取りの後、照合の前に、この診断があれば`RecordError`（`Block definition list truncated`）で拒否する。jwwkitが読めずに`read_document()`の限定の読取りへ進むときも、ezjwwの結果を返す前に同じく拒否する（Issue #117）。途中までの定義を、照合にも限定の読取りにも渡さないため。jwwkit自身の読取りが、クラスの版の理由（まざりなど）で止まるときと、strict以外の読み方で止まるときは、今までどおりjwwkitの理由のまま拒否する。それ以外のstrictの読取りの失敗では、この切断の理由で拒否し、jwwkitが止まった理由を文に添える。窓口（adapter）は判断をしないので、この拒否は窓口ではなく`reader/archive.py`で行う。
 
+要素の一覧と画像の区間の切断：ezjww 0.7.14は、要素の一覧を最後まで読めないとき、読めた所までの要素と、診断`ENTITY_LIST_TRUNCATED`（severity error）を返し、定義は読まない。v700の同梱の画像の区間を最後まで読めないときは、要素と定義を全部と、診断`IMAGE_LIST_TRUNCATED`（severity warning）を返す。どちらも、上の定義の一覧と同じ所・同じ順番で拒否する（`Entity list truncated`・`Image list truncated`。Issue #124）。#124の前は、jwwkitが読めない図面で`read_document()`の限定の読取りが、この結果を診断付きでそのまま返していた（同梱の見本を切った図面で、要素の一覧の19個、画像の区間の21個）。1つの結果に2つ以上あるときは、ezjwwが読む順（要素、定義、画像）で最初のものの理由で拒否する。
+
 ### 設定・参照検証・診断
 
 - metadata_settingsの各項目はentity_index:int、key/value/raw:str。対応するentities[entity_index]はTEXTで、contentとrawが対応する。値を数値/boolへ勝手に変換せず、原文字で保持。設定キーを既知6種へ限定した新分類処理は追加しない。
