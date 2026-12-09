@@ -8,6 +8,7 @@ import gc
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from jwwkit import CadDocument, JwwDocument, Line, Text
 from jwwkit.reader import archive
@@ -153,11 +154,17 @@ class ReadCycleTests(unittest.TestCase):
                 if str(exc).startswith('Sequence count exceeds'):
                     counted.write_bytes(whole[:end])
                     break
+        self.assertTrue(counted.exists(), 'no cut just after a count was found')
         self.assertEqual(archive.read_document(counted, allow_truncated=True)['truncated_at']['reason'], 'count_check')
         self.assert_nothing_left(lambda: archive.read_document(counted, allow_truncated=True))
         header = self.folder / 'header_cut.jww'
         header.write_bytes(whole[:1000])
-        self.assertRaises(ValueError, archive.read_document, header, allow_truncated=True)
+        self.assertLess(1000, archive.read_records(saved)['header_end'])
+        native = archive.read_native_document
+        with patch.object(archive, 'read_native_document', lambda path: native(saved)):
+            with self.assertRaises(RecordError) as caught:
+                archive.read_document(header, allow_truncated=True)
+        self.assertTrue(str(caught.exception).startswith('File truncated in the header'))
         self.assertEqual(read_objects_left_after_rejection(lambda: archive.read_document(header, allow_truncated=True)), 0)
 
 
