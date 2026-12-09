@@ -95,9 +95,9 @@ src/jwwkit/reader/archive.py
 src/jwwkit/reader/images.py
 src/jwwkit/reader/jws.py
 src/jwwkit/reader/jws_placement.py
+src/jwwkit/reader/pen_settings.py
 src/jwwkit/reader/sxf.py
 src/jwwkit/reader/template_names.py
-src/jwwkit/reader/pen_settings.py
 src/jwwkit/reader/text_presets.py
 src/jwwkit/record_reader.py
 src/jwwkit/replacement_workflow.py
