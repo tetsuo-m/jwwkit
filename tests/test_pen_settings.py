@@ -236,10 +236,8 @@ class PenSettingsTests(unittest.TestCase):
         at = memo_end + module.MAX_DRAW_WIDTH_FROM_MEMO_END
         struct.pack_into('<i', raw, at, 100)                     # positive: dots (the 120 sample w05)
         self.assertEqual(module.pen_settings(bytes(raw), self.native(width_unit='dot'))['width_unit'], 'dot')
-        struct.pack_into('<i', raw, at, 0)                       # zero: unverified
-        with self.assertRaises(ValueError) as caught:
-            module.pen_settings(bytes(raw), self.native(width_unit='dot'))
-        self.assertIn('max draw width 0', str(caught.exception))
+        struct.pack_into('<i', raw, at, 0)                       # zero: not negative, so dots (official description)
+        self.assertEqual(module.pen_settings(bytes(raw), self.native(width_unit='dot'))['width_unit'], 'dot')
 
     def test_a_document_without_a_file_is_refused(self):
         document = CadDocument.open(SAVED)

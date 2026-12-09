@@ -6,7 +6,7 @@
 - 9 番：プリンタ出力の［グレー］（表示のみレイヤ）の色。画面の色の 0 番は背景、9 番は［グレー］
 - 線幅の単位：線描画の最大幅が負なら 1/100 mm、正ならドット
 確かめていない値（プリンタ出力の 0 番、9 番の線幅と点の半径、画面の色の 1〜8 番、画面の線幅の 0 番と 9 番、最大幅そのもの、
-印刷の dpi、実点を指定半径で出力するかのチェック、SXF の拡張の色）は返さない。最大幅が 0 の図面は、単位を確かめていないので拒否する。v700 だけで返す。返す値を ezjww の値と照合し、合わなければ拒否する（返さない値は照合しない）。
+印刷の dpi、実点を指定半径で出力するかのチェック、SXF の拡張の色）は返さない。最大幅が 0 の図面は、公式の説明のとおりドットとする（負の値だけが 1/100 mm）。v700 だけで返す。返す値を ezjww の値と照合し、合わなければ拒否する（返さない値は照合しない）。
 """
 import math
 import struct
@@ -69,8 +69,8 @@ def _check_against_ezjww(own, native):
     widths = list(pens.get('screen_widths') or ())
     if len(printer) < COLORS or len(widths) < COLORS or not all(isinstance(p, dict) for p in printer):
         raise ValueError('ezjww returned too few pen settings, so they cannot be cross-checked')
-    if own['max_draw_width'] == 0:
-        raise ValueError('Unverified max draw width 0 (its width unit is unknown), so the pen settings are refused')
+    # The official description writes a negative value only when "line width in 1/100 mm" is set, and the plain
+    # max draw width otherwise; 0 (39 v700 drawings) is therefore the dot unit, as ezjww also reads it.
     width_unit = 'hundredth_mm' if own['max_draw_width'] < 0 else 'dot'
     lines = range(1, 9)
     pairs = (('screen widths', [own['screen_widths'][n] for n in lines], [widths[n] for n in lines]),
