@@ -76,3 +76,12 @@ def read_native_document(path):
     """Delegate once; return the native result object (with the fields added in 0.7.13 removed) and
     let any exception through unchanged."""
     return _remove_added_fields(_ezjww.read_document(str(path)))
+
+
+def read_native_pens(path):
+    """ezjww's pen settings and screen palette of a drawing's header (#120): dict(pens=..., pen_colors=...).
+
+    Only the header is read (ezjww.read_header). The pens are the field read_native_document removes; they are
+    returned here unchanged, for CadDocument.pen_settings() to cross-check its own reading."""
+    header = _ezjww.read_header(str(path))
+    return dict(pens=header.get('pens'), pen_colors=(header.get('palette') or {}).get('pen_colors'))

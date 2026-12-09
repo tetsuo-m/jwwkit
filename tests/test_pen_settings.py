@@ -1,0 +1,154 @@
+"""線色ごとの画面とプリンタ出力の設定（CadDocument.pen_settings、Issue #120）。同梱の見本だけを使う。
+
+- v700 の見本で、jwwkit が自分で読んだ値が ezjww の値（ezjww.read_header を直接呼ぶ、独立した比べ相手）と同じこと。
+- 返す形と名前、確かめていない値を返さないこと、色の数の分け方（赤 + 緑×256 + 青×65536）。
+- v600 と古い版、照合が合わないとき、開いた後にファイルが変わったとき、確かめていない色の値は拒否すること。
+- 開いた時点の値で、編集では変わらないこと。
+値の意味は、Jw_cad で 1 か所ずつ変えた見本（手元の見本、VERIFICATION.md の 35）で確かめた。
+"""
+import shutil
+import struct
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import ezjww
+
+from jwwkit import CadDocument
+from jwwkit import _ezjww_adapter
+from jwwkit.reader import pen_settings as module
+
+FIXTURES = Path(__file__).resolve().parent / 'fixtures'
+SAVED = FIXTURES / 'jwcad_saved' / 'jwcad10036_save_v700.jww'
+V600 = FIXTURES / 'jwcad_saved' / 'jwcad10036_save_v600.jww'
+COLOR_KEYS = {'red', 'green', 'blue', 'value'}
+
+
+def v700_samples():
+    paths = []
+    for path in sorted(FIXTURES.rglob('*.jww')):
+        if path.read_bytes()[8:12] == struct.pack('<I', 700):
+            paths.append(path)
+    return paths
+
+
+class PenSettingsTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = Path(tempfile.mkdtemp(prefix='jwwkit-pen-settings-'))
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.folder, ignore_errors=True)
+
+    def test_shape_and_values_of_a_jwcad_drawing(self):
+        result = CadDocument.open(SAVED).pen_settings()
+        self.assertEqual(set(result), {'line_colors', 'printer_gray_color', 'screen_background_color',
+                                       'screen_gray_color', 'width_unit'})
+        self.assertEqual(sorted(result['line_colors']), list(range(1, 9)))
+        for pen in result['line_colors'].values():
+            self.assertEqual(set(pen), {'screen_width', 'printer_color', 'printer_width', 'printer_point_radius'})
+            self.assertEqual(set(pen['printer_color']), COLOR_KEYS)
+        self.assertEqual(result['width_unit'], 'hundredth_mm')
+        self.assertEqual([result['line_colors'][n]['printer_width'] for n in range(1, 9)],
+                         [10, 15, 25, 50, 55, 60, 60, 60])
+        self.assertEqual(result['printer_gray_color'], dict(red=123, green=123, blue=123, value=8092539))
+        self.assertEqual(result['screen_background_color'], dict(red=0, green=0, blue=0, value=0))
+
+    def test_every_v700_sample_matches_ezjww(self):
+        samples = v700_samples()
+        self.assertGreater(len(samples), 10)
+        for path in samples:
+            with self.subTest(path=path.name):
+                try:
+                    document = CadDocument.open(path)
+                except ValueError:
+                    continue                                # samples that are refused on opening
+                result = document.pen_settings()
+                header = ezjww.read_header(str(path))
+                pens, colors = header['pens'], header['palette']['pen_colors']
+                self.assertEqual(result['width_unit'], pens['width_unit'])
+                for n in range(1, 9):
+                    pen = result['line_colors'][n]
+                    self.assertEqual(pen['screen_width'], pens['screen_widths'][n])
+                    self.assertEqual(pen['printer_color']['value'], pens['printer'][n]['color'])
+                    self.assertEqual(pen['printer_width'], pens['printer'][n]['width'])
+                    self.assertEqual(pen['printer_point_radius'], pens['printer'][n]['point_radius'])
+                self.assertEqual(result['printer_gray_color']['value'], pens['printer'][9]['color'])
+                self.assertEqual(result['screen_background_color']['value'], colors[0])
+                self.assertEqual(result['screen_gray_color']['value'], colors[9])
+
+    def test_color_is_split_red_green_blue(self):
+        value = 201 * 65536 + 101 * 256 + 1                 # the w02 sample's line color 1
+        self.assertEqual(module._color(value, 'test'), dict(red=1, green=101, blue=201, value=value))
+        with self.assertRaises(ValueError):
+            module._color(0x01000000, 'test')                # the high byte is unobserved
+
+    def test_unverified_values_are_not_returned(self):
+        result = CadDocument.open(SAVED).pen_settings()
+        flat = repr(result)
+        for word in ('max_draw_width', 'printer_dpi', 'extended', 'point_radius_9', 'line_colors_0'):
+            self.assertNotIn(word, flat)
+        self.assertNotIn(0, result['line_colors'])
+        self.assertNotIn(9, result['line_colors'])
+
+    def test_other_versions_are_refused(self):
+        with self.assertRaises(ValueError) as caught:
+            CadDocument.open(V600).pen_settings()
+        self.assertIn('only for v700', str(caught.exception))
+        old = next(p for p in sorted(FIXTURES.rglob('*.jww')) if p.read_bytes()[8:12] == struct.pack('<I', 300))
+        with self.assertRaises(ValueError):
+            CadDocument.open(old).pen_settings()
+
+    def test_a_mismatch_with_ezjww_is_refused(self):
+        original = _ezjww_adapter.read_native_pens
+
+        def changed(path):
+            native = original(path)
+            native['pens'] = dict(native['pens'], screen_widths=[w + 1 for w in native['pens']['screen_widths']])
+            return native
+
+        document = CadDocument.open(SAVED)
+        with patch.object(_ezjww_adapter, 'read_native_pens', changed):
+            with self.assertRaises(ValueError) as caught:
+                document.pen_settings()
+        self.assertIn('do not match ezjww (screen widths)', str(caught.exception))
+
+    def test_values_are_those_of_the_opened_file(self):
+        copy = self.folder / 'copy.jww'
+        copy.write_bytes(SAVED.read_bytes())
+        document = CadDocument.open(copy)
+        before = document.pen_settings()
+        document.add_line((0, 0), (10, 0))                  # editing does not change them
+        self.assertEqual(document.pen_settings(), before)
+        copy.write_bytes(SAVED.read_bytes() + b'\x00')      # the file changes after opening
+        with self.assertRaises(ValueError) as caught:
+            document.pen_settings()
+        self.assertIn('Source changed since opening', str(caught.exception))
+
+    def test_an_unverified_color_value_is_refused(self):
+        raw = bytearray(SAVED.read_bytes())
+        _, _, block = module._positions(bytes(raw))
+        at = block + module.PRINTER_PENS_IN_BLOCK + 16 * 1      # printer pen 1's color
+        struct.pack_into('<I', raw, at, 0x01000000 | struct.unpack_from('<I', raw, at)[0])
+        path = self.folder / 'high_byte.jww'
+        path.write_bytes(bytes(raw))
+        with self.assertRaises(ValueError) as caught:
+            CadDocument.open(path).pen_settings()
+        # ezjww reads such a value differently, or jwwkit refuses the unobserved high byte: refused either way
+        self.assertIn('refused', str(caught.exception))
+
+    def test_positions_follow_the_header_layout(self):
+        # The fields read are where the official description puts them, for the samples: the screen pens right
+        # after the parallel line settings, the printer pens after them, and the max draw width.
+        raw = SAVED.read_bytes()
+        fields = module.read_pen_fields(raw)
+        header = ezjww.read_header(str(SAVED))
+        self.assertEqual(fields['max_draw_width'], header['pens']['max_draw_width'])
+        self.assertEqual(fields['screen_colors'], header['palette']['pen_colors'])
+        self.assertEqual([p['width'] for p in fields['printer']], [p['width'] for p in header['pens']['printer']])
+
+
+if __name__ == '__main__':
+    unittest.main()

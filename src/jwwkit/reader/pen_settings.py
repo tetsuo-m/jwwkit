@@ -1,0 +1,103 @@
+"""線色ごとの画面とプリンタ出力の設定を、JWW のヘッダーから読む（Issue #120）。読むだけ。
+
+並びは公式の説明（jwdatafmt.txt）の「色番号ごとの画面表示色、線幅」「色番号ごとのプリンタ出力色、線幅、実点半径」と、
+「線描画の最大幅」に従う。値の意味は、Jw_cad 10.03.6 で 1 か所ずつ変えて保存した見本で確かめた（VERIFICATION.md の 35）。
+- 線色 1〜8：画面の線幅、プリンタ出力の色・線幅・点の半径
+- 9 番：プリンタ出力の［グレー］（表示のみレイヤ）の色。画面の色の 0 番は背景、9 番は［グレー］
+- 線幅の単位：線描画の最大幅が負なら 1/100 mm、正ならドット
+確かめていない値（プリンタ出力の 0 番、9 番の線幅と点の半径、画面の線幅の 0 番と 9 番、最大幅そのもの、印刷の dpi、
+SXF の拡張の色）は返さない。v700 だけで返す。ezjww の値と照合し、合わなければ拒否する。
+"""
+import math
+import struct
+
+COLORS = 10
+# From the end of the memo string to the "max draw width" DWORD (the dummy DWORD just before it ends there).
+# The same in every v700 sample checked; ezjww's max_draw_width agrees on each read (#120).
+MAX_DRAW_WIDTH_FROM_MEMO_END = 2456
+# Inside the header block of 664 + 100 bytes: parallel line spacings 10 x 8 and the both-sides end 8, then
+# the screen pens 10 x (color 4 + width 4), then the printer pens 10 x (color 4 + width 4 + point radius 8).
+SCREEN_PENS_IN_BLOCK = 10 * 8 + 8
+PRINTER_PENS_IN_BLOCK = SCREEN_PENS_IN_BLOCK + COLORS * 8
+BLOCK_SIZE = 664 + 100
+
+
+def _positions(raw):
+    """(version, memo end, start of the 664 + 100 byte block) by the same header layout the reader uses."""
+    from jwwkit.reader.archive import Cursor, header_layout
+    c = Cursor(raw)
+    c.take(8)
+    version, = c.unpack('<I')
+    c.string(preserve_header_bytes=True)
+    memo_end = c.pos
+    for step in header_layout(version):
+        if step[0] == 'skip':
+            if step[1] == BLOCK_SIZE:
+                return version, memo_end, c.pos
+            c.take(step[1])
+        else:
+            for _ in range(step[2]):
+                c.string(preserve_header_bytes=True)
+                c.take(step[3])
+    raise ValueError('The pen settings block was not found in the header layout')
+
+
+def read_pen_fields(raw):
+    """The raw header fields: screen colors and widths, printer colors, widths and point radii (0..9), and the
+    max draw width. Reads only; no meaning is given here."""
+    version, memo_end, block = _positions(raw)
+    screen = [struct.unpack_from('<II', raw, block + SCREEN_PENS_IN_BLOCK + 8 * n) for n in range(COLORS)]
+    printer = [struct.unpack_from('<IId', raw, block + PRINTER_PENS_IN_BLOCK + 16 * n) for n in range(COLORS)]
+    max_draw_width, = struct.unpack_from('<i', raw, memo_end + MAX_DRAW_WIDTH_FROM_MEMO_END)
+    return dict(version=version, screen_colors=[s[0] for s in screen], screen_widths=[s[1] for s in screen],
+                printer=[dict(color=p[0], width=p[1], point_radius=p[2]) for p in printer],
+                max_draw_width=max_draw_width)
+
+
+def _check_against_ezjww(own, native):
+    """Refuse unless ezjww reads the same values (every index, also those not returned)."""
+    pens, colors = native.get('pens'), native.get('pen_colors')
+    if not isinstance(pens, dict) or not isinstance(colors, list):
+        raise ValueError('ezjww returned no pen settings for this drawing, so they cannot be cross-checked')
+    width_unit = 'hundredth_mm' if own['max_draw_width'] < 0 else 'dot'
+    pairs = (('screen colors', own['screen_colors'], colors),
+             ('screen widths', own['screen_widths'], pens.get('screen_widths')),
+             ('printer pens', own['printer'], [dict(color=p.get('color'), width=p.get('width'),
+                                                    point_radius=p.get('point_radius'))
+                                               for p in pens.get('printer') or ()]),
+             ('max draw width', own['max_draw_width'], pens.get('max_draw_width')),
+             ('width unit', width_unit, pens.get('width_unit')))
+    for name, mine, theirs in pairs:
+        if mine != theirs:
+            raise ValueError(f'Pen settings do not match ezjww ({name}), so they are refused')
+    return width_unit
+
+
+def _color(value, where):
+    # COLORREF: red in the low byte, then green, then blue (#120 samples w02, v2). A value with the high byte
+    # set is unobserved.
+    if value > 0xFFFFFF:
+        raise ValueError(f'Unverified color value {value} ({where}), so the pen settings are refused')
+    return dict(red=value & 0xFF, green=(value >> 8) & 0xFF, blue=(value >> 16) & 0xFF, value=value)
+
+
+def pen_settings(raw, native):
+    """The checked pen settings of a v700 drawing's bytes, cross-checked with ezjww's header (native: dict with
+    'pens' and 'pen_colors')."""
+    own = read_pen_fields(raw)
+    if own['version'] != 700:
+        raise ValueError(f'Pen settings are verified only for v700 drawings (this is v{own["version"]})')
+    width_unit = _check_against_ezjww(own, native)
+    for n, p in enumerate(own['printer']):
+        if not math.isfinite(p['point_radius']):
+            raise ValueError(f'Unverified point radius (printer pen {n}), so the pen settings are refused')
+    return dict(
+        line_colors={n: dict(screen_width=own['screen_widths'][n],
+                             printer_color=_color(own['printer'][n]['color'], f'printer pen {n}'),
+                             printer_width=own['printer'][n]['width'],
+                             printer_point_radius=own['printer'][n]['point_radius'])
+                     for n in range(1, 9)},
+        printer_gray_color=_color(own['printer'][9]['color'], 'printer pen 9'),
+        screen_background_color=_color(own['screen_colors'][0], 'screen color 0'),
+        screen_gray_color=_color(own['screen_colors'][9], 'screen color 9'),
+        width_unit=width_unit)
