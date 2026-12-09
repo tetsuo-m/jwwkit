@@ -1,6 +1,6 @@
 # ezjww窓口の内部契約
 
-対象はezjww **0.7.14**（依存の範囲は`>=0.7.14,<0.7.15`。Issue #46で0.2.13から0.7.13に、Issue #117で0.7.14に上げた。小さな版でも読み方が変わることがあるので、版を上げるたびに手元の図面の全件で確かめてから範囲を広げる）。唯一の実行用窓口は `src/jwwkit/_ezjww_adapter.py` の `read_native_document(path)`。利用者向け公開APIではない。`src/jwwkit/reader/archive.py` と `src/jwwkit/writer/template_document.py` はこの窓口を使う。`template_document.py` は、同梱のテンプレートの読取り（`JwwDocument()`）では診断が1つでもあれば拒否し、図面からの写し（`JwwDocument.open`・`from_sample`）では `reader/archive.py` の `read_document()` を通したうえで、診断が1つでもあれば拒否するので、`BLOCK_LIST_TRUNCATED` のための見張りを別に置かない（Issue #117）。モデルの不要な直接importを除き、src内のezjww import/呼出しをこの1モジュールへ集約した。テストと開発監査の直接呼出しは独立した比較相手として維持する。
+対象はezjww **0.7.15**（依存の範囲は`>=0.7.15,<0.7.16`。Issue #46で0.2.13から0.7.13に、Issue #117で0.7.14に、Issue #133で0.7.15に上げた。0.7.14と0.7.15で、手元の図面の全件の結果と、ezjwwの診断のコードの一覧が同じことを確かめた（VERIFICATION.mdの34）。小さな版でも読み方が変わることがあるので、版を上げるたびに手元の図面の全件で確かめてから範囲を広げる）。唯一の実行用窓口は `src/jwwkit/_ezjww_adapter.py` の `read_native_document(path)`。利用者向け公開APIではない。`src/jwwkit/reader/archive.py` と `src/jwwkit/writer/template_document.py` はこの窓口を使う。`template_document.py` は、同梱のテンプレートの読取り（`JwwDocument()`）では診断が1つでもあれば拒否し、図面からの写し（`JwwDocument.open`・`from_sample`）では `reader/archive.py` の `read_document()` を通したうえで、診断が1つでもあれば拒否するので、`BLOCK_LIST_TRUNCATED` のための見張りを別に置かない（Issue #117）。モデルの不要な直接importを除き、src内のezjww import/呼出しをこの1モジュールへ集約した。テストと開発監査の直接呼出しは独立した比較相手として維持する。
 
 ## 呼出し契約
 
