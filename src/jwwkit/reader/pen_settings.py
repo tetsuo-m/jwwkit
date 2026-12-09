@@ -5,15 +5,15 @@
 - 線色 1〜8：画面の線幅、プリンタ出力の色・線幅・点の半径
 - 9 番：プリンタ出力の［グレー］（表示のみレイヤ）の色。画面の色の 0 番は背景、9 番は［グレー］
 - 線幅の単位：線描画の最大幅が負なら 1/100 mm、正ならドット
-確かめていない値（プリンタ出力の 0 番、9 番の線幅と点の半径、画面の線幅の 0 番と 9 番、最大幅そのもの、印刷の dpi、
-SXF の拡張の色）は返さない。v700 だけで返す。返す値を ezjww の値と照合し、合わなければ拒否する（返さない値は照合しない）。
+確かめていない値（プリンタ出力の 0 番、9 番の線幅と点の半径、画面の色の 1〜8 番、画面の線幅の 0 番と 9 番、最大幅そのもの、
+印刷の dpi、実点を指定半径で出力するかのチェック、SXF の拡張の色）は返さない。最大幅が 0 の図面は、単位を確かめていないので拒否する。v700 だけで返す。返す値を ezjww の値と照合し、合わなければ拒否する（返さない値は照合しない）。
 """
 import math
 import struct
 
 COLORS = 10
 # From the end of the memo string to the "max draw width" DWORD (the dummy DWORD just before it ends there).
-# The same in every v700 sample checked; ezjww's max_draw_width agrees on each read (#120).
+# The same in every v700 sample checked (#120). Only the unit taken from its sign is compared with ezjww.
 MAX_DRAW_WIDTH_FROM_MEMO_END = 2456
 # Inside the header block of 664 + 100 bytes: parallel line spacings 10 x 8 and the both-sides end 8, then
 # the screen pens 10 x (color 4 + width 4), then the printer pens 10 x (color 4 + width 4 + point radius 8).
@@ -30,7 +30,10 @@ def _positions(raw):
     version, = c.unpack('<I')
     c.string(preserve_header_bytes=True)
     memo_end = c.pos
-    for step in header_layout(version):
+    layout = header_layout(version)
+    if [step for step in layout if step == ('skip', BLOCK_SIZE)] != [('skip', BLOCK_SIZE)]:
+        raise ValueError('The pen settings block is not a single step of the header layout')
+    for step in layout:
         if step[0] == 'skip':
             if step[1] == BLOCK_SIZE:
                 return version, memo_end, c.pos
@@ -64,8 +67,10 @@ def _check_against_ezjww(own, native):
         raise ValueError('ezjww returned no pen settings for this drawing, so they cannot be cross-checked')
     printer = list(pens.get('printer') or ())
     widths = list(pens.get('screen_widths') or ())
-    if len(printer) < COLORS or len(widths) < COLORS:
+    if len(printer) < COLORS or len(widths) < COLORS or not all(isinstance(p, dict) for p in printer):
         raise ValueError('ezjww returned too few pen settings, so they cannot be cross-checked')
+    if own['max_draw_width'] == 0:
+        raise ValueError('Unverified max draw width 0 (its width unit is unknown), so the pen settings are refused')
     width_unit = 'hundredth_mm' if own['max_draw_width'] < 0 else 'dot'
     lines = range(1, 9)
     pairs = (('screen widths', [own['screen_widths'][n] for n in lines], [widths[n] for n in lines]),
@@ -96,7 +101,8 @@ def pen_settings(raw, native):
     if own['version'] != 700:
         raise ValueError(f'Pen settings are verified only for v700 drawings (this is v{own["version"]})')
     width_unit = _check_against_ezjww(own, native)
-    for n, p in enumerate(own['printer']):
+    for n in range(1, 9):
+        p = own['printer'][n]
         if not math.isfinite(p['point_radius']):
             raise ValueError(f'Unverified point radius (printer pen {n}), so the pen settings are refused')
     return dict(

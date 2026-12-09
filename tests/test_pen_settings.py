@@ -58,7 +58,7 @@ class PenSettingsTests(unittest.TestCase):
 
     def test_every_v700_sample_matches_ezjww(self):
         samples = v700_samples()
-        self.assertGreater(len(samples), 10)
+        compared = 0
         for path in samples:
             with self.subTest(path=path.name):
                 try:
@@ -78,6 +78,8 @@ class PenSettingsTests(unittest.TestCase):
                 self.assertEqual(result['printer_gray_color']['value'], pens['printer'][9]['color'])
                 self.assertEqual(result['screen_background_color']['value'], colors[0])
                 self.assertEqual(result['screen_gray_color']['value'], colors[9])
+                compared += 1
+        self.assertGreater(compared, 10)
 
     def test_color_is_split_red_green_blue(self):
         value = 201 * 65536 + 101 * 256 + 1                 # the w02 sample's line color 1
@@ -94,12 +96,15 @@ class PenSettingsTests(unittest.TestCase):
         self.assertNotIn(9, result['line_colors'])
 
     def test_other_versions_are_refused(self):
+        document = CadDocument.open(V600)
         with self.assertRaises(ValueError) as caught:
-            CadDocument.open(V600).pen_settings()
+            document.pen_settings()
         self.assertIn('only for v700', str(caught.exception))
         old = next(p for p in sorted(FIXTURES.rglob('*.jww')) if p.read_bytes()[8:12] == struct.pack('<I', 300))
-        with self.assertRaises(ValueError):
-            CadDocument.open(old).pen_settings()
+        document = CadDocument.open(old)
+        with self.assertRaises(ValueError) as caught:
+            document.pen_settings()
+        self.assertIn('only for v700', str(caught.exception))
 
     def test_a_mismatch_with_ezjww_is_refused(self):
         original = _ezjww_adapter.read_native_pens
@@ -163,8 +168,9 @@ class PenSettingsTests(unittest.TestCase):
         struct.pack_into('<I', raw, at, 0x01000000 | struct.unpack_from('<I', raw, at)[0])
         path = self.folder / 'high_byte.jww'
         path.write_bytes(bytes(raw))
+        document = CadDocument.open(path)
         with self.assertRaises(ValueError) as caught:
-            CadDocument.open(path).pen_settings()
+            document.pen_settings()
         # ezjww reads such a value differently, or jwwkit refuses the unobserved high byte: refused either way
         self.assertIn('refused', str(caught.exception))
 
@@ -185,12 +191,62 @@ class PenSettingsTests(unittest.TestCase):
             colors[9] = value
             return dict(native, pen_colors=colors)
 
+        from jwwkit.model import document as document_module
         document._source_bytes = bytes(raw)
-        with patch.object(Path, 'read_bytes', lambda self: bytes(raw)),                 patch.object(_ezjww_adapter, 'read_native_pens', high):
+        with (patch.object(document_module, '_same_file', lambda path, data: True),
+              patch.object(_ezjww_adapter, 'read_native_pens', high)):
             with self.assertRaises(ValueError) as caught:
                 document.pen_settings()
         self.assertIn('Unverified color value', str(caught.exception))
         self.assertIn('screen color 9', str(caught.exception))
+
+    def native(self, **changes):
+        native = _ezjww_adapter.read_native_pens(SAVED)
+        pens = dict(native['pens'])
+        for key, value in changes.items():
+            if key == 'pen_colors':
+                native = dict(native, pen_colors=value)
+            else:
+                pens[key] = value
+        return dict(native, pens=pens)
+
+    def test_each_returned_value_is_compared(self):
+        raw = SAVED.read_bytes()
+        base = self.native()
+        printer = [dict(p) for p in base['pens']['printer']]
+        printer[3]['point_radius'] += 0.5
+        colors = list(base['pen_colors'])
+        colors[0] ^= 1
+        for name, native in (('printer pens', self.native(printer=printer)),
+                             ('screen colors', self.native(pen_colors=colors)),
+                             ('width unit', self.native(width_unit='dot'))):
+            with self.subTest(name=name):
+                with self.assertRaises(ValueError) as caught:
+                    module.pen_settings(raw, native)
+                self.assertIn(f'({name})', str(caught.exception))
+        for broken in (dict(pens=None, pen_colors=base['pen_colors']), dict(base, pen_colors=None),
+                       self.native(printer=[1] * 10), self.native(printer=printer[:5])):
+            with self.subTest(broken=repr(broken)[:40]):
+                with self.assertRaises(ValueError):
+                    module.pen_settings(raw, broken)
+
+    def test_width_unit_dot_and_zero(self):
+        raw = bytearray(SAVED.read_bytes())
+        _, memo_end, _ = module._positions(bytes(raw))
+        at = memo_end + module.MAX_DRAW_WIDTH_FROM_MEMO_END
+        struct.pack_into('<i', raw, at, 100)                     # positive: dots (the 120 sample w05)
+        self.assertEqual(module.pen_settings(bytes(raw), self.native(width_unit='dot'))['width_unit'], 'dot')
+        struct.pack_into('<i', raw, at, 0)                       # zero: unverified
+        with self.assertRaises(ValueError) as caught:
+            module.pen_settings(bytes(raw), self.native(width_unit='dot'))
+        self.assertIn('max draw width 0', str(caught.exception))
+
+    def test_a_document_without_a_file_is_refused(self):
+        document = CadDocument.open(SAVED)
+        document.source = None
+        with self.assertRaises(ValueError) as caught:
+            document.pen_settings()
+        self.assertIn('opened file', str(caught.exception))
 
     def test_positions_follow_the_header_layout(self):
         # The fields read are where the official description puts them, for the samples: the screen pens right

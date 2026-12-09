@@ -24,6 +24,20 @@ from jwwkit.model.common_entities import CadEntity, CadBlockDefinition, model_en
 
 
 
+def _same_file(path, data):
+    """True when the file at path still holds data: size first, then SHA256 read in blocks (#120; the
+    file is not read into memory whole, for large drawings)."""
+    import hashlib
+    path = Path(path)
+    if path.stat().st_size != len(data):
+        return False
+    digest = hashlib.sha256()
+    with path.open('rb') as stream:
+        for block in iter(lambda: stream.read(1 << 20), b''):
+            digest.update(block)
+    return digest.digest() == hashlib.sha256(data).digest()
+
+
 @dataclass
 class CadDocument:
     source: Path
@@ -315,7 +329,7 @@ class CadDocument:
             raise ValueError(f'Pen settings are verified only for v700 drawings (this is v{self.version})')
         if self._source_bytes is None or self.source is None:
             raise ValueError('Pen settings are read from the opened file; this document has none')
-        if Path(self.source).read_bytes() != self._source_bytes:
+        if not _same_file(self.source, self._source_bytes):
             raise ValueError('Source changed since opening, so the pen settings cannot be cross-checked')
         return pen_settings(self._source_bytes, read_native_pens(self.source))
 
