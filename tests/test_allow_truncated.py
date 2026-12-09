@@ -162,6 +162,9 @@ class AllowTruncatedTests(unittest.TestCase):
         raw = archive.read_records(SAVED)
         path = self.cut_where(SAVED, 'Sequence count exceeds remaining record-tag capacity', raw['header_end'],
                               raw['header_end'] + 32)
+        with self.assertRaises(RecordError) as own:
+            archive.read_records(path)
+        self.assertTrue(archive._marked(own.exception, 'count_overrun'))   # the count check, marked
         with self.assertRaises(ValueError):
             archive.read_document(path, allow_truncated=True)
         with self.assertRaises(ValueError):
@@ -369,6 +372,7 @@ class AllowTruncatedTests(unittest.TestCase):
         # The values read_document re-derives for a cut drawing, derived the same way from whole samples, are
         # ezjww's (166 samples in VERIFICATION 33; a few here, so that a new ezjww version that counts differently
         # is noticed).
+        compared = 0
         for path in [SAVED, IMAGES] + sorted((FIXTURES / 'jwcad_dimensions').glob('*.jww'))[:3]:
             with self.subTest(path=path.name):
                 result = archive.read_document(path)
@@ -383,6 +387,8 @@ class AllowTruncatedTests(unittest.TestCase):
                     continue
                 for key in ('entity_counts', 'validation', 'block_def_names', 'metadata_settings'):
                     self.assertEqual(again[key], result[key], key)
+                compared += 1
+        self.assertGreaterEqual(compared, 3)
 
 
 class SyntheticDefinitionsTests(unittest.TestCase):
