@@ -12,9 +12,19 @@
       "sha256": "30c663d42ee64c8dec648f633abf83d0aedde47789f449343e494344edf1e2d2"
     },
     {
+      "path": ".github/fable-review.md",
+      "size": 788,
+      "sha256": "ad7880407072e5e9e1c3df660c19d1434cc91ac4d1acc14c8811bb73243906e8"
+    },
+    {
       "path": ".github/ISSUE_TEMPLATE/bug_report.md",
       "size": 340,
       "sha256": "5d3d7f20a527748200456c0df02ab671e5de2aec3875dc63e3cf4df907248d52"
+    },
+    {
+      "path": ".github/workflows/fable-review.yml",
+      "size": 3070,
+      "sha256": "8faf392d94c793247ab91781c22dc7ebc452ec5ed41674abe95e0c81556cc9f8"
     },
     {
       "path": ".github/workflows/publish.yml",
@@ -33,23 +43,23 @@
     },
     {
       "path": "AGENTS.md",
-      "size": 9959,
-      "sha256": "8b51caabf9440421dfd1a9936946aa53e037a4e61145580329096f44d29d3218"
+      "size": 11882,
+      "sha256": "12ce9d06fa36197132326c827bec4a9371378bc411b35687d82daf677bf59541"
     },
     {
       "path": "CHANGELOG.md",
-      "size": 45255,
-      "sha256": "a9c5b65aa8d6a6f1f0b0a6623c16352f94db3e225452fa175c19e8b430c84337"
+      "size": 58742,
+      "sha256": "b619fcec53553c823405305fd48cc086c5c166d77ccf163fbed6c8b263b0b793"
     },
     {
       "path": "CLAUDE.md",
-      "size": 9740,
-      "sha256": "5c5ade740c6609b9880bcd10bee87142aab765e8bda4af16ba1c321a39cd3505"
+      "size": 31218,
+      "sha256": "be48d2c4b06dbab904945ae33cfd7b4fd8a54500ebcccfd18f90c020bdb01ecc"
     },
     {
       "path": "docs/api_list.md",
-      "size": 135793,
-      "sha256": "98db65a7fadb946cd0bd05965713216b9c58abcbd9e7adea40e0cff4582dc85a"
+      "size": 152781,
+      "sha256": "386c019e7751a1e2088440af193556a35956b604923e0a4311cbb19a37a94d9e"
     },
     {
       "path": "docs/common_edit_result_coverage.md",
@@ -77,6 +87,11 @@
       "sha256": "b85d501915f7e5ec1b1e45e6252bae74ad157cbbc50688a5cdff8caca6e85d21"
     },
     {
+      "path": "docs/design/sample_requests.md",
+      "size": 12869,
+      "sha256": "e8d177473577dae4c1a667c3092760c200a054a3536f7d2912aba55b7df19e04"
+    },
+    {
       "path": "docs/design/text_equivalence_proposal.json",
       "size": 45702,
       "sha256": "f67ca0ae59ecfd82d72928e6b54e02375034817e55fa277ba2125c08fd87fd14"
@@ -98,8 +113,8 @@
     },
     {
       "path": "docs/ezjww_adapter_contract.md",
-      "size": 12460,
-      "sha256": "5a2fe66ed8c24d4e0efc635be03bec0a441157490527020a48ea9f9a4c12d269"
+      "size": 18345,
+      "sha256": "a378eac0fea4b2f7c3c52e5c38f5efda7634436596e66c74fb574298a8037163"
     },
     {
       "path": "docs/geometry_view.md",
@@ -117,9 +132,14 @@
       "sha256": "a3703f071ea79770751b1b89fd1470f2d80b89f604be810ed2bccb25c367f045"
     },
     {
+      "path": "docs/line_symbol_data.md",
+      "size": 41604,
+      "sha256": "a7e55ad4260f2907d775c5f2c334ed5985a21d2ef66541aa82ef058ec303eae0"
+    },
+    {
       "path": "docs/plan_api_coverage.md",
-      "size": 10196,
-      "sha256": "b325560da2ceb9f5b328ee466286b811571f67c30dee89c3984b0752828cddda"
+      "size": 10783,
+      "sha256": "81768b3efa9a4c9196349a72412f5740080da630826bed369a77eb130c62de55"
     },
     {
       "path": "docs/read_view.md",
@@ -158,8 +178,8 @@
     },
     {
       "path": "docs/usage_guide.md",
-      "size": 93011,
-      "sha256": "6c915808e9d72172d4f4993c48fa4e545d8efed5da7ffc9086d553c2b4f56e78"
+      "size": 93701,
+      "sha256": "7e4065b639e7abc34c3686ab2c8bb748d0188bb72db3802605dad482f5876e9e"
     },
     {
       "path": "docs/workflow_settings.md",
@@ -183,18 +203,18 @@
     },
     {
       "path": "pyproject.toml",
-      "size": 1071,
-      "sha256": "cac039262fb2749e1e8f36a7dc3c0c137bcc3216e0277489c2012c4cfaa368ab"
+      "size": 1077,
+      "sha256": "d7459f11940865c925d9c493b89e12307e2eb5f12c9c3c835efe39c657404e71"
     },
     {
       "path": "README.md",
-      "size": 17813,
-      "sha256": "7d1f249a03a9042180cbb9da9e67fda350f7875bd4be96be2a5558c0346a94f7"
+      "size": 18747,
+      "sha256": "cb3fcf0fff2dade71d82172d1bd37e85094a12e0ea9d15b2d44ed8e4eaf804f6"
     },
     {
       "path": "requirements.txt",
-      "size": 19,
-      "sha256": "d7c555ae92cdc296dfbddfecb4feab644ba438ddbd97449f97c8762cdcc243fd"
+      "size": 22,
+      "sha256": "ab04ec232e365f4f48103afabb9840d6ffae0e505caa48915f561d64eac6cd73"
     },
     {
       "path": "SECURITY.md",
@@ -203,8 +223,8 @@
     },
     {
       "path": "src/jwwkit/__init__.py",
-      "size": 718,
-      "sha256": "5c66d782278199958f75938e7e7f9477aabb47aa5457e6bb8077e3b88c59720f"
+      "size": 908,
+      "sha256": "04bc38459c73db86768d81955ab1b7731954225585039e7222da05396c87f5ea"
     },
     {
       "path": "src/jwwkit/__main__.py",
@@ -223,8 +243,8 @@
     },
     {
       "path": "src/jwwkit/_commands/check_folder.py",
-      "size": 13479,
-      "sha256": "7d101d310ee775d2238622f656f37c869a68ec6538de7a972897129661096647"
+      "size": 13912,
+      "sha256": "06e84d34c9144976830c0c1ffa2001f1386a6dacc73c02a2e871d39a7d51895b"
     },
     {
       "path": "src/jwwkit/_commands/check_installation.py",
@@ -263,8 +283,8 @@
     },
     {
       "path": "src/jwwkit/_ezjww_adapter.py",
-      "size": 3586,
-      "sha256": "e975158208746631f85e0abc1899a06c6f86b2aabfa5ba21eaeee7093f8b8c3e"
+      "size": 3589,
+      "sha256": "0487dfb4f35b596cc2bb3281055be85bead609166d35e53bafae056d9f71819e"
     },
     {
       "path": "src/jwwkit/_geometry_engine.py",
@@ -343,13 +363,13 @@
     },
     {
       "path": "src/jwwkit/guides/AGENTS.md",
-      "size": 9959,
-      "sha256": "8b51caabf9440421dfd1a9936946aa53e037a4e61145580329096f44d29d3218"
+      "size": 11882,
+      "sha256": "12ce9d06fa36197132326c827bec4a9371378bc411b35687d82daf677bf59541"
     },
     {
       "path": "src/jwwkit/guides/docs/api_list.md",
-      "size": 135793,
-      "sha256": "98db65a7fadb946cd0bd05965713216b9c58abcbd9e7adea40e0cff4582dc85a"
+      "size": 152781,
+      "sha256": "386c019e7751a1e2088440af193556a35956b604923e0a4311cbb19a37a94d9e"
     },
     {
       "path": "src/jwwkit/guides/docs/common_edit_result_coverage.md",
@@ -382,9 +402,14 @@
       "sha256": "a3703f071ea79770751b1b89fd1470f2d80b89f604be810ed2bccb25c367f045"
     },
     {
+      "path": "src/jwwkit/guides/docs/line_symbol_data.md",
+      "size": 41604,
+      "sha256": "a7e55ad4260f2907d775c5f2c334ed5985a21d2ef66541aa82ef058ec303eae0"
+    },
+    {
       "path": "src/jwwkit/guides/docs/plan_api_coverage.md",
-      "size": 10196,
-      "sha256": "b325560da2ceb9f5b328ee466286b811571f67c30dee89c3984b0752828cddda"
+      "size": 10783,
+      "sha256": "81768b3efa9a4c9196349a72412f5740080da630826bed369a77eb130c62de55"
     },
     {
       "path": "src/jwwkit/guides/docs/read_view.md",
@@ -423,8 +448,8 @@
     },
     {
       "path": "src/jwwkit/guides/docs/usage_guide.md",
-      "size": 93011,
-      "sha256": "6c915808e9d72172d4f4993c48fa4e545d8efed5da7ffc9086d553c2b4f56e78"
+      "size": 93701,
+      "sha256": "7e4065b639e7abc34c3686ab2c8bb748d0188bb72db3802605dad482f5876e9e"
     },
     {
       "path": "src/jwwkit/guides/docs/workflow_settings.md",
@@ -455,6 +480,11 @@
       "path": "src/jwwkit/line_document.py",
       "size": 808,
       "sha256": "188f5aaf9df59244897b0babfbf8f33ea721e67d6a2908bbc442b3bc2ec1bd07"
+    },
+    {
+      "path": "src/jwwkit/line_symbol.py",
+      "size": 56440,
+      "sha256": "f7fb13272ce22f77b789d2ee1aab94f80fc61ac4c8290a23c053e98ddde7c711"
     },
     {
       "path": "src/jwwkit/model/__init__.py",
@@ -508,13 +538,13 @@
     },
     {
       "path": "src/jwwkit/model/display_state.py",
-      "size": 2198,
-      "sha256": "9967b7e597f29c4b8c71bfbd36ef08c3fd13e1bd76fda4e05964392a10ebcabe"
+      "size": 6125,
+      "sha256": "ddac59903c926f6c4efb6be6ae1f3d7457b3d8ef5abf1f70a9da662e8d52f73e"
     },
     {
       "path": "src/jwwkit/model/document.py",
-      "size": 39349,
-      "sha256": "67859d68e20d959a2a0631e0dfec723dd0fb7ebd82b333a45435f9bb15e3420f"
+      "size": 40092,
+      "sha256": "c9d50d2bb2a6b93af69b0afc8f58c98863fd8e823593ea38d7e3bd2935afbfd5"
     },
     {
       "path": "src/jwwkit/model/editing.py",
@@ -613,8 +643,8 @@
     },
     {
       "path": "src/jwwkit/model/write_target.py",
-      "size": 5450,
-      "sha256": "fa5aa3d150b7ed408b38fcc67bc475eb955d683d33d326737a5fd1a8d80815c5"
+      "size": 5696,
+      "sha256": "73a7cab65474c5412d3bb1bd7d474c5b19da69ff7fc20293a1f4cb8004f4fac3"
     },
     {
       "path": "src/jwwkit/normalization.py",
@@ -633,13 +663,13 @@
     },
     {
       "path": "src/jwwkit/reader/archive.py",
-      "size": 27699,
-      "sha256": "9d1450c6fd363cf89697f2cd3bcee92d319e30f56713bde64c245c9954f76df3"
+      "size": 41080,
+      "sha256": "3d4519ce8cd3cb1417afb40fa977ee65bec7d6d83d50509b59b247e5f0bd80e0"
     },
     {
       "path": "src/jwwkit/reader/images.py",
-      "size": 22090,
-      "sha256": "a3ff3447d805071490afb82a71a452877d33597ca84a999ca5531f63070451be"
+      "size": 22751,
+      "sha256": "493e2c549edbb491d08ab26a2f335e188d56617e9b1a538f73f1129f144b39e3"
     },
     {
       "path": "src/jwwkit/reader/jws.py",
@@ -713,8 +743,8 @@
     },
     {
       "path": "src/jwwkit/safe_edit.py",
-      "size": 39624,
-      "sha256": "7a46dde80bb695d4ddd1da46ed0592796e607f9efa6cac4fb30aec83ab944b26"
+      "size": 40340,
+      "sha256": "2e27db5c0368bc7e82725046ceb3c40ed79da9d646a117465bdce2c6ac21223d"
     },
     {
       "path": "src/jwwkit/spatial_search.py",
@@ -758,8 +788,8 @@
     },
     {
       "path": "src/jwwkit/writer/preserved.py",
-      "size": 30945,
-      "sha256": "a0ce992c9354ed61471f975ea0b908f2cd1cba49695c966cc7c99d8d6c144893"
+      "size": 31504,
+      "sha256": "659074f54cbe691335b2d75502a96fddf0624543b1d42045ceba04c567a922c5"
     },
     {
       "path": "src/jwwkit/writer/strings.py",
@@ -1167,6 +1197,501 @@
       "sha256": "d0445df4798154a2cdabd30b7b15cfdbc8fa42c02aa5e33a755e9a66e6daf133"
     },
     {
+      "path": "tests/fixtures/line_symbol/JW_OPT4.DAT",
+      "size": 178,
+      "sha256": "99780e5d8e52a68ae1cf702a31e9030f8b10d1b5c9ce7adb90d137fe10843d72"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/JW_OPT4B.DAT",
+      "size": 507,
+      "sha256": "20cff6ad3e5980b3317f02b7ec1bcfd68008117d128f6988bde3d2c2f705bb1e"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/JW_OPT4C.DAT",
+      "size": 903,
+      "sha256": "6d63ad1ad9fae4b6f07580bad47b69613c2651fb8ad588f9ba035f59b1b59fbb"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/JW_OPT4D.DAT",
+      "size": 1061,
+      "sha256": "2daf3f80cd8aca3701939df522569b3a0eba0bf69fca16211be709b0c1d7feb3"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/JW_OPT4E.DAT",
+      "size": 204,
+      "sha256": "d1c46d5469fea7d2d0353da11bc514cc5b4af7adb03726fcb9776d35155c29ae"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/JW_OPT4F.DAT",
+      "size": 310,
+      "sha256": "4c342eca8ce7263315cfe3a097fc11c822d402dadc3ad289e0a64d0f7c7448d8"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/JW_OPT4G.DAT",
+      "size": 273,
+      "sha256": "10981801268ba6fd8a03cbeb31e3ed64f18417bdc42ecb3230f6a9e7d258dd1d"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/JW_OPT4H.DAT",
+      "size": 447,
+      "sha256": "4ebf9329e63a11945d6f782097eb10237b490732054ff358dac6bdf9bdf6a1f4"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/JW_OPT4I.DAT",
+      "size": 450,
+      "sha256": "75fc629449ecebc6405cab2629b4a7c72d05ce1c83ea42b938845697750a95fd"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/JW_OPT4J.DAT",
+      "size": 532,
+      "sha256": "5784f07d093092e39f7d62389b32b1b6056b4a7267d93040cff7e09a9f500617"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk00_moto.jww",
+      "size": 17496,
+      "sha256": "82416f30a0305336b89708d40796b28e4188279bdfccde6382f55532816a367a"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk01_kihon.jww",
+      "size": 17741,
+      "sha256": "7be9c58d23aee668f2a64a01abad803aae2ace72e08e8184165bb91b61ef279c"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk02_moto.jww",
+      "size": 17496,
+      "sha256": "e5d8425e94b62e7c47e467e1e9c51599d6d10c865a997b934b794fc0906157f7"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk02_naname.jww",
+      "size": 17741,
+      "sha256": "421a124e933e57493b97b7de9d30d6142c33bdc67b501aa486f0029435036b8b"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk03_moto.jww",
+      "size": 17496,
+      "sha256": "814151ef98cde025167cc91a978c5d5bdee16e98bd01666c311c564c35455705"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk03_nagai.jww",
+      "size": 17741,
+      "sha256": "966d79861d8225886659400f8b2d996aeb92b8af03236b88cd5b9e8a03a9924f"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk04_bairitsu2.jww",
+      "size": 17741,
+      "sha256": "75ed360273b127405cd870adc0b0a7ff922fc896c3b010dc7a54ed27cc6f1560"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk06_kiranai.jww",
+      "size": 17635,
+      "sha256": "43b5f3054fcbf77d2dae3f3028d89a478634f935bb531248bee9d3435fc5cf3e"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk07_moto.jww",
+      "size": 17496,
+      "sha256": "f18f32ccc5c3bd7aa7ab1bd6fd644c074bf21e1d48ba19e1207235c6d9835e9c"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk07_s50.jww",
+      "size": 17741,
+      "sha256": "8875328339a25659b194d6516ecaa4de5f69f2f52f39f9da0d565545c19f6989"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk11_ichi.jww",
+      "size": 17782,
+      "sha256": "6a153c9727db85b24678fca53762d0bfdb3ec8cd3b53f25383405846f25cc319"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk12_kakudo30.jww",
+      "size": 17782,
+      "sha256": "f82f9231ff9bd3ac008968349698574ab5c2530e28d49d0d897766181c731ce2"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk13_moji.jww",
+      "size": 17654,
+      "sha256": "eeb9614d87d47676c8211bcd9c7b893eb352c10504df973f6c0fd830cd7bdece"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk14_tsugi.jww",
+      "size": 17684,
+      "sha256": "e12277d6fb47cb03c5f361e5f25dfd056fce2beaf537092b0ede1cbb7ad37fed"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk15_moto.jww",
+      "size": 17496,
+      "sha256": "73f257d712397e89e7cea1540efb6821bfa6ae34a520d09c16bfa3bed56bef69"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk15_zokusei.jww",
+      "size": 17741,
+      "sha256": "4a5b137e300490f0d3447c1027dd12d62f6ccb7011f268ae3cfab2a1a1d924ff"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk16_bairitsu00.jww",
+      "size": 17782,
+      "sha256": "c76eecc38e00a6a04bc9ef8cc5909626c95d42969d1691fddc023b4e8bd691d7"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk17_moto.jww",
+      "size": 17496,
+      "sha256": "a74a577e4622223e076f1e48b2ca968df17d7d3ec388d69e5f55baa35cc6f141"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk17_zokusei2.jww",
+      "size": 17741,
+      "sha256": "e9ef5c9b283d57c0576babffe0f9caf57fa68833f8348b05850833af2604358f"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk18_en.jww",
+      "size": 17635,
+      "sha256": "c82983f62f74f0736919a95829ba986a8893371399652167196d9518f61f6a43"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk19_moto.jww",
+      "size": 17545,
+      "sha256": "0f17543247c2a1972148d6798b587e2f1a1c3a0e670c94e39c65f5015be63862"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk19_sen2.jww",
+      "size": 17790,
+      "sha256": "63895b606c15e799d514f34f1650d22065d4aa2c7353860e07448c89cd8233c2"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk21_kijunten.jww",
+      "size": 17656,
+      "sha256": "6a5f0964ee93cdba62f3fda0263b29e6e64de7bd353e1025ab4802a382245e2d"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk22_layernashi.jww",
+      "size": 17656,
+      "sha256": "e709027a474b4c345f754efea4a6580a96bbc6d19e2e19152fdb7d46dd89e3ea"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk23_en_sen1.jww",
+      "size": 17586,
+      "sha256": "ccaa774a36e97bb44240e76bde04d5a41543f254b86e1b5a3eaf52b16be5939a"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk24_en_iro7.jww",
+      "size": 17586,
+      "sha256": "c0f082ca6f28b677e3f943cb3adfca423ad56274eb38ac2b11c973dcc753b3bc"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk25_daen.jww",
+      "size": 17635,
+      "sha256": "73a5ce72f3b16dfbfa15111e1f6ccbbe7d8e806a9c4cedb7f71a6565ddfeb9ec"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk27_101_10.jww",
+      "size": 17741,
+      "sha256": "1648230757cc61cb4c97b0dc778843cee2afaad793928f92794c94830abb802c"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk28_110_10.jww",
+      "size": 17692,
+      "sha256": "7cff36df88ff61a74fd98884e752ed162b0a660bf2abfc7fb7003eaaba0c85e5"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk29_mix30.jww",
+      "size": 17692,
+      "sha256": "9e4bb041bf096a12470ba038b2f68524bf6db002dc4fb09699b473329c4044e6"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk30_kijunten_layernashi.jww",
+      "size": 17656,
+      "sha256": "32572b2826d5c1ded0f5895513eed1d00cb4fef4589b7ea9ec541b5123aeca02"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk31_daen_sen1_30.jww",
+      "size": 17635,
+      "sha256": "524ac41d41d1755ae278ea02c9a642e64572b19134fd9d26b34b9dd9b5c0a814"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk32_sen_iro6.jww",
+      "size": 17741,
+      "sha256": "dd100cdb3c72030a96a163ca7c7dc1a879647af1fd4e09b1ebf73249bcea1070"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk33_moji_sen.jww",
+      "size": 17656,
+      "sha256": "0488a09cd16f822d472e196df0ee563af739a76531429b944d1509d680447607"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk34_moji_sen30.jww",
+      "size": 17656,
+      "sha256": "8a1b03361c3bd3daaf27159a550a6ffa7a49bd56d99f2f1d7bb9215c518c0d6e"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk35_110_10_sen2.jww",
+      "size": 17741,
+      "sha256": "ed7ef1adbb8db0b99e47e27b97548275a00d37d21bdfc6dffbb983b427b80756"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk41_nyuryoku.jww",
+      "size": 17658,
+      "sha256": "233d2cb36a4d373b9489c8b49e19a301145a95dd945ee53e3135f89b4fcaa626"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk42_henkou.jww",
+      "size": 17656,
+      "sha256": "0e7be6a7911a7dacdba531518dec5832b7a615916088a11636184e5d61f36663"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk43_command.jww",
+      "size": 17658,
+      "sha256": "f132a42e76a50b2594182d55e1b5e822e6ca7d94bd118ee865a59161e784bfed"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk44_hidari.jww",
+      "size": 17692,
+      "sha256": "b48d139480b8992afac137b086a3a8c34ea3d38df72a2f65b064660851b6d9ff"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk45_100_00_30.jww",
+      "size": 17741,
+      "sha256": "3a732e8810367282c7630f303a17a81ed4e275568fb2d3d19f2576eff4efb162"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk45b_100_zokusei.jww",
+      "size": 17741,
+      "sha256": "f2ea41e70605d9cd617d432b63e3ed3bc6eb877a596f698dc448764c4788b228"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk46_en_101.jww",
+      "size": 17635,
+      "sha256": "de8edc73aece386e36df4c3724e293d7ff16f872295f10cbaee4e0913611e3b2"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk47_110_iro.jww",
+      "size": 17741,
+      "sha256": "7e225bbba3fe7ef1fb969a698008977fcef2af9e1f83cabbe66fd47a0e2a1d24"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk47b_110_iro34.jww",
+      "size": 17741,
+      "sha256": "6671db33936fb9fdf2c91eb8a538128a9373901ea999358f936fcc3a95095954"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk48_enko.jww",
+      "size": 17712,
+      "sha256": "08f3428f7ee0066f6ecec0ae7a1da5c47cc0da0471d74fa95d76f1744a4f7058"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk49_ic0_sen.jww",
+      "size": 17594,
+      "sha256": "773ab1a021ee07a8ba66d08f4ebfd681016f9f06f1900995b9d15c7cff7e87bb"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk50_ic0_ten.jww",
+      "size": 17594,
+      "sha256": "a27900f618ed68f90d7b58e588b84b5b35de735a665445f8038afe129652eb10"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk51_genten.jww",
+      "size": 17692,
+      "sha256": "b5167904adf53e1a89932ded6149468b28ecefaf74214e88e4959c3a9a950d35"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk52_shosu.jww",
+      "size": 17594,
+      "sha256": "52190ecdc30ec554bf7b4a2e3fecfb497df34d2fa6d2140a694ee47752b02f71"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk53_shosu_tsugi.jww",
+      "size": 17782,
+      "sha256": "6ed94ba38412d295de4267b88337086d5146e3e1a426906176176dd487eeca15"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk54_command_saki.jww",
+      "size": 17635,
+      "sha256": "711992a63da253ba37d445408ae873c142f4f4c6618181fc31dbd2f9c8cc192b"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk60_moto.jww",
+      "size": 17643,
+      "sha256": "8f8a8c7ed95b2a0691f19fef98fc912bfa6ea470a63f0ec6cb70f2fd88b05263"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk61_m762_x2.jww",
+      "size": 17643,
+      "sha256": "8b9644d6bf7423399b9b3ea09237ea578b793d95035304bf7b40f401e7721d8c"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk62_m762_minus.jww",
+      "size": 17839,
+      "sha256": "722052cd3c0094e7cecaefc7f4054af378f76b8f3e853b1cb469ecac8dfa2482"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk63_m760_xy.jww",
+      "size": 17839,
+      "sha256": "8edb45e6a24f8b8b0f81c6d4bc4a4ab480d598b923e398c06813eae65a6c6ea0"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk64_m760_x.jww",
+      "size": 17741,
+      "sha256": "4cf9c9a4b41a888ad38dc525d80a5ea9857c32422180d314f02a012c4d1fe1c5"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk65_m762_moji.jww",
+      "size": 17754,
+      "sha256": "b07f13ced68ebf14a068dd737fb95b4f2cf09ef0f8a87212dbcc47249ee8aa1c"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk66_moto.jww",
+      "size": 17692,
+      "sha256": "d508acdb34aaa2c65acb161fa4d2042c5a902bdee07837196216090cc43c1ec4"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk67_m762_x2.jww",
+      "size": 17839,
+      "sha256": "857e4a66925ad1f6f63a6a2244eaf2ce0b842329a149c38e843caf15f9cc7569"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk68_m762_minus.jww",
+      "size": 17888,
+      "sha256": "a73c0d255faf354c2a9b3ad13ca60c98998961d12d1a3d89c6d2f96282543a11"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk69_m762_moji2.jww",
+      "size": 17803,
+      "sha256": "9e568c950996f967ab20e3b695b7ccbf0a9e94106d557b66c7a4bd3aba5f2020"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk70_m762_06.jww",
+      "size": 17741,
+      "sha256": "788c5f564fb0de0a4a99b746a0487f474ba7dbca83be8dea3dfc33bda72118a3"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk71_m762_06_1.jww",
+      "size": 17741,
+      "sha256": "203ae62778811dab30552acf6f3a7c9781ceea8ae0322e94da7bb1ea8b33ed83"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk72_m760_06.jww",
+      "size": 17741,
+      "sha256": "d1551cf7a9379caba24434ecc48c9ddb00c16ab962b5d486d3b541bd6b23b31c"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk73_m762_nyuryoku.jww",
+      "size": 17803,
+      "sha256": "4910de237c41e270e47c6dbb850126d167137deef3ae1fcdba530128f3e9f10d"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk74_m762_null.jww",
+      "size": 17643,
+      "sha256": "a5e1aab292355888ee8411d0be54c803ef9340b20f55541d231cef3efcdf6c20"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk75_m762_kumiawase.jww",
+      "size": 17901,
+      "sha256": "47b8f690c1b57267d5f5406de4f9d201b15f1c9f552537362394f5d14c613594"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk76_15000_ic0.jww",
+      "size": 17852,
+      "sha256": "a3cd95e82630ee5001983e06c0ed79db315382fdd7c8b85e73d7d36b3a7dee3c"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk77_m762_kijun3.jww",
+      "size": 17852,
+      "sha256": "c29d1e949f53b099803419d5194ae611331ffd364eb329b74b0aff9172029066"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk78_m762_moji2.jww",
+      "size": 17963,
+      "sha256": "ac48d56ff950ea5f948e57ee10b035ba3d0825b64cfdffdca072f7f24eb48a14"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk79_m760_y0.jww",
+      "size": 17852,
+      "sha256": "9a5a48da06dbf85c55623d96a4508cd488523376558fc6343946e0a48ea9ce0f"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk80_bai21_naname.jww",
+      "size": 17741,
+      "sha256": "e89f184112a75171a8e38e7005783f58f54dc8a59108b70a7d8b569d4f54f487"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk81_bai12_sen.jww",
+      "size": 17741,
+      "sha256": "b52e45f0e62760b25bccf71ea019ae1475d044947f90e59f6028ff3c70e45d07"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk82_bai21_en.jww",
+      "size": 17761,
+      "sha256": "6d9edecb3c330e335fd8bd3f2b38d1792c01f6c63ffc2921af2d1adc668926f5"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk83_bai21_moji.jww",
+      "size": 17654,
+      "sha256": "6fdf83aa14ee47cb60adaf6c759e22965ce416fe2ccc077ddfdc33b1dddb4aad"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk84_baim11_en.jww",
+      "size": 17761,
+      "sha256": "ce39e97e1b47995ea9b19ccbf4bc31c4f9c7a60571be7be2e06f9e9d06d9e616"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk85_bai21_en30.jww",
+      "size": 17761,
+      "sha256": "cc3b17fb97a7009f974d439915e565a605f42a7e3e30fd0149a024061417f8a5"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk86_moto.jww",
+      "size": 17741,
+      "sha256": "6da720f5443c8a3f73fc7a97dd916a341d8dd4199c7c2bcc4aa908c09f065e76"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk87_m760_y0_5.jww",
+      "size": 17950,
+      "sha256": "18ada1a92407fdadd5347ed7946d225a1701070bd4f49b2b72270592a709791c"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk88_m760_y0_m5.jww",
+      "size": 17950,
+      "sha256": "2a309ae493d760dd024f66767d0bb9641229355045cc1b53f6c82377a59ac9a4"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk89_m762_migi1.jww",
+      "size": 17852,
+      "sha256": "0da3cf2caf0e58b29b687dea257da63e67489395d629a84041c3918a90d2e2c0"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk90_m762_migi2.jww",
+      "size": 17963,
+      "sha256": "952c8e791c7e8bb78b8cae1205ee90e7e6a092cd8457ae036b0679bc0aa4a44b"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk91_m762_hidari3.jww",
+      "size": 18074,
+      "sha256": "9d044adc3d8253a26c325eda23cfeb42b3f8f70a6172e291cb8ff568cabf9194"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk92_m762_kijun3_x1.jww",
+      "size": 17852,
+      "sha256": "a5886423dfdd69ffe3270ead076a35952fb02a629a1b9b08d1b721892b79dcfe"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk93_m760_moji.jww",
+      "size": 17852,
+      "sha256": "73c44a15fa28226806989821098286364aa59d4ad5d689dd122a0d7225fd10f5"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk94_bai1m1_en.jww",
+      "size": 17761,
+      "sha256": "41d83c2a2d97f42cddf12c4b869232796ebf3c241aa13b706a3952505573a8ea"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk95_bai21_sen_en.jww",
+      "size": 17635,
+      "sha256": "9e2adae289705e7b6168cc6aca1666072814378c7be4b8b671e909f9d42d2244"
+    },
+    {
+      "path": "tests/fixtures/line_symbol/sk96_bai12_en.jww",
+      "size": 17761,
+      "sha256": "fd7f3027ebb14b0094875e27ed0ff09c55c23577d233e92950aea3635dd023cf"
+    },
+    {
       "path": "tests/fixtures/sxf_linetypes/README.md",
       "size": 4607,
       "sha256": "a654c38c39c3ecebafe9669946b0b6515969f37c115fd44d1a2bbf437e0be9bc"
@@ -1197,14 +1722,19 @@
       "sha256": "75b1b0d6aebf9bb5c67c9b8f4683e513516560adfd654aab2a82264f35462a9b"
     },
     {
+      "path": "tests/test_allow_truncated.py",
+      "size": 26041,
+      "sha256": "50e94f2490f0b227b1df74f0bebc30e97a36f0da64d6681878bd1ded3bd643fe"
+    },
+    {
       "path": "tests/test_batch_commit.py",
       "size": 11858,
       "sha256": "af355cb41a3e0812da7195bf621c896793ab7ef83756f4446aa58ee2c1835db3"
     },
     {
       "path": "tests/test_block_definition_limit.py",
-      "size": 5624,
-      "sha256": "a63973c7fd43f8531799970bfbf42a7d9284c3bf070c306bb206dc16d35cf47b"
+      "size": 20577,
+      "sha256": "772c90531ac39600d9023d8285a5694c79e383246e3ba1391620add9db52eb3b"
     },
     {
       "path": "tests/test_block_names.py",
@@ -1213,8 +1743,8 @@
     },
     {
       "path": "tests/test_check_folder.py",
-      "size": 15749,
-      "sha256": "954eef560f1b5f8da36bbf5c5d23d4522f5b755839e8a0447a41c74a094680db"
+      "size": 16385,
+      "sha256": "9612a900bf274d752ad8c7af9d91f0d231582961d53bc305e84524df8b5ede79"
     },
     {
       "path": "tests/test_circular_solid_editing.py",
@@ -1247,6 +1777,11 @@
       "sha256": "b885e6276c83b4d194080d3e08a96f4d983a3425bcf53234e8b474ba04d27698"
     },
     {
+      "path": "tests/test_display_states_batch.py",
+      "size": 16553,
+      "sha256": "676b7ec7c8a40a293ad4a2b626ad03befd1b71832d81cd94968c20326bda6bec"
+    },
+    {
       "path": "tests/test_embedded_images.py",
       "size": 29425,
       "sha256": "6ca503ad902f3670d0159571b2d67c9cf3c7fafa63a5b89bed9f7ab49a1455da"
@@ -1258,8 +1793,8 @@
     },
     {
       "path": "tests/test_ezjww_adapter.py",
-      "size": 17513,
-      "sha256": "9b60d37d108736025ba70d3eb61c1b062134b36800006c8acd3d7a62bc1e2edd"
+      "size": 17520,
+      "sha256": "2a3de04e5855ecc0dd0e0c5782c7ca1dd235b383497a5c583ad539737873b28d"
     },
     {
       "path": "tests/test_geometry_guide.py",
@@ -1278,13 +1813,28 @@
     },
     {
       "path": "tests/test_jwcad_write_target.py",
-      "size": 16080,
-      "sha256": "944e45acae48613409bb409511fd030914ff26696a79bef8a07adbbe9a2501d1"
+      "size": 16341,
+      "sha256": "85b2cb35db49a585605cc26bb775372be5515c464ab00f98885604d43da01edc"
     },
     {
       "path": "tests/test_layer_tidy.py",
       "size": 33645,
       "sha256": "7c0f8e54172b26bf7ebc997f74b36cba7789b3b04ef2382b6a2288a663ca1c8a"
+    },
+    {
+      "path": "tests/test_limited_read.py",
+      "size": 11257,
+      "sha256": "eb06fbcf7416343e120e55c141ae6faf5a5272eb708da038986369983147b6aa"
+    },
+    {
+      "path": "tests/test_line_symbol.py",
+      "size": 16279,
+      "sha256": "327f512dc87cfd209418f3ba471d489a610dcd6b07663fa11c9b1b4c012cdba5"
+    },
+    {
+      "path": "tests/test_line_symbol_draw.py",
+      "size": 54944,
+      "sha256": "980f6c62b91b6b241b052bb2f1dd630127f8731f0c1481e2247bc558697e5255"
     },
     {
       "path": "tests/test_noncanonical_counts.py",
@@ -1328,8 +1878,8 @@
     },
     {
       "path": "tests/test_read_cycles.py",
-      "size": 4984,
-      "sha256": "42469c292e22101ff6deeeb31e3ced58b671b5dd2762746d23f3e8816ab24914"
+      "size": 7284,
+      "sha256": "c278b71061b448a2301dd503f76eee3f89cec3df60c062945b0915a045f294ed"
     },
     {
       "path": "tests/test_read_view_guide.py",
@@ -1394,7 +1944,7 @@
     {
       "path": "THIRD_PARTY_NOTICES.md",
       "size": 3092,
-      "sha256": "8a32802c10f073827f3b2a76d49e56986645825d585f00f50df0ecd81cc06b18"
+      "sha256": "e203cc36ed55f624751ac461ef2db45baecfe46f89eecc48f3aa9365e7774560"
     },
     {
       "path": "tools/build_release.py",
@@ -1428,8 +1978,8 @@
     },
     {
       "path": "tools/release_files.txt",
-      "size": 3888,
-      "sha256": "238967db9d3c3f164d30699099d5c71d016c60d4309a99db20eafa812d0994fa"
+      "size": 3957,
+      "sha256": "f5a7526ba336402430051689ddfa881b86cfe7ec20d2dd592d95c2df612292d2"
     },
     {
       "path": "tools/summarize_drawing.py",
@@ -1438,8 +1988,8 @@
     },
     {
       "path": "VERIFICATION.md",
-      "size": 138124,
-      "sha256": "5a2404721e4e0c97bd4deb250e988525d4a347499de506a2df9a629d77245951"
+      "size": 164566,
+      "sha256": "4602a084e26a0d3f139bcd74b4319ef582cdb20d5c8d4b8a43aece052470b544"
     }
   ]
 }

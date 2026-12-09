@@ -1,7 +1,7 @@
 """ezjww との窓口の試験（Issue #46）。公開の見本の図面だけを使う。
 
 窓口は ezjww 0.7.13 で増えた 7 つの欄だけを取り除き、0.2.13 と同じ形の結果を返す。
-- 入っている ezjww の版が、依存の範囲（>=0.7.14,<0.7.15）の中であること。
+- 入っている ezjww の版が、依存の範囲（>=0.7.15,<0.7.16）の中であること。
 - 公開の見本のすべての図面で、窓口の結果の欄の名前（入れ子の道筋）が、0.2.13 の結果と同じであること。
   ezjww の新しい版で欄が増えたり減ったりしたら、ここが落ちる。そのときは窓口と約束の文書を見直す。
 - 取り除くのは決めた欄だけで、戻す dict は ezjww が返したものと同じであること。
@@ -290,8 +290,8 @@ def drawings():
 class EzjwwAdapterTests(unittest.TestCase):
     def test_installed_version_is_in_the_dependency_range(self):
         parts = tuple(int(part) for part in version('ezjww').split('.')[:3])
-        self.assertGreaterEqual(parts, (0, 7, 14))
-        self.assertLess(parts, (0, 7, 15))
+        self.assertGreaterEqual(parts, (0, 7, 15))
+        self.assertLess(parts, (0, 7, 16))
 
     def test_result_shape_matches_0213_on_public_fixtures(self):
         seen = set()

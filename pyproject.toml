@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jwwkit"
-version = "0.6.1"
+version = "0.7.0rc1"
 description = "Read, inspect, and safely edit Jw_cad drawing files"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 authors = [{name = "tetsuo-m"}]
-dependencies = ["ezjww>=0.7.14,<0.7.15"]
+dependencies = ["ezjww>=0.7.15,<0.7.16"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Operating System :: Microsoft :: Windows",
