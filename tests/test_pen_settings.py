@@ -168,6 +168,30 @@ class PenSettingsTests(unittest.TestCase):
         # ezjww reads such a value differently, or jwwkit refuses the unobserved high byte: refused either way
         self.assertIn('refused', str(caught.exception))
 
+    def test_an_unverified_screen_color_is_refused_by_jwwkit(self):
+        # Screen colors 0 and 9 are compared with ezjww's palette as they are; a high byte there is refused by
+        # jwwkit's own check (printer colors with a high byte are refused by the comparison first).
+        document = CadDocument.open(SAVED)
+        original = _ezjww_adapter.read_native_pens
+        raw = bytearray(SAVED.read_bytes())
+        _, _, block = module._positions(bytes(raw))
+        at = block + module.SCREEN_PENS_IN_BLOCK + 8 * 9            # screen color 9
+        struct.pack_into('<I', raw, at, 0x01000000 | struct.unpack_from('<I', raw, at)[0])
+        value = struct.unpack_from('<I', raw, at)[0]
+
+        def high(path):
+            native = original(path)
+            colors = list(native['pen_colors'])
+            colors[9] = value
+            return dict(native, pen_colors=colors)
+
+        document._source_bytes = bytes(raw)
+        with patch.object(Path, 'read_bytes', lambda self: bytes(raw)),                 patch.object(_ezjww_adapter, 'read_native_pens', high):
+            with self.assertRaises(ValueError) as caught:
+                document.pen_settings()
+        self.assertIn('Unverified color value', str(caught.exception))
+        self.assertIn('screen color 9', str(caught.exception))
+
     def test_positions_follow_the_header_layout(self):
         # The fields read are where the official description puts them, for the samples: the screen pens right
         # after the parallel line settings, the printer pens after them, and the max draw width.
