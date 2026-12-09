@@ -46,7 +46,8 @@ def unverified(reason):
 
 def _count_overrun(exc):
     """Mark a count larger than the bytes left could hold: read_document(allow_truncated=True) takes it as a file
-    that ends early (#130). Marked here, outside the reading frame, so that no reference cycle holds the cursor."""
+    that ends early (#130). The mark is set here, outside the reading frame, so that frame keeps no reference to
+    the error (#29). Same as reader.archive._count_overrun, which this module cannot import."""
     exc.count_overrun = True
     return exc
 

@@ -125,8 +125,9 @@ class Record(dict):
 
 def _count_overrun(exc):
     """Mark a count larger than the bytes left could hold (a file cut just after a count field, or a count that
-    is not understood). Only read_document(allow_truncated=True) takes it as an early end (#130); built outside
-    the reading frame like _truncated_record."""
+    is not understood). Only read_document(allow_truncated=True) takes it as an early end (#130). The mark is set
+    here, outside the reading frame, so that frame keeps no reference to the error (#29; reader/images.py has the
+    same helper, as it cannot import this module)."""
     exc.count_overrun = True
     return exc
 
@@ -550,7 +551,8 @@ def read_document(path, *, schema_profile='strict', allow_truncated=False):
     jwwkit が読めない図面（strict で、クラスの版でない理由）は、ezjww の結果を照合せずに返す（限定の読取り）。
     そのときは、いつも診断を付ける。ただし、ファイルが途中で終わっている図面は、返さずに拒否する（#127）。
     allow_truncated=True のときだけ、途中で終わっている図面の、jwwkit が読み切り ezjww と一致した分を返す（#130）。
-    そのときの結果には、いつも truncated と truncated_at を付ける（切れていなければ False と None）。"""
+    そのときの結果には、いつも truncated と truncated_at を付ける。truncated は、切れて読み切った分を返したら True、
+    最後まで読み切ったら False、照合していない限定の読取りなら None（分からない）。"""
     native = read_native_document(path)
     progress = {} if allow_truncated else None
     try:
@@ -599,6 +601,7 @@ def _truncated_result(native, progress, exc):
     if 'refused' in progress:
         raise RecordError(f'{progress["refused"]} (the file also ends early: {exc})') from exc
     stopped_in = progress.get('stopped_in')
+    reason = 'file_end' if _file_ended(exc) else 'count_check'
     if stopped_in is None:
         raise RecordError(f'File truncated in the header: jwwkit could not read the header to the end ({exc}), '
                           'so the drawing is refused even with allow_truncated') from exc
@@ -635,11 +638,15 @@ def _truncated_result(native, progress, exc):
             has_unresolved=bool(unresolved)),
         metadata_settings=[s for s in native['metadata_settings'] if s['entity_index'] < len(entities)],
         truncated=True,
-        truncated_at=dict(stopped_in=stopped_in, offset=progress['offset'], file_bytes=progress['file_bytes'],
+        truncated_at=dict(reason=reason, stopped_in=stopped_in, offset=progress['offset'], file_bytes=progress['file_bytes'],
                           entities=len(entities), block_defs=len(definitions), images=progress.get('images', 0),
                           dropped_partial=bool(progress.get('open'))))
-    native['diagnostics'].append(f'File truncated: jwwkit could not read the file to the end ({exc}); only what '
-                                 f'jwwkit read completely is returned (allow_truncated, stopped in {stopped_in})')
+    if reason == 'file_end':
+        start = 'File truncated: jwwkit could not read the file to the end'
+    else:
+        start = 'Count exceeds the bytes left: the file may be cut just after a count, or the count is not understood'
+    native['diagnostics'].append(f'{start} ({exc}); only what jwwkit read completely is returned '
+                                 f'(allow_truncated, stopped in {stopped_in})')
     return native
 
 

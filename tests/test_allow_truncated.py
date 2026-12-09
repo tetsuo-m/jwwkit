@@ -25,7 +25,7 @@ from jwwkit.reader.archive import BLOCK_LIST_TRUNCATED, ENTITY_LIST_TRUNCATED, I
 FIXTURES = Path(__file__).resolve().parent / 'fixtures'
 SAVED = FIXTURES / 'jwcad_saved' / 'jwcad10036_save_v700.jww'
 IMAGES = FIXTURES / 'jwcad_images' / 'a1.jww'
-AT_KEYS = {'stopped_in', 'offset', 'file_bytes', 'entities', 'block_defs', 'images', 'dropped_partial'}
+AT_KEYS = {'reason', 'stopped_in', 'offset', 'file_bytes', 'entities', 'block_defs', 'images', 'dropped_partial'}
 
 
 def codes(result):
@@ -128,6 +128,12 @@ class AllowTruncatedTests(unittest.TestCase):
         self.assertEqual(result['entity_counts'], self.whole['entity_counts'])
         self.assertEqual(result['metadata_settings'], self.whole['metadata_settings'])
         self.assertEqual(result['block_def_names'], self.whole['block_def_names'])
+        # every other key of the result is ezjww's, as for the whole drawing; the keys themselves are fixed here,
+        # so that a key a new ezjww version adds is noticed (it might be derived from the whole result)
+        self.assertEqual(set(result) - {'truncated', 'truncated_at'}, set(self.whole))
+        self.assertEqual({k: v for k, v in result.items() if k not in ('truncated', 'truncated_at', 'diagnostics')},
+                         {k: v for k, v in self.whole.items() if k != 'diagnostics'})
+        self.assertEqual(result['truncated_at']['reason'], 'file_end')
 
     def test_cut_in_the_images(self):
         self.assertIn(IMAGE_LIST_TRUNCATED, codes(read_native_document(self.cut['in_images'])))
@@ -165,10 +171,10 @@ class AllowTruncatedTests(unittest.TestCase):
         with self.assertRaises(RecordError) as own:
             archive.read_records(path)
         self.assertTrue(archive._marked(own.exception, 'count_overrun'))   # the count check, marked
-        with self.assertRaises(ValueError):
-            archive.read_document(path, allow_truncated=True)
-        with self.assertRaises(ValueError):
-            archive.read_document(path)
+        for kwargs in ({'allow_truncated': True}, {}):
+            with self.assertRaises(ValueError) as caught:
+                archive.read_document(path, **kwargs)
+            self.assertIn('unexpected EOF', str(caught.exception))          # ezjww's own refusal
 
     def test_cut_just_after_the_element_count_inside_a_definition(self):
         raw = archive.read_records(SAVED)
@@ -177,11 +183,16 @@ class AllowTruncatedTests(unittest.TestCase):
                               span['base_offset'], span['end'])
         default = archive.read_document(path)                 # the default does not change: the limited read (#127)
         self.assertNotIn('truncated', default)
+        # recorded: the default returns ezjww's last definition with none of its 4 elements (a question for the
+        # commander, outside #130)
+        self.assertEqual([len(d['entities']) for d in default['block_defs']], [0])
         self.assertTrue(default['diagnostics'][-1].startswith('Exact text/embedded attributes unverified: Sequence count'))
         result = archive.read_document(path, allow_truncated=True)
         self.assertIs(result['truncated'], True)
         self.assertEqual((result['truncated_at']['stopped_in'], result['truncated_at']['block_defs']), ('block_defs', 0))
         self.assertIs(result['truncated_at']['dropped_partial'], True)
+        self.assertEqual(result['truncated_at']['reason'], 'count_check')
+        self.assertTrue(result['diagnostics'][-1].startswith('Count exceeds the bytes left: '))
         self.assert_prefix(result, self.whole)
         self.assertEqual(len(result['entities']), len(self.whole['entities']))
         self.assertTrue(result['validation']['has_unresolved'])
@@ -189,8 +200,9 @@ class AllowTruncatedTests(unittest.TestCase):
     def test_cut_just_after_the_image_count(self):
         tail = archive.read_records(IMAGES)['tail_offset']
         path = self.cut_where(IMAGES, 'Invalid embedded image: image count exceeds the remaining bytes', tail, tail + 8)
-        with self.assertRaises(RecordError):
+        with self.assertRaises(RecordError) as caught:
             archive.read_document(path)
+        self.assertTrue(str(caught.exception).startswith('Image list truncated'))
         result = archive.read_document(path, allow_truncated=True)
         self.assertIs(result['truncated'], True)
         self.assertEqual((result['truncated_at']['stopped_in'], result['truncated_at']['images']), ('images', 0))

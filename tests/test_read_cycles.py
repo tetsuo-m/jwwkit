@@ -141,6 +141,24 @@ class ReadCycleTests(unittest.TestCase):
         broken.write_bytes(data[:len(data) - 40])
         self.assertTrue(archive.read_document(broken, allow_truncated=True)['truncated'])
         self.assert_nothing_left(lambda: archive.read_document(broken, allow_truncated=True))
+        # a cut just after a count, returned (count check), and a cut in the header, refused
+        saved = Path(__file__).resolve().parent / 'fixtures' / 'jwcad_saved' / 'jwcad10036_save_v700.jww'
+        whole = saved.read_bytes()
+        span = next(s for s in archive.read_records(saved)['spans'] if s['class_name'] == 'CDataList')
+        counted = self.folder / 'count_check.jww'
+        for end in range(span['base_offset'], span['end']):
+            try:
+                read_records_bytes(whole[:end])
+            except RecordError as exc:
+                if str(exc).startswith('Sequence count exceeds'):
+                    counted.write_bytes(whole[:end])
+                    break
+        self.assertEqual(archive.read_document(counted, allow_truncated=True)['truncated_at']['reason'], 'count_check')
+        self.assert_nothing_left(lambda: archive.read_document(counted, allow_truncated=True))
+        header = self.folder / 'header_cut.jww'
+        header.write_bytes(whole[:1000])
+        self.assertRaises(ValueError, archive.read_document, header, allow_truncated=True)
+        self.assertEqual(read_objects_left_after_rejection(lambda: archive.read_document(header, allow_truncated=True)), 0)
 
 
 if __name__ == '__main__':
