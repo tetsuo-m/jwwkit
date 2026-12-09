@@ -123,6 +123,14 @@ class Record(dict):
     source_strings = None
 
 
+def _count_overrun(exc):
+    """Mark a count larger than the bytes left could hold (a file cut just after a count field, or a count that
+    is not understood). Only read_document(allow_truncated=True) takes it as an early end (#130); built outside
+    the reading frame like _truncated_record."""
+    exc.count_overrun = True
+    return exc
+
+
 def _truncated_record(pos, *, file_ended):
     """The cursor's error, marked when the data ends before the record does (#127).
 
@@ -190,7 +198,7 @@ def _read_records_bytes(data, schema_profile, progress=None):
     try:
         return _read_records(c)
     except (ValueError, UnicodeError, struct.error) as exc:
-        if progress is not None and _file_ended(exc):
+        if progress is not None and (_file_ended(exc) or _marked(exc, 'count_overrun')):
             progress.update(offset=c.pos, file_bytes=len(data))
             try:
                 _check_partial(c, progress)
@@ -434,7 +442,7 @@ def read_entity_sequences(c, version):
                     raise RecordError(NONCANONICAL_COUNT_MESSAGE)
                 forms.append(label)
         if n > (len(c.data)-c.pos)//2:
-            raise RecordError('Sequence count exceeds remaining record-tag capacity')
+            raise _count_overrun(RecordError('Sequence count exceeds remaining record-tag capacity'))
         records = progress[label] if progress is not None else []
         for index in range(n):
             c.context = f'{label}[{index}]'
@@ -522,9 +530,14 @@ def _file_ended(exc):
 
     read_records wraps the cursor's error in a RecordError naming the element and offset; the cursor's error is
     found on the __cause__ chain."""
+    return _marked(exc, 'file_ended')
+
+
+def _marked(exc, mark):
+    """True when exc or an error on its __cause__ chain carries the mark (file_ended, count_overrun)."""
     seen = set()
     while exc is not None and id(exc) not in seen:
-        if getattr(exc, 'file_ended', False):
+        if getattr(exc, mark, False):
             return True
         seen.add(id(exc))
         exc = exc.__cause__
@@ -546,7 +559,7 @@ def read_document(path, *, schema_profile='strict', allow_truncated=False):
     except (RecordError, UnicodeError, struct.error) as exc:
         if schema_profile != 'strict' or 'Unsupported class schema' in str(exc):
             raise
-        if allow_truncated and _file_ended(exc):
+        if allow_truncated and (_file_ended(exc) or _marked(exc, 'count_overrun')):
             return _truncated_result(native, progress, exc)
         _refuse_truncated_lists(native, exc)
         if _file_ended(exc):
@@ -563,7 +576,7 @@ def read_document(path, *, schema_profile='strict', allow_truncated=False):
         else:
             native['diagnostics'].append(f'jwwkit could not verify the drawing: {exc}')
         if allow_truncated:
-            native.update(truncated=False, truncated_at=None)
+            native.update(truncated=None, truncated_at=None)   # not checked: unknown whether it is cut (#130)
         return native
     result = _cross_check(_refuse_truncated_lists(native), raw)
     if allow_truncated:

@@ -144,6 +144,56 @@ class AllowTruncatedTests(unittest.TestCase):
         self.assertEqual(result['metadata_settings'],
                          [s for s in self.whole['metadata_settings'] if s['entity_index'] < 10])
 
+    def cut_where(self, source, stop, low, high):
+        # the first length that makes jwwkit's own read stop on the count check named by stop
+        data = source.read_bytes()
+        for end in range(low, high):
+            try:
+                archive.read_records_bytes(data[:end])
+            except RecordError as exc:
+                if str(exc).startswith(stop):
+                    path = self.folder / f'count_{source.stem}_{end}.jww'
+                    path.write_bytes(data[:end])
+                    return path
+        self.fail(f'no cut found for {stop}')
+
+    def test_cut_just_after_the_element_count(self):
+        # jwwkit stops on the count check; ezjww cannot read such a file either, so it stays refused.
+        raw = archive.read_records(SAVED)
+        path = self.cut_where(SAVED, 'Sequence count exceeds remaining record-tag capacity', raw['header_end'],
+                              raw['header_end'] + 32)
+        with self.assertRaises(ValueError):
+            archive.read_document(path, allow_truncated=True)
+        with self.assertRaises(ValueError):
+            archive.read_document(path)
+
+    def test_cut_just_after_the_element_count_inside_a_definition(self):
+        raw = archive.read_records(SAVED)
+        span = next(s for s in raw['spans'] if s['class_name'] == 'CDataList')
+        path = self.cut_where(SAVED, 'Sequence count exceeds remaining record-tag capacity; element=block_defs[0]',
+                              span['base_offset'], span['end'])
+        default = archive.read_document(path)                 # the default does not change: the limited read (#127)
+        self.assertNotIn('truncated', default)
+        self.assertTrue(default['diagnostics'][-1].startswith('Exact text/embedded attributes unverified: Sequence count'))
+        result = archive.read_document(path, allow_truncated=True)
+        self.assertIs(result['truncated'], True)
+        self.assertEqual((result['truncated_at']['stopped_in'], result['truncated_at']['block_defs']), ('block_defs', 0))
+        self.assertIs(result['truncated_at']['dropped_partial'], True)
+        self.assert_prefix(result, self.whole)
+        self.assertEqual(len(result['entities']), len(self.whole['entities']))
+        self.assertTrue(result['validation']['has_unresolved'])
+
+    def test_cut_just_after_the_image_count(self):
+        tail = archive.read_records(IMAGES)['tail_offset']
+        path = self.cut_where(IMAGES, 'Invalid embedded image: image count exceeds the remaining bytes', tail, tail + 8)
+        with self.assertRaises(RecordError):
+            archive.read_document(path)
+        result = archive.read_document(path, allow_truncated=True)
+        self.assertIs(result['truncated'], True)
+        self.assertEqual((result['truncated_at']['stopped_in'], result['truncated_at']['images']), ('images', 0))
+        self.assert_prefix(result, self.whole_images)
+        self.assertEqual(len(result['entities']), len(self.whole_images['entities']))
+
     def test_cut_in_the_header_is_refused(self):
         # ezjww cannot read such a file either; with a result from it, jwwkit still refuses.
         with patch.object(archive, 'read_native_document', lambda path: read_native_document(SAVED)):
@@ -278,7 +328,7 @@ class AllowTruncatedTests(unittest.TestCase):
         with patch.object(archive, '_read_records_bytes', side_effect=RecordError('Unsupported trailer/layout')):
             result = archive.read_document(SAVED, allow_truncated=True)
         self.assertEqual(result['diagnostics'][-1], 'Exact text/embedded attributes unverified: Unsupported trailer/layout')
-        self.assertIs(result['truncated'], False)
+        self.assertIsNone(result['truncated'])        # not checked: unknown whether it is cut (False only when whole)
         self.assertIsNone(result['truncated_at'])
 
     def test_open_still_refuses(self):
