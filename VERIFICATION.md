@@ -987,7 +987,7 @@ ezjww 0.7.14は、要素の一覧を最後まで読めないとき診断`ENTITY_
   - 公開の API：増えたのは 11 です（`CadDocument.set_display_states`、`LineSymbolFile` とそのメソッド、`LineSymbolDrawing`、`draw_line_symbol`、`list_line_symbol_files`）。減ったものはありません。引数が変わったのは `read_document` の `allow_truncated` だけです。
   - 保存の出力：見本ごとに、無編集の保存、線を 1 本足した保存、群・層の表示状態を 1 つずつ変えた保存（`set_display_states` を使わない、0.6.1 にもある道）の 3 つを比べました。498 とおりのすべてで、0.6.1 とバイト単位で同じでした（拒否された 8 とおりも、理由の文まで同じ）。
   - `read_document()` の結果は、166 個とも 0.6.1 と同じでした（同梱の見本は、どれも切れていないため）。
-- **配布物**：wheel と sdist を `tools/build_release.py` で作りました。中身に、作業用のフォルダの場所、利用者名、手元の図面の場所の名前、`CLAUDE.md`・`.claude/`・`tests` は入っていませんでした。
+- **配布物**：wheel と sdist を `tools/build_release.py` で作りました（中に入るファイルは `tools/release_files.txt` で決まります。`DISTRIBUTION_MANIFEST.json` はリポジトリのファイル全部の一覧で、wheel と sdist の中身の一覧ではありません）。中身に、作業用のフォルダの場所、利用者名、手元の図面の場所の名前、`CLAUDE.md`・`.claude/`・`tests` は入っていませんでした。
 
 ## 形式の根拠
 
