@@ -48,8 +48,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size": 58518,
-      "sha256": "e54e917656f4ab5bbe91c8f8b9e4e4338a961e0f2223e7c5e131e1d541b54a09"
+      "size": 58742,
+      "sha256": "b619fcec53553c823405305fd48cc086c5c166d77ccf163fbed6c8b263b0b793"
     },
     {
       "path": "CLAUDE.md",
@@ -208,8 +208,8 @@
     },
     {
       "path": "README.md",
-      "size": 18503,
-      "sha256": "7a9ebc7cb69c67e61a0de2c252c20e56964650ec71ef4a1ecc60b5ae3ce49fa0"
+      "size": 18717,
+      "sha256": "433c1a4723c9cf497f079228701d83ab362128492753d530658c1d6103a03216"
     },
     {
       "path": "requirements.txt",
@@ -1988,8 +1988,8 @@
     },
     {
       "path": "VERIFICATION.md",
-      "size": 164347,
-      "sha256": "b6d6c6c4d98dcf6b388845105cc92b68fe68d098eab1cddbe2d4e6247e3cd527"
+      "size": 164566,
+      "sha256": "4602a084e26a0d3f139bcd74b4319ef582cdb20d5c8d4b8a43aece052470b544"
     }
   ]
 }
