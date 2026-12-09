@@ -191,7 +191,7 @@ def _read_records_bytes(data, schema_profile, progress=None):
         return _read_records(c)
     except (ValueError, UnicodeError, struct.error) as exc:
         if progress is not None and _file_ended(exc):
-            progress['offset'] = c.pos
+            progress.update(offset=c.pos, file_bytes=len(data))
             try:
                 _check_partial(c, progress)
             except RecordError as refused:
@@ -547,7 +547,7 @@ def read_document(path, *, schema_profile='strict', allow_truncated=False):
         if schema_profile != 'strict' or 'Unsupported class schema' in str(exc):
             raise
         if allow_truncated and _file_ended(exc):
-            return _truncated_result(native, progress, exc, Path(path).stat().st_size)
+            return _truncated_result(native, progress, exc)
         _refuse_truncated_lists(native, exc)
         if _file_ended(exc):
             # The file ends before jwwkit's read does: ezjww's unchecked result may be cut short (#127).
@@ -571,7 +571,7 @@ def read_document(path, *, schema_profile='strict', allow_truncated=False):
     return result
 
 
-def _truncated_result(native, progress, exc, file_bytes):
+def _truncated_result(native, progress, exc):
     """read_document(allow_truncated=True) for a file that ends before jwwkit's read does (#130).
 
     Returns ezjww's result cut to what jwwkit read completely (the record that was cut is not returned), after
@@ -579,6 +579,10 @@ def _truncated_result(native, progress, exc, file_bytes):
     ezjww's own result is not trusted past that point: on files cut near the end it can return the last block
     definition with only part of its elements and no diagnostic (#130). The counts, names, references and
     settings that ezjww derived from the whole of its result are derived again from what is returned."""
+    if 'offset' not in progress:
+        # the wrapped error and the cursor's disagree on where the read stopped: refuse rather than guess
+        raise RecordError(f'File truncated: jwwkit could not tell where the read stopped ({exc}), '
+                          'so the drawing is refused') from exc
     if 'refused' in progress:
         raise RecordError(f'{progress["refused"]} (the file also ends early: {exc})') from exc
     stopped_in = progress.get('stopped_in')
@@ -618,7 +622,7 @@ def _truncated_result(native, progress, exc, file_bytes):
             has_unresolved=bool(unresolved)),
         metadata_settings=[s for s in native['metadata_settings'] if s['entity_index'] < len(entities)],
         truncated=True,
-        truncated_at=dict(stopped_in=stopped_in, offset=progress['offset'], file_bytes=file_bytes,
+        truncated_at=dict(stopped_in=stopped_in, offset=progress['offset'], file_bytes=progress['file_bytes'],
                           entities=len(entities), block_defs=len(definitions), images=progress.get('images', 0),
                           dropped_partial=bool(progress.get('open'))))
     native['diagnostics'].append(f'File truncated: jwwkit could not read the file to the end ({exc}); only what '

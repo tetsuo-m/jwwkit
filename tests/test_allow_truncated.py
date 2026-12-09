@@ -10,6 +10,7 @@
 同梱の見本を切った図面と、合成の図面だけを使う。
 """
 import shutil
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -150,7 +151,7 @@ class AllowTruncatedTests(unittest.TestCase):
                 archive.read_document(self.cut['in_header'], allow_truncated=True)
         self.assertTrue(str(caught.exception).startswith('File truncated in the header'))
         self.assertIsInstance(caught.exception.__cause__, RecordError)
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValueError):                    # ezjww itself cannot read it
             archive.read_document(self.cut['in_header'], allow_truncated=True)
 
     def test_ezjww_with_fewer_records_is_refused(self):
@@ -288,13 +289,50 @@ class AllowTruncatedTests(unittest.TestCase):
                 self.assertIn('Truncated record', str(caught.exception))
 
     def test_originals_and_cut_files_are_not_changed(self):
-        before = {path: path.read_bytes() for path in self.cut.values()}
-        for path in self.cut.values():
+        paths = list(self.cut.values()) + [SAVED, IMAGES]
+        before = {path: path.read_bytes() for path in paths}
+        for path in paths:
             try:
                 archive.read_document(path, allow_truncated=True)
             except ValueError:                       # RecordError, or ezjww that cannot read the header
                 pass
-        self.assertEqual({path: path.read_bytes() for path in self.cut.values()}, before)
+        self.assertEqual({path: path.read_bytes() for path in paths}, before)
+
+    def test_a_broken_length_that_overruns_the_file_is_read_as_cut(self):
+        # Like #127: the mark is a read past the end, so a length field that is too large counts as an early end,
+        # though the file is whole (here the first embedded image's compressed size).
+        raw = archive.read_records(IMAGES)
+        data = bytearray(IMAGES.read_bytes())
+        struct.pack_into('<I', data, raw['images'][0]['size_offset'], len(data))
+        broken = self.folder / 'broken_length.jww'
+        broken.write_bytes(bytes(data))
+        with self.assertRaises(RecordError):
+            archive.read_document(broken)
+        result = archive.read_document(broken, allow_truncated=True)
+        self.assertIs(result['truncated'], True)
+        self.assertEqual(result['truncated_at']['file_bytes'], IMAGES.stat().st_size)
+        self.assertEqual((result['truncated_at']['stopped_in'], result['truncated_at']['images']), ('images', 0))
+        self.assert_prefix(result, self.whole_images)
+        self.assertEqual(len(result['entities']), len(self.whole_images['entities']))
+
+    def test_recounted_values_match_ezjww_on_whole_samples(self):
+        # The values read_document re-derives for a cut drawing, derived the same way from whole samples, are
+        # ezjww's (166 samples in VERIFICATION 33; a few here, so that a new ezjww version that counts differently
+        # is noticed).
+        for path in [SAVED, IMAGES] + sorted((FIXTURES / 'jwcad_dimensions').glob('*.jww'))[:3]:
+            with self.subTest(path=path.name):
+                result = archive.read_document(path)
+                cut = path.read_bytes()[:-1]
+                trimmed = self.folder / f'recount_{path.name}'
+                trimmed.write_bytes(cut)
+                try:
+                    again = archive.read_document(trimmed, allow_truncated=True)
+                except ValueError:
+                    continue
+                if (len(again['entities']), len(again['block_defs'])) != (len(result['entities']), len(result['block_defs'])):
+                    continue
+                for key in ('entity_counts', 'validation', 'block_def_names', 'metadata_settings'):
+                    self.assertEqual(again[key], result[key], key)
 
 
 class SyntheticDefinitionsTests(unittest.TestCase):
