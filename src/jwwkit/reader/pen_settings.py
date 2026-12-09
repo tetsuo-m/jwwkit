@@ -6,7 +6,7 @@
 - 9 番：プリンタ出力の［グレー］（表示のみレイヤ）の色。画面の色の 0 番は背景、9 番は［グレー］
 - 線幅の単位：線描画の最大幅が負なら 1/100 mm、正ならドット
 確かめていない値（プリンタ出力の 0 番、9 番の線幅と点の半径、画面の線幅の 0 番と 9 番、最大幅そのもの、印刷の dpi、
-SXF の拡張の色）は返さない。v700 だけで返す。ezjww の値と照合し、合わなければ拒否する。
+SXF の拡張の色）は返さない。v700 だけで返す。返す値を ezjww の値と照合し、合わなければ拒否する（返さない値は照合しない）。
 """
 import math
 import struct
@@ -55,17 +55,25 @@ def read_pen_fields(raw):
 
 
 def _check_against_ezjww(own, native):
-    """Refuse unless ezjww reads the same values (every index, also those not returned)."""
+    """Refuse unless ezjww reads the same values for everything returned (#120, owner's choice A): the screen
+    widths and printer pens of line colors 1-8, the printer pen 9 color, screen colors 0 and 9, and the width
+    unit. Values not returned are not compared: ezjww drops the high byte of a printer color, and 14 v700
+    drawings write 0x02000000 as printer color 0, which is not returned."""
     pens, colors = native.get('pens'), native.get('pen_colors')
-    if not isinstance(pens, dict) or not isinstance(colors, list):
+    if not isinstance(pens, dict) or not isinstance(colors, list) or len(colors) < COLORS:
         raise ValueError('ezjww returned no pen settings for this drawing, so they cannot be cross-checked')
+    printer = list(pens.get('printer') or ())
+    widths = list(pens.get('screen_widths') or ())
+    if len(printer) < COLORS or len(widths) < COLORS:
+        raise ValueError('ezjww returned too few pen settings, so they cannot be cross-checked')
     width_unit = 'hundredth_mm' if own['max_draw_width'] < 0 else 'dot'
-    pairs = (('screen colors', own['screen_colors'], colors),
-             ('screen widths', own['screen_widths'], pens.get('screen_widths')),
-             ('printer pens', own['printer'], [dict(color=p.get('color'), width=p.get('width'),
-                                                    point_radius=p.get('point_radius'))
-                                               for p in pens.get('printer') or ()]),
-             ('max draw width', own['max_draw_width'], pens.get('max_draw_width')),
+    lines = range(1, 9)
+    pairs = (('screen widths', [own['screen_widths'][n] for n in lines], [widths[n] for n in lines]),
+             ('printer pens', [own['printer'][n] for n in lines],
+              [dict(color=printer[n].get('color'), width=printer[n].get('width'),
+                    point_radius=printer[n].get('point_radius')) for n in lines]),
+             ('printer gray color', own['printer'][9]['color'], printer[9].get('color')),
+             ('screen colors', [own['screen_colors'][0], own['screen_colors'][9]], [colors[0], colors[9]]),
              ('width unit', width_unit, pens.get('width_unit')))
     for name, mine, theirs in pairs:
         if mine != theirs:

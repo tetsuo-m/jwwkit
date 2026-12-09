@@ -115,6 +115,35 @@ class PenSettingsTests(unittest.TestCase):
                 document.pen_settings()
         self.assertIn('do not match ezjww (screen widths)', str(caught.exception))
 
+    def test_values_not_returned_are_not_compared(self):
+        # 14 v700 drawings write 0x02000000 as printer color 0, which ezjww reads as 0; color 0 is not returned,
+        # so it is not compared (#120, owner's choice A). A returned value that differs is still refused.
+        original = _ezjww_adapter.read_native_pens
+
+        def printer_0_differs(path):
+            native = original(path)
+            printer = [dict(p) for p in native['pens']['printer']]
+            printer[0]['color'] ^= 0x00FFFFFF
+            printer[0]['width'] += 1
+            native['pens'] = dict(native['pens'], printer=printer, max_draw_width=12345)
+            return native
+
+        def printer_9_differs(path):
+            native = original(path)
+            printer = [dict(p) for p in native['pens']['printer']]
+            printer[9]['color'] ^= 1
+            native['pens'] = dict(native['pens'], printer=printer)
+            return native
+
+        document = CadDocument.open(SAVED)
+        expected = document.pen_settings()
+        with patch.object(_ezjww_adapter, 'read_native_pens', printer_0_differs):
+            self.assertEqual(document.pen_settings(), expected)
+        with patch.object(_ezjww_adapter, 'read_native_pens', printer_9_differs):
+            with self.assertRaises(ValueError) as caught:
+                document.pen_settings()
+        self.assertIn('printer gray color', str(caught.exception))
+
     def test_values_are_those_of_the_opened_file(self):
         copy = self.folder / 'copy.jww'
         copy.write_bytes(SAVED.read_bytes())
