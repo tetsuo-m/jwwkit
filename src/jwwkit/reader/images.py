@@ -44,14 +44,23 @@ def unverified(reason):
     return ValueError(UNVERIFIED + reason + UNVERIFIED_HINT)
 
 
+def _count_overrun(exc):
+    """Mark a count larger than the bytes left could hold: read_document(allow_truncated=True) takes it as a file
+    that ends early (#130). The mark is set here, outside the reading frame, so that frame keeps no reference to
+    the error (#29). Same as reader.archive._count_overrun, which this module cannot import."""
+    exc.count_overrun = True
+    return exc
+
+
 def read_image_trailer(cursor):
     """DWORD個数・CString名前・DWORD圧縮長・gzip（元の画像ファイル）を読む。"""
     count, = cursor.unpack('<I')
     if count > MAX_IMAGE_COUNT:
         raise invalid(f'image count {count} exceeds the limit {MAX_IMAGE_COUNT}')
     if count > (len(cursor.data) - cursor.pos) // 25:
-        raise invalid('image count exceeds the remaining bytes')
+        raise _count_overrun(invalid('image count exceeds the remaining bytes'))
     images, total = [], 0
+    progress = getattr(cursor, 'partial', None)   # read_document(allow_truncated=True) only (#130)
     for index in range(count):
         cursor.context = f'trailer.images[{index}]'
         identifier = cursor.string()
@@ -88,6 +97,8 @@ def read_image_trailer(cursor):
                            sha256=hashlib.sha256(raw).hexdigest(), shape=shape['key'],
                            trailing_bytes=shape.get('trailing', 0), notes=tuple(notes),
                            verified=shape['key'] in VERIFIED_SHAPES[kind] and not notes))
+        if progress is not None:
+            progress['images'] = len(images)        # images are not returned: dropped_partial stays False
     return images
 
 

@@ -8,6 +8,7 @@ import gc
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from jwwkit import CadDocument, JwwDocument, Line, Text
 from jwwkit.reader import archive
@@ -132,6 +133,39 @@ class ReadCycleTests(unittest.TestCase):
             with self.subTest(case=name):
                 self.assertRaises((RecordError, ValueError), function)  # warm up, and it is rejected
                 self.assertEqual(read_objects_left_after_rejection(function), 0)
+
+
+    def test_reading_a_truncated_file_on_request_leaves_no_cycles(self):
+        # read_document(allow_truncated=True) returns what was read before the cut (#130)
+        data = self.synthetic.read_bytes()
+        broken = self.folder / 'truncated_allowed.jww'
+        broken.write_bytes(data[:len(data) - 40])
+        self.assertTrue(archive.read_document(broken, allow_truncated=True)['truncated'])
+        self.assert_nothing_left(lambda: archive.read_document(broken, allow_truncated=True))
+        # a cut just after a count, returned (count check), and a cut in the header, refused
+        saved = Path(__file__).resolve().parent / 'fixtures' / 'jwcad_saved' / 'jwcad10036_save_v700.jww'
+        whole = saved.read_bytes()
+        span = next(s for s in archive.read_records(saved)['spans'] if s['class_name'] == 'CDataList')
+        counted = self.folder / 'count_check.jww'
+        for end in range(span['base_offset'], span['end']):
+            try:
+                read_records_bytes(whole[:end])
+            except RecordError as exc:
+                if str(exc).startswith('Sequence count exceeds'):
+                    counted.write_bytes(whole[:end])
+                    break
+        self.assertTrue(counted.exists(), 'no cut just after a count was found')
+        self.assertEqual(archive.read_document(counted, allow_truncated=True)['truncated_at']['reason'], 'count_check')
+        self.assert_nothing_left(lambda: archive.read_document(counted, allow_truncated=True))
+        header = self.folder / 'header_cut.jww'
+        header.write_bytes(whole[:1000])
+        self.assertLess(1000, archive.read_records(saved)['header_end'])
+        native = archive.read_native_document
+        with patch.object(archive, 'read_native_document', lambda path: native(saved)):
+            with self.assertRaises(RecordError) as caught:
+                archive.read_document(header, allow_truncated=True)
+        self.assertTrue(str(caught.exception).startswith('File truncated in the header'))
+        self.assertEqual(read_objects_left_after_rejection(lambda: archive.read_document(header, allow_truncated=True)), 0)
 
 
 if __name__ == '__main__':
