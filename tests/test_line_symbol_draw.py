@@ -178,6 +178,49 @@ class DrawLineSymbolTests(unittest.TestCase):
             same(self, CadDocument.open(path).entities, CadDocument.open(HERE / "sk15_zokusei.jww").entities,
                  "saved")
 
+    def test_pointed_arcs(self):
+        root = HERE / "s7b"
+        symbols_by_name = {s.name: s for s in LineSymbolFile.open(root / "JW_OPT4D.DAT").symbols()}
+        cases = [(60, 0), (60, 2), (60, 4), (60, 6), (60, 0), (60, 2),
+                 (61, 0), (61, 2), (62, 2), (63, 2), (60, 0)]
+        for n, (number, index) in enumerate(cases, 1):
+            name = f"q{n:02}.jww"
+            with self.subTest(name):
+                doc = CadDocument.open(root / "b.jww")
+                point = doc.line_points(index + 1, units="paper")[0]
+                draw_line_symbol(doc, symbols_by_name[f"TEST{number}"], point=point, line_index=index,
+                                 scale=(-1, 1) if n in (5, 6) else 1, from_end=n == 11)
+                want = CadDocument.open(root / name).entities
+                same(self, doc.entities, want, name)
+                with tempfile.TemporaryDirectory() as tmp:
+                    path = Path(tmp) / name
+                    doc.save(path)
+                    same(self, CadDocument.open(path).entities, want, name)
+
+    def test_unverified_pointed_arcs(self):
+        from dataclasses import replace
+        root = HERE / "s7b"
+        symbol = next(iter(LineSymbolFile.open(root / "JW_OPT4D.DAT").symbols()))
+        arc = symbol.rows[-1]
+        doc = CadDocument.open(root / "b.jww")
+        before = doc.entities
+        index = len(before)
+        doc.add_line((0, 0), (100, 100))
+        with self.assertRaises(ValueError):
+            draw_line_symbol(doc, symbol, line_index=index, point=(50, 50))
+        doc.delete_entity(index)
+        for index, options in [(0, dict(scale=(2, 1))), (0, dict(scale=(1, -1))),
+                               (2, dict(from_end=True)), (4, dict(scale=(-1, 1)))]:
+            with self.assertRaises(ValueError):
+                draw_line_symbol(doc, symbol, point=doc.line_points(index + 1, units="paper")[0],
+                                 line_index=index, **options)
+            self.assertEqual(doc.entities, before)
+        for row in (replace(arc, code1=101), replace(arc, fields=arc.fields[:2] + ("300", "20") + arc.fields[4:])):
+            with self.assertRaises(ValueError):
+                draw_line_symbol(doc, replace(symbol, rows=symbol.rows[:-1] + (row,)),
+                                 point=(50, 0), line_index=0)
+            self.assertEqual(doc.entities, before)
+
     def test_result(self):
         _, (cut,) = self.draw("sk00_moto", [("A", "TEST1", 0, (-9.586, 11.1111), 0, 1)])
         self.assertEqual((cut.added, cut.removed, cut.next_symbol), (tuple(range(6)), 0, None))
