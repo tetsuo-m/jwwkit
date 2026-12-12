@@ -61,7 +61,9 @@ def read_pen_fields(raw):
 
 # The only negative max draw width seen with "line width in 1/100 mm" checked in a Jw_cad sample (#120: every
 # checked sample, while the JWF export showed -100). Other negative values (-500, -100, -13 in the drawings
-# counted for #137) may carry another unit or limit, and are refused until a sample shows what they mean.
+# counted for #137) are refused until a sample shows what they mean. The official description puts -201..-300
+# and -401..-500 under 1/100 mm (the width before the switch + 200, or its magnitude + 400, for Ver.6.00 on), so
+# -500 is likely 1/100 mm too, but no sample has shown it; -100 and -13 fit no rule there.
 HUNDREDTH_MM_MAX_DRAW_WIDTH = -300
 
 
