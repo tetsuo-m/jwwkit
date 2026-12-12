@@ -2,7 +2,11 @@
 
 Every sample in tests/fixtures/line_symbol was drawn by the owner in Jw_cad from the
 symbol data JW_OPT4.DAT / JW_OPT4B.DAT beside it.  The *_moto drawings are the
-drawings before the symbol was placed; the others are what Jw_cad saved."""
+drawings before the symbol was placed; the others are what Jw_cad saved.
+
+The samples in s7b (Issue #104 stage 7) were made in Jw_cad 10.03.6 by the sample maker, from the
+synthetic drawing b.jww and the synthetic symbol data s7b/JW_OPT4D.DAT beside them: b.jww is the
+drawing before, q01-q11 are what Jw_cad saved."""
 import math
 import re
 from fractions import Fraction
@@ -206,8 +210,8 @@ class DrawLineSymbolTests(unittest.TestCase):
         doc = CadDocument.open(root / "b.jww")
         before = doc.entities
         index = len(before)
-        doc.add_line((0, 0), (100, 100))
-        with self.assertRaises(ValueError):
+        doc.add_line((0, 0), (100, 100), units="paper")
+        with self.assertRaisesRegex(ValueError, re.escape("unverified pointed arc, direction or scale")):
             draw_line_symbol(doc, symbol, line_index=index, point=(50, 50))
         doc.delete_entity(index)
         for index, options in [(0, dict(scale=(2, 1))), (0, dict(scale=(1, -1))),
@@ -221,6 +225,57 @@ class DrawLineSymbolTests(unittest.TestCase):
                 draw_line_symbol(doc, replace(symbol, rows=symbol.rows[:-1] + (row,)),
                                  point=(50, 0), line_index=0)
             self.assertEqual(doc.entities, before)
+
+    def test_pointed_arc_lines_by_hand(self):
+        # The five 01 01 lines are not limited to the sample values: a line that is not symmetric is
+        # turned and mirrored by the checked calculation; here it is compared with values worked out by hand.
+        from dataclasses import replace
+        root = HERE / "s7b"
+        test60 = next(iter(LineSymbolFile.open(root / "JW_OPT4D.DAT").symbols()))
+        rows = list(test60.rows)
+        rows[2] = replace(rows[2], fields=("1", "2", "3", "5"))
+        symbol = replace(test60, rows=tuple(rows))
+        for index, options, want in [
+                (0, {}, ((51, 2), (53, 5))),                    # 0 degrees
+                (0, dict(scale=(-1, 1)), ((49, 2), (47, 5))),    # mirrored left to right
+                (0, dict(from_end=True), ((49, -2), (47, -5))),  # turned by 180 degrees
+                (4, {}, ((-2, 1), (-5, 3))),                     # 90 degrees: (x, y) -> (-y, x)
+                (6, {}, ((-1, -2), (-3, -5)))]:                  # 180 degrees
+            with self.subTest(index=index, options=options):
+                doc = CadDocument.open(root / "b.jww")
+                ox, oy = doc.line_points(index + 1, units="paper")[0]
+                result = draw_line_symbol(doc, symbol, point=(ox, oy), line_index=index, **options)
+                (x1, y1), (x2, y2) = doc.line_points(result.added[2], units="paper")
+                if index == 0:
+                    ox = oy = 0
+                (a, b), (c, d) = want
+                for got, value in zip((x1, y1, x2, y2), (ox + a, oy + b, ox + c, oy + d)):
+                    self.assertAlmostEqual(got, value, 9)
+
+    def test_pointed_arc_other_refusals_and_result(self):
+        root = HERE / "s7b"
+        symbols = {s.name: s for s in LineSymbolFile.open(root / "JW_OPT4D.DAT").symbols()}
+        doc = CadDocument.open(root / "b.jww")
+        before = doc.entities
+        with self.assertRaisesRegex(TypeError, "from_end must be a bool"):
+            draw_line_symbol(doc, symbols["TEST60"], point=(50, 0), line_index=0, from_end=1)
+        with self.assertRaisesRegex(ValueError, re.escape("from_end requires a pointed line")):
+            draw_line_symbol(doc, symbols["TEST60"], point=(50, 0), from_end=True)
+        with self.assertRaisesRegex(ValueError, re.escape("only the scale (-1, 1) of a verified pointed arc")):
+            draw_line_symbol(doc, symbols["TEST60"], point=(50, 0), line_index=0, scale=(1, -1))
+        # mirrored, the cut lies 3 mm before the point: 2 mm from the start it does not fit
+        with self.assertRaisesRegex(ValueError, re.escape("the symbol does not fit on the pointed line")):
+            draw_line_symbol(doc, symbols["TEST60"], point=(2, 0), line_index=0, scale=(-1, 1))
+        draw_line_symbol(doc, symbols["TEST60"], point=(4, 0), line_index=0)  # 4 mm fits unmirrored
+        doc = CadDocument.open(root / "b.jww")
+        self.assertEqual(doc.entities, before)
+        for options in ({}, dict(scale=(-1, 1)), dict(from_end=True)):
+            with self.subTest(options=options):
+                doc = CadDocument.open(root / "b.jww")
+                result = draw_line_symbol(doc, symbols["TEST60"], point=(50, 0), line_index=0, **options)
+                self.assertEqual((result.added, result.removed, result.next_symbol, result.command),
+                                 (tuple(range(7, 15)), 0, None, None))
+                self.assertEqual(len(doc.entities), 15)
 
     def test_pointed_arc_refusals_name_the_reason(self):
         # The new refusals of #104 stage 7 are reached for the reason they give, and leave the drawing as it was.
