@@ -4,6 +4,7 @@ Every sample in tests/fixtures/line_symbol was drawn by the owner in Jw_cad from
 symbol data JW_OPT4.DAT / JW_OPT4B.DAT beside it.  The *_moto drawings are the
 drawings before the symbol was placed; the others are what Jw_cad saved."""
 import math
+import re
 from fractions import Fraction
 import tempfile
 import unittest
@@ -220,6 +221,55 @@ class DrawLineSymbolTests(unittest.TestCase):
                 draw_line_symbol(doc, replace(symbol, rows=symbol.rows[:-1] + (row,)),
                                  point=(50, 0), line_index=0)
             self.assertEqual(doc.entities, before)
+
+    def test_pointed_arc_refusals_name_the_reason(self):
+        # The new refusals of #104 stage 7 are reached for the reason they give, and leave the drawing as it was.
+        from dataclasses import replace
+        root = HERE / "s7b"
+        symbols = {s.name: s for s in LineSymbolFile.open(root / "JW_OPT4D.DAT").symbols()}
+        test60 = symbols["TEST60"]
+        lines, arc = test60.rows[:-1], test60.rows[-1]
+        direction = "unverified pointed arc, direction or scale"
+        cut = "unverified pointed arc and cut rows"
+        no_arc = "from_end or a negative scale requires a verified pointed arc"
+        cases = [  # (symbol, b.jww line: 0 = 0, 2 = 30, 4 = 90, 6 = 180 degrees, options, reason)
+            (symbols["TEST61"], 4, {}, direction),
+            (test60, 6, dict(scale=(-1, 1)), direction),
+            (test60, 0, dict(scale=(-1, 1), from_end=True), direction),
+            (test60, 2, dict(from_end=True), direction),
+            (symbols["TEST62"], 0, {}, direction),
+            (test60, 0, dict(scale=2), "pointed arcs require 01 01 and scale"),
+            (symbols["TEST63"], 0, dict(scale=(-1, 1)), no_arc),
+            (symbols["TEST63"], 0, dict(from_end=True), no_arc),
+            (symbols["TEST63"], 6, {}, "only pointed lines of 0 up to 90 degrees"),
+            (replace(test60, rows=lines[:-1] + (arc,)), 0, {}, cut),
+            (replace(test60, rows=(replace(lines[0], fields=("-10", "0", "1", "0")),) + lines[1:] + (arc,)), 0, {},
+             cut),
+            (replace(test60, rows=lines + (replace(arc, fields=arc.fields[:8] + ("2",)),)), 0, {},
+             "inherited writing values and radius 3"),
+            (replace(test60, rows=lines + (replace(arc, fields=arc.fields[:4] + ("1", "1") + arc.fields[6:]),)), 0,
+             {}, "inherited writing values and radius 3"),
+        ]
+        for n, (symbol, index, options, reason) in enumerate(cases):
+            with self.subTest(n=n, reason=reason):
+                doc = CadDocument.open(root / "b.jww")
+                before = doc.entities
+                with self.assertRaisesRegex(ValueError, re.escape(reason)):
+                    draw_line_symbol(doc, symbol, point=doc.line_points(index + 1, units="paper")[0],
+                                     line_index=index, **options)
+                self.assertEqual(doc.entities, before)
+        text = (root / "JW_OPT4D.DAT").read_bytes().decode("ascii").replace(
+            "1 1 0 0 0 270 0 0 -11 e 3\r\n999\r\n1 TEST61", "1 1 0 0 0 270 0 0 -11 e 3\r\n10000 2\r\n999\r\n1 TEST61", 1)
+        self.assertIn("10000 2", text)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "JW_OPT4D.DAT"
+            path.write_bytes(text.encode("ascii"))
+            symbol = next(iter(LineSymbolFile.open(path).symbols()))
+        doc = CadDocument.open(root / "b.jww")
+        before = doc.entities
+        with self.assertRaisesRegex(ValueError, "a next-symbol row with a pointed arc"):
+            draw_line_symbol(doc, symbol, point=doc.line_points(1, units="paper")[0], line_index=0)
+        self.assertEqual(doc.entities, before)
 
     def test_result(self):
         _, (cut,) = self.draw("sk00_moto", [("A", "TEST1", 0, (-9.586, 11.1111), 0, 1)])
