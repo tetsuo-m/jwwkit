@@ -563,7 +563,7 @@ def _floats(values):
 
 
 def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1.0, 1.0), write=None,
-                     font_name="ＭＳ ゴシック", texts=(), scale_point=None):
+                     font_name="ＭＳ ゴシック", texts=(), scale_point=None, from_end=False):
     """Draw one line symbol into an open CadDocument, in paper millimetres.
 
     Without line_index the symbol is placed at point and turned by angle
@@ -580,7 +580,9 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
     a circle becomes an ellipse whose radius is the horizontal one, and on a
     pointed line the cut widens by the horizontal scale.  A negative scale is
     taken only as (-1, 1) or (1, -1), for a placed symbol with angle 0: it
-    mirrors the symbol.  With different or negative scales, text, ellipse rows
+    mirrors the symbol. Pointed 01 01 arcs also support the sampled left-right
+    mirror and from_end=True for pointing from the end of a horizontal line.
+    With different or negative scales, text, ellipse rows
     and rows 100 00 on a pointed line are refused, and so is a symbol with the
     instruction count 0; arcs are drawn at scale 1 and angle 0, or with
     different scales (also turned).  scale_point
@@ -611,9 +613,17 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
     mirrored = sx < 0 or sy < 0
     if mirrored and sorted(scales) != [-1, 1]:
         _refuse("only the negative scales (-1, 1) and (1, -1) were checked with samples")
-    if mirrored and (line_index is not None or angle != 0):
+    if not isinstance(from_end, bool):
+        raise TypeError("from_end must be a bool")
+    if from_end and line_index is None:
+        _refuse("from_end requires a pointed line")
+    if mirrored and angle != 0:
         # -1,1 (sk84) and 1,-1 (sk94): placed symbols with angle 0
         _refuse("a negative scale was checked with placed symbols at angle 0 only")
+    if mirrored and line_index is not None and sy < 0:
+        # on a pointed line only -1,1 with the arcs of #104 stage 7 (q05, q06); -1,1 is checked
+        # against the arc shape in _check_pointed_arc
+        _refuse("on a pointed line, only the scale (-1, 1) of a verified pointed arc was checked")
     if (sx != sy or mirrored) and symbol.instruction_count == 0:
         # the samples of different and negative scales had the instruction count 1
         _refuse("different or negative scales were checked with symbols of the instruction count 1 only")
@@ -632,6 +642,8 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
         # sk49, sk50: one left click; the symbol was put at the clicked point, not turned
         _refuse("a symbol with the instruction count 0 is placed at point only, with angle 0")
     plan, next_symbol, whole, command, mouse = _plan(symbol, line_index is not None, angle, (sx, sy))
+    if line_index is not None and next_symbol is not None and any(kind == "arc" for kind, _, _ in plan):
+        _refuse("a next-symbol row with a pointed arc was not checked")
     if (mouse is None) != (scale_point is None):
         raise ValueError("scale_point must be given for a symbol whose scale the mouse gives (760, 762), "
                          "and only for it")
@@ -655,7 +667,7 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
     else:
         if angle != 0:
             raise ValueError("a symbol on a pointed line follows the line; angle must be 0")
-        origin, theta, ends, source = _pointed(doc, line_index, point, plan, sx, whole)
+        origin, theta, ends, source = _pointed(doc, line_index, point, plan, sx, whole, from_end)
     cos, sin = math.cos(theta), math.sin(theta)
 
     def at(x, y):  # stretched along the symbol's own axes, then turned (sk80-sk82, sk84, sk85, sk94-sk96)
@@ -903,14 +915,17 @@ def _plan(symbol, pointed, angle, scales):
             # placed as written (sk48), or with different horizontal and vertical scales, at angle 0
             # (sk82, sk84, sk94, sk96) or turned (sk85); one scale other than 1 was not checked
             # scales that differ by almost nothing count as one scale
-            if pointed or codes != (0, 0) or (sx == sy and (angle != 0 or sx != 1)) \
+            if pointed:
+                if codes != (1, 1) or (sx, sy) not in ((1, 1), (-1, 1)):
+                    _refuse("pointed arcs require 01 01 and scale (1, 1) or (-1, 1)")
+            elif codes != (0, 0) or (sx == sy and (angle != 0 or sx != 1)) \
                     or (sx != sy and math.isclose(sx, sy, rel_tol=1e-6)):
                 _refuse("only arcs with control codes 00 00, placed with angle 0 and scale 1 or with different "
                         "horizontal and vertical scales, were checked with samples (line %d)" % row.line)
             # the samples mirrored an arc of 0 to 90 degrees (sk84, sk94); left to right, the
             # mirrored arcs within 0 to 180 degrees are checked against computed values in the tests
             limit = 180 if sx < 0 else 90
-            if mirrored and not 0 <= float(row.fields[2]) < float(row.fields[3]) <= limit:
+            if mirrored and not pointed and not 0 <= float(row.fields[2]) < float(row.fields[3]) <= limit:
                 _refuse("only arcs within 0 to 180 degrees with the scale -1, 1, and within 0 to 90 degrees with "
                         "the scale 1, -1, were checked (line %d)" % row.line)
         if kind == "ellipse" and (sx != sy or mirrored):
@@ -1009,7 +1024,32 @@ def _check_values(row, kind):
             _refuse("text with fonts or changes was not checked (line %d)" % row.line)
 
 
-def _pointed(doc, index, point, plan, stretch, whole):
+def _check_pointed_arc(plan, theta, stretch, from_end):
+    """Restrict the new combinations to q01-q09 and q11, before editing."""
+    lines = [(row.code1, row.code2) for kind, row, _ in plan if kind == "line"]
+    if (len(plan) != 8 or lines != [(110, 1), (101, 10)] + [(1, 1)] * 5
+            or plan[-1][0] != "arc" or any(len(row.fields) != 4 for _, row, _ in plan[:-1])
+            or float(plan[0][1].fields[2]) != 0 or float(plan[1][1].fields[0]) != 3):
+        _refuse("unverified pointed arc and cut rows")
+    f = plan[-1][1].fields
+    if f[4:6] != ("0", "0") or float(f[8]) != 3:
+        _refuse("pointed arcs require inherited writing values and radius 3")
+    shape = tuple(_floats(f[:4]))
+    slant = math.isclose(theta, math.pi / 6, rel_tol=0, abs_tol=1e-12)
+    if shape == (0, 0, 0, 270):
+        if from_end:
+            valid = theta == 0 and stretch == 1
+        else:
+            valid = theta == 0 or slant or (stretch == 1 and theta in (math.pi / 2, math.pi))
+    elif shape == (0, 0, 45, 200):
+        valid = not from_end and stretch == 1 and (theta == 0 or slant)
+    else:
+        valid = shape == (1, 1, 0, 270) and not from_end and stretch == 1 and slant
+    if not valid:
+        _refuse("unverified pointed arc, direction or scale")
+
+
+def _pointed(doc, index, point, plan, stretch, whole, from_end):
     """Origin, angle and ends of the pointed line, and its attributes.  stretch is the
     horizontal scale: the cut widens by it (sk80, sk81, sk95)."""
     entity = doc.entities[index]
@@ -1024,7 +1064,16 @@ def _pointed(doc, index, point, plan, stretch, whole):
     if length == 0:
         _refuse("the pointed line has no length")
     theta = math.atan2(dy, dx)
-    if not 0 <= theta < math.pi / 2:
+    if any(kind == "arc" for kind, _, _ in plan):
+        _check_pointed_arc(plan, theta, stretch, from_end)
+        if from_end:
+            # _check_pointed_arc lets from_end through on a horizontal line only (q11), so the
+            # y values need no swap; this must change if other angles are ever allowed
+            sx, ex = ex, sx
+            dx, theta = -dx, math.pi
+    elif from_end or stretch < 0:
+        _refuse("from_end or a negative scale requires a verified pointed arc")
+    elif not 0 <= theta < math.pi / 2:
         # The samples pointed at lines of 0 and 30 degrees drawn left to right, near
         # the start, and then gave the position nearer the end (section 2-2).
         _refuse("only pointed lines of 0 up to 90 degrees, drawn left to right, were checked with samples")
@@ -1041,6 +1090,8 @@ def _pointed(doc, index, point, plan, stretch, whole):
                 left = t + stretch * float(row.fields[2])
             elif kind == "line" and row.code2 == 10:
                 right = t + stretch * float(row.fields[0])
+        if stretch < 0:  # q05, q06: the two remaining parts overlap
+            left, right = right, left
         if not (0 < left < length if right is None else 0 < left <= right < length):
             _refuse("the symbol does not fit on the pointed line")
     origin = (sx + t * ux, sy + t * uy)
