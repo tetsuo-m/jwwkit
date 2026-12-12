@@ -266,9 +266,8 @@ class DrawLineSymbolTests(unittest.TestCase):
         # mirrored, the cut lies 3 mm before the point: 2 mm from the start it does not fit
         with self.assertRaisesRegex(ValueError, re.escape("the symbol does not fit on the pointed line")):
             draw_line_symbol(doc, symbols["TEST60"], point=(2, 0), line_index=0, scale=(-1, 1))
+        self.assertEqual(doc.entities, before)  # the refusals above left the drawing as it was
         draw_line_symbol(doc, symbols["TEST60"], point=(4, 0), line_index=0)  # 4 mm fits unmirrored
-        doc = CadDocument.open(root / "b.jww")
-        self.assertEqual(doc.entities, before)
         for options in ({}, dict(scale=(-1, 1)), dict(from_end=True)):
             with self.subTest(options=options):
                 doc = CadDocument.open(root / "b.jww")

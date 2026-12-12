@@ -107,7 +107,7 @@ for path in list_line_symbol_files(folder):
 
 `draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1.0, 1.0), write=None, font_name="ＭＳ ゴシック", texts=(), scale_point=None, from_end=False)` は、読んだ記号 1 つを、開いた図面（`CadDocument`）に描きます。保存はしません。保存は、今までの `save` などで行います。
 
-描けるのは、所有者が Jw_cad で描いた見本（Issue #98 の段階 2・3b・3c、Issue #104 の段階 1 で作った見本）と、Issue #104 の段階7 で見本作り（Jw_cad を操作する別の AI）が Jw_cad で作った見本 q01〜q11 と、同じ結果になると確かめた形だけです。ほかの形は、何も変えずに `ValueError` で拒否します（`from_end` に真偽値でないものを渡したときだけは `TypeError`）。
+描けるのは、所有者が Jw_cad で描いた見本（Issue #98 の段階 2・3b・3c、Issue #104 の段階 1 で作った見本）と、Issue #104 の段階7 で見本作り（Jw_cad を操作する別の AI）が Jw_cad で作った見本 q01〜q11 と、同じ結果になると確かめた形だけです。ほかの形は、何も変えずに `ValueError` で拒否します（引数の型が違うとき、たとえば `from_end` に真偽値でないものを渡したときは `TypeError`）。
 
 ```python
 from jwwkit import CadDocument, LineSymbolFile, draw_line_symbol

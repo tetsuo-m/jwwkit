@@ -621,7 +621,8 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
         # -1,1 (sk84) and 1,-1 (sk94): placed symbols with angle 0
         _refuse("a negative scale was checked with placed symbols at angle 0 only")
     if mirrored and line_index is not None and sy < 0:
-        # on a pointed line only -1,1 with the arcs of #104 stage 7 (q05, q06); checked again in _pointed
+        # on a pointed line only -1,1 with the arcs of #104 stage 7 (q05, q06); -1,1 is checked
+        # against the arc shape in _check_pointed_arc
         _refuse("on a pointed line, only the scale (-1, 1) of a verified pointed arc was checked")
     if (sx != sy or mirrored) and symbol.instruction_count == 0:
         # the samples of different and negative scales had the instruction count 1
