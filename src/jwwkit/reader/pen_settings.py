@@ -78,8 +78,8 @@ def _width_unit(max_draw_width):
     if max_draw_width == HUNDREDTH_MM_MAX_DRAW_WIDTH:
         return 'hundredth_mm'
     raise ValueError(f'Unverified line width unit (max draw width {max_draw_width}; only '
-                     f'{HUNDREDTH_MM_MAX_DRAW_WIDTH} is verified as 1/100 mm), so the pen settings are refused; the drawing itself '
-                     'is read and written as before')
+                     f'{HUNDREDTH_MM_MAX_DRAW_WIDTH} is verified as 1/100 mm), so the pen settings are refused; '
+                     'the drawing itself is read and written as before')
 
 
 def _check_against_ezjww(own, native):
