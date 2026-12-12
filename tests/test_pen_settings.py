@@ -257,10 +257,37 @@ class PenSettingsTests(unittest.TestCase):
                         module.pen_settings(bytes(raw), native)
                     self.assertIn(f'Unverified line width unit (max draw width {value};', str(caught.exception))
 
+    def test_a_refused_unit_leaves_the_drawing_usable(self):
+        # Issue #137: the refusal is only pen_settings(). A drawing whose max draw width is -500 opens, reads and
+        # saves as the same drawing with -300 does; the two saved files differ only in that value.
+        raw = bytearray(SAVED.read_bytes())
+        _, memo_end, _ = module._positions(bytes(raw))
+        at = memo_end + module.MAX_DRAW_WIDTH_FROM_MEMO_END
+        struct.pack_into('<i', raw, at, -500)
+        path = self.folder / 'minus_500.jww'
+        path.write_bytes(bytes(raw))
+        refused, plain = CadDocument.open(path), CadDocument.open(SAVED)
+        with self.assertRaises(ValueError) as caught:
+            refused.pen_settings()
+        self.assertIn('max draw width -500', str(caught.exception))
+        self.assertIn('the drawing itself is read and written as before', str(caught.exception))
+        self.assertEqual(len(refused.entities), len(plain.entities))
+        refused.save(self.folder / 'minus_500_saved.jww')
+        plain.save(self.folder / 'minus_300_saved.jww')
+        self.assertEqual(path.read_bytes(), bytes(raw))                  # the opened file is not changed
+        saved = bytearray((self.folder / 'minus_500_saved.jww').read_bytes())
+        other = bytearray((self.folder / 'minus_300_saved.jww').read_bytes())
+        self.assertEqual(len(saved), len(other))
+        self.assertEqual([i for i in range(len(saved)) if saved[i] != other[i]],
+                         [i for i in range(at, at + 4) if saved[i] != other[i]])
+        self.assertEqual(struct.unpack_from('<i', saved, at)[0], -500)
+
     def test_bundled_v700_samples_are_all_minus_300(self):
         # The bundled v700 samples all carry the checked value, so test_every_v700_sample_matches_ezjww keeps
-        # comparing 1/100 mm drawings under the #137 rule.
-        for path in v700_samples():
+        # comparing 1/100 mm drawings under the #137 rule. Revisit this when a dot-unit v700 sample is bundled.
+        samples = v700_samples()
+        self.assertGreater(len(samples), 0)
+        for path in samples:
             with self.subTest(path=path.name):
                 self.assertEqual(module.read_pen_fields(path.read_bytes())['max_draw_width'], -300)
 
