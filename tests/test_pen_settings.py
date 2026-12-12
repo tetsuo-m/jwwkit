@@ -3,6 +3,7 @@
 - v700 の見本で、jwwkit が自分で読んだ値が ezjww の値（ezjww.read_header を直接呼ぶ、独立した比べ相手）と同じこと。
 - 返す形と名前、確かめていない値を返さないこと、色の数の分け方（赤 + 緑×256 + 青×65536）。
 - v600 と古い版、照合が合わないとき、開いた後にファイルが変わったとき、確かめていない色の値は拒否すること。
+- 線幅の単位：線描画の最大幅が -300 なら 1/100 mm、0 か正ならドット、ほかの負の値は照合の前に拒否すること（Issue #137）。
 - 開いた時点の値で、編集では変わらないこと。
 値の意味は、Jw_cad で 1 か所ずつ変えた見本（手元の見本、VERIFICATION.md の 35）で確かめた。
 """
@@ -238,6 +239,57 @@ class PenSettingsTests(unittest.TestCase):
         self.assertEqual(module.pen_settings(bytes(raw), self.native(width_unit='dot'))['width_unit'], 'dot')
         struct.pack_into('<i', raw, at, 0)                       # zero: not negative, so dots (official description)
         self.assertEqual(module.pen_settings(bytes(raw), self.native(width_unit='dot'))['width_unit'], 'dot')
+
+    def test_only_the_checked_negative_value_is_hundredth_mm(self):
+        # Issue #137: -300 is the value of every 1/100 mm sample (120-r1..r4, m1) and of the bundled v700 samples.
+        # Other negative values are unverified, refused with the value named, before the ezjww cross-check: even
+        # when ezjww reads them as 1/100 mm, and even when the ezjww values are missing.
+        raw = bytearray(SAVED.read_bytes())
+        _, memo_end, _ = module._positions(bytes(raw))
+        at = memo_end + module.MAX_DRAW_WIDTH_FROM_MEMO_END
+        self.assertEqual(struct.unpack_from('<i', raw, at)[0], -300)
+        self.assertEqual(module.pen_settings(bytes(raw), self.native())['width_unit'], 'hundredth_mm')
+        for value in (-500, -100, -13, -1, -299, -301, -2 ** 31):
+            struct.pack_into('<i', raw, at, value)
+            for native in (self.native(width_unit='hundredth_mm'), dict(pens=None, pen_colors=None)):
+                with self.subTest(value=value, native=bool(native['pens'])):
+                    with self.assertRaises(ValueError) as caught:
+                        module.pen_settings(bytes(raw), native)
+                    self.assertIn(f'Unverified line width unit (max draw width {value};', str(caught.exception))
+
+    def test_a_refused_unit_leaves_the_drawing_usable(self):
+        # Issue #137: the refusal is only pen_settings(). A drawing whose max draw width is -500 opens, reads and
+        # saves as the same drawing with -300 does; the two saved files differ only in that value.
+        raw = bytearray(SAVED.read_bytes())
+        _, memo_end, _ = module._positions(bytes(raw))
+        at = memo_end + module.MAX_DRAW_WIDTH_FROM_MEMO_END
+        struct.pack_into('<i', raw, at, -500)
+        path = self.folder / 'minus_500.jww'
+        path.write_bytes(bytes(raw))
+        refused, plain = CadDocument.open(path), CadDocument.open(SAVED)
+        with self.assertRaises(ValueError) as caught:
+            refused.pen_settings()
+        self.assertIn('max draw width -500', str(caught.exception))
+        self.assertIn('the drawing itself is read and written as before', str(caught.exception))
+        self.assertEqual(len(refused.entities), len(plain.entities))
+        refused.save(self.folder / 'minus_500_saved.jww')
+        plain.save(self.folder / 'minus_300_saved.jww')
+        self.assertEqual(path.read_bytes(), bytes(raw))                  # the opened file is not changed
+        saved = bytearray((self.folder / 'minus_500_saved.jww').read_bytes())
+        other = bytearray((self.folder / 'minus_300_saved.jww').read_bytes())
+        self.assertEqual(len(saved), len(other))
+        self.assertEqual([i for i in range(len(saved)) if saved[i] != other[i]],
+                         [i for i in range(at, at + 4) if saved[i] != other[i]])
+        self.assertEqual(struct.unpack_from('<i', saved, at)[0], -500)
+
+    def test_bundled_v700_samples_are_all_minus_300(self):
+        # The bundled v700 samples all carry the checked value, so test_every_v700_sample_matches_ezjww keeps
+        # comparing 1/100 mm drawings under the #137 rule. Revisit this when a dot-unit v700 sample is bundled.
+        samples = v700_samples()
+        self.assertGreater(len(samples), 0)
+        for path in samples:
+            with self.subTest(path=path.name):
+                self.assertEqual(module.read_pen_fields(path.read_bytes())['max_draw_width'], -300)
 
     def test_a_document_without_a_file_is_refused(self):
         document = CadDocument.open(SAVED)

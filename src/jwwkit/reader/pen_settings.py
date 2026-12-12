@@ -4,9 +4,11 @@
 「線描画の最大幅」に従う。値の意味は、Jw_cad 10.03.6 で 1 か所ずつ変えて保存した見本で確かめた（VERIFICATION.md の 35）。
 - 線色 1〜8：画面の線幅、プリンタ出力の色・線幅・点の半径
 - 9 番：プリンタ出力の［グレー］（表示のみレイヤ）の色。画面の色の 0 番は背景、9 番は［グレー］
-- 線幅の単位：線描画の最大幅が負なら 1/100 mm、正ならドット
+- 線幅の単位：線描画の最大幅が -300 なら 1/100 mm（見本）、0 か正ならドット（#120 から。正は 100 だけを見本で確かめた）。
+  ほかの負の値（-500、-100、-13 など）は、単位を確かめていないので拒否する（Issue #137）。JWW のこの値は JWF の
+  S_COMM_2 の②と同じ数ではない（120-r2 の w05：②が -100 のとき JWW は -300、②が 100 のとき JWW は 100）。
 確かめていない値（プリンタ出力の 0 番、9 番の線幅と点の半径、画面の色の 1〜8 番、画面の線幅の 0 番と 9 番、最大幅そのもの、
-印刷の dpi、実点を指定半径で出力するかのチェック、SXF の拡張の色）は返さない。最大幅が 0 の図面は、公式の説明のとおりドットとする（負の値だけが 1/100 mm）。v700 だけで返す。返す値を ezjww の値と照合し、合わなければ拒否する（返さない値は照合しない）。
+印刷の dpi、実点を指定半径で出力するかのチェック、SXF の拡張の色）は返さない。最大幅が 0 の図面は、#120 のとおりドットとする（ezjww も同じ。0 の意味は、公式の説明にも見本にもない）。v700 だけで返す。返す値を ezjww の値と照合し、合わなければ拒否する（返さない値は照合しない）。
 """
 import math
 import struct
@@ -57,6 +59,29 @@ def read_pen_fields(raw):
                 max_draw_width=max_draw_width)
 
 
+# The only negative max draw width seen with "line width in 1/100 mm" checked in a Jw_cad sample (#120: every
+# checked sample, while the JWF export showed -100). Other negative values (-500, -100, -13 in the drawings
+# counted for #137) are refused until a sample shows what they mean. The official description (jwdatafmt.txt)
+# writes, with "1/100 mm" set, -101 before Ver.6.00 and from Ver.6.00 -(width before the switch + 200) when that
+# width is > 0, else -(its magnitude + 400); its text gives the ranges -201..-300 and -401..-500. Without the
+# check it writes the max draw width as is, and Jw_cad's dialog takes 1..100 (dots) or -1..-100 (1/N mm) there,
+# so -100 and -13 may be such a 1/N mm with the check off. None of this is shown by a sample yet.
+HUNDREDTH_MM_MAX_DRAW_WIDTH = -300
+
+
+def _width_unit(max_draw_width):
+    """The unit of the printer widths from the max draw width. 0 and positive values are the dot unit, as since
+    #120 and as ezjww reads them (100 is shown by samples; 0, in 39 v700 drawings, is outside the dialog's ranges
+    and unverified). Of the negative values only the one checked in samples is taken (#137)."""
+    if max_draw_width >= 0:
+        return 'dot'
+    if max_draw_width == HUNDREDTH_MM_MAX_DRAW_WIDTH:
+        return 'hundredth_mm'
+    raise ValueError(f'Unverified line width unit (max draw width {max_draw_width}; only '
+                     f'{HUNDREDTH_MM_MAX_DRAW_WIDTH} is verified as 1/100 mm), so the pen settings are refused; '
+                     'the drawing itself is read and written as before')
+
+
 def _check_against_ezjww(own, native):
     """Refuse unless ezjww reads the same values for everything returned (#120, owner's choice A): the screen
     widths and printer pens of line colors 1-8, the printer pen 9 color, screen colors 0 and 9, and the width
@@ -69,9 +94,7 @@ def _check_against_ezjww(own, native):
     widths = list(pens.get('screen_widths') or ())
     if len(printer) < COLORS or len(widths) < COLORS or not all(isinstance(p, dict) for p in printer):
         raise ValueError('ezjww returned too few pen settings, so they cannot be cross-checked')
-    # The official description writes a negative value only when "line width in 1/100 mm" is set, and the plain
-    # max draw width otherwise; 0 (39 v700 drawings) is therefore the dot unit, as ezjww also reads it.
-    width_unit = 'hundredth_mm' if own['max_draw_width'] < 0 else 'dot'
+    width_unit = _width_unit(own['max_draw_width'])
     lines = range(1, 9)
     pairs = (('screen widths', [own['screen_widths'][n] for n in lines], [widths[n] for n in lines]),
              ('printer pens', [own['printer'][n] for n in lines],
@@ -100,6 +123,7 @@ def pen_settings(raw, native):
     own = read_pen_fields(raw)
     if own['version'] != 700:
         raise ValueError(f'Pen settings are verified only for v700 drawings (this is v{own["version"]})')
+    _width_unit(own['max_draw_width'])  # refuse an unverified unit before the cross-check (#137)
     width_unit = _check_against_ezjww(own, native)
     for n in range(1, 9):
         p = own['printer'][n]
