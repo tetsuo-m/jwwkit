@@ -3,7 +3,10 @@
 - v700 の見本で、jwwkit が自分で読んだ値が ezjww の値（ezjww.read_header を直接呼ぶ、独立した比べ相手）と同じこと。
 - 返す形と名前、確かめていない値を返さないこと、色の数の分け方（赤 + 緑×256 + 青×65536）。
 - v600 と古い版、照合が合わないとき、開いた後にファイルが変わったとき、確かめていない色の値は拒否すること。
-- 線幅の単位：線描画の最大幅が -300 なら 1/100 mm、0 か正ならドット、ほかの負の値は照合の前に拒否すること（Issue #137）。
+- 線幅の単位：線描画の最大幅が -201〜-300・-401〜-500・-100 なら 1/100 mm、0 か正ならドット、-1〜-99（1/N mm）と
+  ほかの負の値（-101 と -400 は理由を分ける）は照合の前に拒否すること（Issue #137）。
+- tests/fixtures/pen_settings の 5 件は、見本作りが合成の図面（jwwkit の同梱のテンプレートに線色 1〜8 の線を足したもの）を
+  Jw_cad 10.03.6 で開き、線幅の単位と線描画の最大幅だけを変えて保存した見本の写し（137-p1b の p1、137-p2b の r1〜r4）。
 - 開いた時点の値で、編集では変わらないこと。
 値の意味は、Jw_cad で 1 か所ずつ変えた見本（手元の見本、VERIFICATION.md の 35）で確かめた。
 """
@@ -23,6 +26,18 @@ from jwwkit.reader import pen_settings as module
 FIXTURES = Path(__file__).resolve().parent / 'fixtures'
 SAVED = FIXTURES / 'jwcad_saved' / 'jwcad10036_save_v700.jww'
 V600 = FIXTURES / 'jwcad_saved' / 'jwcad10036_save_v600.jww'
+PEN_FIXTURES = FIXTURES / 'pen_settings'
+# The samples of #137 (sample maker, from a synthetic drawing): what was done in Jw_cad, the saved max draw width,
+# and the printer widths of line colors 1-8. a.jww, the drawing they were opened from, has -300 and
+# 1, 10, 15, 30, 1, 1, 10, 20. 'off' and 'on' are the "line width in 1/100 mm" check.
+PEN_SAMPLES = {
+    'p1b_p1.jww': ('off, 50, on', -250, [8, 8, 17, 34, 8, 8, 8, 17]),
+    'p2b_r1.jww': ('off, -100', -100, [1, 1, 2, 4, 1, 1, 1, 2]),
+    'p2b_r2.jww': ('off, -100, on', -500, [1, 1, 2, 4, 1, 1, 1, 2]),
+    'p2b_r3.jww': ('off, -50, on', -450, [2, 2, 4, 8, 2, 2, 2, 4]),
+    'p2b_r4.jww': ('off, -13', -13, [1, 1, 2, 4, 1, 1, 1, 2]),
+}
+REFUSED_UNIT_SAMPLES = {'p2b_r4.jww'}                 # 1/N mm with N=13
 COLOR_KEYS = {'red', 'green', 'blue', 'value'}
 
 
@@ -62,6 +77,8 @@ class PenSettingsTests(unittest.TestCase):
         compared = 0
         for path in samples:
             with self.subTest(path=path.name):
+                if path.name in REFUSED_UNIT_SAMPLES and path.parent == PEN_FIXTURES:
+                    continue                                # its unit is refused (test_samples_of_issue_137)
                 try:
                     document = CadDocument.open(path)
                 except ValueError:
@@ -237,56 +254,97 @@ class PenSettingsTests(unittest.TestCase):
         at = memo_end + module.MAX_DRAW_WIDTH_FROM_MEMO_END
         struct.pack_into('<i', raw, at, 100)                     # positive: dots (the 120 sample w05)
         self.assertEqual(module.pen_settings(bytes(raw), self.native(width_unit='dot'))['width_unit'], 'dot')
-        struct.pack_into('<i', raw, at, 0)                       # zero: not negative, so dots (official description)
+        struct.pack_into('<i', raw, at, 0)                       # zero: dots, as since #120 (unverified)
         self.assertEqual(module.pen_settings(bytes(raw), self.native(width_unit='dot'))['width_unit'], 'dot')
 
-    def test_only_the_checked_negative_value_is_hundredth_mm(self):
-        # Issue #137: -300 is the value of every 1/100 mm sample (120-r1..r4, m1) and of the bundled v700 samples.
-        # Other negative values are unverified, refused with the value named, before the ezjww cross-check: even
-        # when ezjww reads them as 1/100 mm, and even when the ezjww values are missing.
+    def test_hundredth_mm_ranges_and_their_ends(self):
+        # Issue #137: -201..-300 and -401..-500 (the official description's formula, with samples on both sides) and
+        # -100 (the check off, 1/N mm with N=100) are 1/100 mm. -1..-99 and the values outside the formula are
+        # refused with the value named, before the ezjww cross-check: even when ezjww reads them as 1/100 mm, and
+        # even when the ezjww values are missing.
         raw = bytearray(SAVED.read_bytes())
         _, memo_end, _ = module._positions(bytes(raw))
         at = memo_end + module.MAX_DRAW_WIDTH_FROM_MEMO_END
         self.assertEqual(struct.unpack_from('<i', raw, at)[0], -300)
-        self.assertEqual(module.pen_settings(bytes(raw), self.native())['width_unit'], 'hundredth_mm')
-        for value in (-500, -100, -13, -1, -299, -301, -2 ** 31):
+        for value in (-100, -201, -250, -299, -300, -401, -450, -499, -500):
+            struct.pack_into('<i', raw, at, value)
+            with self.subTest(value=value):
+                self.assertEqual(module.pen_settings(bytes(raw), self.native())['width_unit'], 'hundredth_mm')
+        refused = {-1: '1/N mm (N=1)', -13: '1/N mm (N=13)', -50: '1/N mm (N=50)', -99: '1/N mm (N=99)'}
+        for value in (-150, -200, -301, -350, -501, -1000, -2 ** 31):
+            refused[value] = 'outside the ranges of the official description'
+        for value in (-101, -400):
+            refused[value] = 'in the official description (-101 before Ver.6.00, -400 from a width of 0) but not shown'
+        for value, reason in refused.items():
             struct.pack_into('<i', raw, at, value)
             for native in (self.native(width_unit='hundredth_mm'), dict(pens=None, pen_colors=None)):
                 with self.subTest(value=value, native=bool(native['pens'])):
                     with self.assertRaises(ValueError) as caught:
                         module.pen_settings(bytes(raw), native)
-                    self.assertIn(f'Unverified line width unit (max draw width {value};', str(caught.exception))
+                    self.assertIn(f'Unverified line width unit (max draw width {value}; {reason}',
+                                  str(caught.exception))
+                    if value < -100:
+                        self.assertIn('; -100, -201..-300 and -401..-500 are 1/100 mm), so the pen settings are '
+                                      'refused', str(caught.exception))
+        struct.pack_into('<i', raw, at, -13)
+        with self.assertRaises(ValueError) as caught:
+            module.pen_settings(bytes(raw), self.native())
+        self.assertIn('with the "1/100 mm" check off; only N=100 is taken as 1/100 mm', str(caught.exception))
+
+    def test_samples_of_issue_137(self):
+        # The five copies made in Jw_cad (137-p1b p1, 137-p2b r1..r4): the saved value is the one the official
+        # description gives, the 1/100 mm ones pass the ezjww cross-check and return their printer widths, and -13
+        # (1/N mm with N=13) is refused with N named while the drawing still opens.
+        self.assertEqual(sorted(p.name for p in PEN_FIXTURES.glob('*.jww')), sorted(PEN_SAMPLES))
+        for name, (done, value, widths) in PEN_SAMPLES.items():
+            path = PEN_FIXTURES / name
+            with self.subTest(sample=name, done=done):
+                self.assertEqual(module.read_pen_fields(path.read_bytes())['max_draw_width'], value)
+                document = CadDocument.open(path)
+                self.assertEqual(len(document.entities), 8)        # a.jww's 8 lines, unchanged
+                if name in REFUSED_UNIT_SAMPLES:
+                    with self.assertRaises(ValueError) as caught:
+                        document.pen_settings()
+                    self.assertIn(f'max draw width {value}; 1/N mm (N=13)', str(caught.exception))
+                    printer = ezjww.read_header(str(path))['pens']['printer']
+                    self.assertEqual([printer[n]['width'] for n in range(1, 9)], widths)
+                    continue
+                result = document.pen_settings()
+                self.assertEqual(result['width_unit'], 'hundredth_mm')
+                self.assertEqual([result['line_colors'][n]['printer_width'] for n in range(1, 9)], widths)
 
     def test_a_refused_unit_leaves_the_drawing_usable(self):
-        # Issue #137: the refusal is only pen_settings(). A drawing whose max draw width is -500 opens, reads and
-        # saves as the same drawing with -300 does; the two saved files differ only in that value.
+        # Issue #137: the refusal is only pen_settings(). A drawing whose max draw width is -13 (1/N mm, refused)
+        # opens, reads and saves as the same drawing with -300 does; the two saved files differ only in that value.
         raw = bytearray(SAVED.read_bytes())
         _, memo_end, _ = module._positions(bytes(raw))
         at = memo_end + module.MAX_DRAW_WIDTH_FROM_MEMO_END
-        struct.pack_into('<i', raw, at, -500)
-        path = self.folder / 'minus_500.jww'
+        struct.pack_into('<i', raw, at, -13)
+        path = self.folder / 'minus_13.jww'
         path.write_bytes(bytes(raw))
         refused, plain = CadDocument.open(path), CadDocument.open(SAVED)
         with self.assertRaises(ValueError) as caught:
             refused.pen_settings()
-        self.assertIn('max draw width -500', str(caught.exception))
+        self.assertIn('max draw width -13', str(caught.exception))
         self.assertIn('the drawing itself is read and written as before', str(caught.exception))
         self.assertEqual(len(refused.entities), len(plain.entities))
-        refused.save(self.folder / 'minus_500_saved.jww')
+        refused.save(self.folder / 'minus_13_saved.jww')
         plain.save(self.folder / 'minus_300_saved.jww')
         self.assertEqual(path.read_bytes(), bytes(raw))                  # the opened file is not changed
-        saved = bytearray((self.folder / 'minus_500_saved.jww').read_bytes())
+        saved = bytearray((self.folder / 'minus_13_saved.jww').read_bytes())
         other = bytearray((self.folder / 'minus_300_saved.jww').read_bytes())
         self.assertEqual(len(saved), len(other))
         self.assertEqual([i for i in range(len(saved)) if saved[i] != other[i]],
                          [i for i in range(at, at + 4) if saved[i] != other[i]])
-        self.assertEqual(struct.unpack_from('<i', saved, at)[0], -500)
+        self.assertEqual(struct.unpack_from('<i', saved, at)[0], -13)
 
-    def test_bundled_v700_samples_are_all_minus_300(self):
-        # The bundled v700 samples all carry the checked value, so test_every_v700_sample_matches_ezjww keeps
-        # comparing 1/100 mm drawings under the #137 rule. Revisit this when a dot-unit v700 sample is bundled.
-        samples = v700_samples()
+    def test_bundled_v700_samples_are_minus_300_but_those_of_issue_137(self):
+        # The bundled v700 samples, apart from the five of #137 in tests/fixtures/pen_settings (their values are
+        # checked in test_samples_of_issue_137), all carry -300, so test_every_v700_sample_matches_ezjww keeps
+        # comparing 1/100 mm drawings. Revisit this when a dot-unit v700 sample is bundled.
+        samples = [path for path in v700_samples() if path.parent != PEN_FIXTURES]
         self.assertGreater(len(samples), 0)
+        self.assertEqual(len(v700_samples()) - len(samples), len(PEN_SAMPLES))
         for path in samples:
             with self.subTest(path=path.name):
                 self.assertEqual(module.read_pen_fields(path.read_bytes())['max_draw_width'], -300)
