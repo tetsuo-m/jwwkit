@@ -65,8 +65,8 @@ def read_pen_fields(raw):
 # writes, with "1/100 mm" checked, from Ver.6.00 -(width before the switch + 200) when that width is > 0, else
 # -(its magnitude + 400): -201..-300 and -401..-500. Samples show both sides: -250 and -300 (137-p1b, #120) and
 # -450 and -500 (137-p2b r3, r2). Without the check Jw_cad writes the dialog's value as is, and the dialog takes
-# -1..-100 there as 1/N mm; -100 is 1/100 mm (137-p2b r1). In r3 the printer widths doubled when the check was
-# turned on after -50, as converting 1/50 mm to 1/100 mm would. -1..-99 (1/N mm, N != 100; -13 in 137-p2b r4)
+# -1..-100 there as 1/N mm; -100 is 1/100 mm (137-p2b r1). r3's printer widths (-50, then the check on) are
+# double r2's (-100, then on), as converting 1/50 mm to 1/100 mm would. -1..-99 (1/N mm, N != 100; -13 in r4)
 # are refused with N named, until someone needs them. Other negative values are outside the description.
 HUNDREDTH_MM_RANGES = ((-300, -201), (-500, -401))
 HUNDREDTH_MM_UNCHECKED = -100

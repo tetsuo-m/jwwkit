@@ -301,7 +301,8 @@ class PenSettingsTests(unittest.TestCase):
                     with self.assertRaises(ValueError) as caught:
                         document.pen_settings()
                     self.assertIn(f'max draw width {value}; 1/N mm (N=13)', str(caught.exception))
-                    self.assertEqual(ezjww.read_header(str(path))['pens']['printer'][1]['width'], widths[0])
+                    printer = ezjww.read_header(str(path))['pens']['printer']
+                    self.assertEqual([printer[n]['width'] for n in range(1, 9)], widths)
                     continue
                 result = document.pen_settings()
                 self.assertEqual(result['width_unit'], 'hundredth_mm')
