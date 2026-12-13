@@ -254,7 +254,7 @@ class PenSettingsTests(unittest.TestCase):
         at = memo_end + module.MAX_DRAW_WIDTH_FROM_MEMO_END
         struct.pack_into('<i', raw, at, 100)                     # positive: dots (the 120 sample w05)
         self.assertEqual(module.pen_settings(bytes(raw), self.native(width_unit='dot'))['width_unit'], 'dot')
-        struct.pack_into('<i', raw, at, 0)                       # zero: not negative, so dots (official description)
+        struct.pack_into('<i', raw, at, 0)                       # zero: dots, as since #120 (unverified)
         self.assertEqual(module.pen_settings(bytes(raw), self.native(width_unit='dot'))['width_unit'], 'dot')
 
     def test_hundredth_mm_ranges_and_their_ends(self):
@@ -271,8 +271,10 @@ class PenSettingsTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertEqual(module.pen_settings(bytes(raw), self.native())['width_unit'], 'hundredth_mm')
         refused = {-1: '1/N mm (N=1)', -13: '1/N mm (N=13)', -50: '1/N mm (N=50)', -99: '1/N mm (N=99)'}
-        for value in (-101, -150, -200, -301, -350, -400, -501, -1000, -2 ** 31):
+        for value in (-150, -200, -301, -350, -501, -1000, -2 ** 31):
             refused[value] = 'outside the ranges of the official description'
+        for value in (-101, -400):
+            refused[value] = 'in the official description (-101 before Ver.6.00, -400 from a width of 0) but not shown'
         for value, reason in refused.items():
             struct.pack_into('<i', raw, at, value)
             for native in (self.native(width_unit='hundredth_mm'), dict(pens=None, pen_colors=None)):
@@ -333,7 +335,7 @@ class PenSettingsTests(unittest.TestCase):
                          [i for i in range(at, at + 4) if saved[i] != other[i]])
         self.assertEqual(struct.unpack_from('<i', saved, at)[0], -13)
 
-    def test_bundled_v700_samples_are_all_minus_300(self):
+    def test_bundled_v700_samples_are_minus_300_but_those_of_issue_137(self):
         # The bundled v700 samples, apart from the five of #137 in tests/fixtures/pen_settings (their values are
         # checked in test_samples_of_issue_137), all carry -300, so test_every_v700_sample_matches_ezjww keeps
         # comparing 1/100 mm drawings. Revisit this when a dot-unit v700 sample is bundled.

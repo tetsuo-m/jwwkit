@@ -62,12 +62,14 @@ def read_pen_fields(raw):
 
 
 # The max draw widths taken as "line width in 1/100 mm" (Issue #137). The official description (jwdatafmt.txt)
-# writes, with "1/100 mm" checked, from Ver.6.00 -(width before the switch + 200) when that width is > 0, else
-# -(its magnitude + 400): -201..-300 and -401..-500. Samples show both sides: -250 and -300 (137-p1b, #120) and
-# -450 and -500 (137-p2b r3, r2). Without the check Jw_cad writes the dialog's value as is, and the dialog takes
-# -1..-100 there as 1/N mm; -100 is 1/100 mm (137-p2b r1). r3's printer widths (-50, then the check on) are
-# double r2's (-100, then on), as converting 1/50 mm to 1/100 mm would. -1..-99 (1/N mm, N != 100; -13 in r4)
-# are refused with N named, until someone needs them. Other negative values are outside the description.
+# writes, with "1/100 mm" checked, -101 before Ver.6.00, and from Ver.6.00 -(width before the switch + 200) when
+# that width is > 0, else -(its magnitude + 400); its text gives the ranges -201..-300 and -401..-500 (a width of 0
+# would give -400, outside that text). Samples show both sides: -250 and -300 (137-p1b, #120) and -450 and -500
+# (137-p2b r3, r2). Without the check Jw_cad writes the dialog's value as is, and the dialog takes -1..-100 there
+# as 1/N mm: r1 shows -100 written so. That its widths are in 1/100 mm is read from the widths, not shown alone:
+# r2 (-100, then the check on) keeps r1's widths and r3 (-50, then on) doubles them, as converting 1/50 mm to
+# 1/100 mm would. -1..-99 (1/N mm, N != 100; -13 in r4) are refused with N named, until someone needs them.
+# -101 and -400 appear in the description but no sample shows them; other negative values are outside it.
 HUNDREDTH_MM_RANGES = ((-300, -201), (-500, -401))
 HUNDREDTH_MM_UNCHECKED = -100
 
@@ -85,7 +87,9 @@ def _width_unit(max_draw_width):
     if max_draw_width > HUNDREDTH_MM_UNCHECKED:
         reason = f'1/N mm (N={-max_draw_width}) with the "1/100 mm" check off; only N=100 is taken as 1/100 mm'
     else:
-        reason = 'outside the ranges of the official description: -100, -201..-300 and -401..-500 are 1/100 mm'
+        reason = ('in the official description (-101 before Ver.6.00, -400 from a width of 0) but not shown by a '
+                  'sample' if max_draw_width in (-101, -400) else 'outside the ranges of the official description')
+        reason += '; -100, -201..-300 and -401..-500 are 1/100 mm'
     raise ValueError(f'Unverified line width unit (max draw width {max_draw_width}; {reason}), so the pen '
                      'settings are refused; the drawing itself is read and written as before')
 
