@@ -4,7 +4,7 @@
 - 返す形と名前、確かめていない値を返さないこと、色の数の分け方（赤 + 緑×256 + 青×65536）。
 - v600 と古い版、照合が合わないとき、開いた後にファイルが変わったとき、確かめていない色の値は拒否すること。
 - 線幅の単位：線描画の最大幅が -201〜-300・-401〜-500・-100 なら 1/100 mm、0 か正ならドット、-1〜-99（1/N mm）と
-  式の外の負の値は照合の前に拒否すること（Issue #137）。
+  ほかの負の値（-101 と -400 は理由を分ける）は照合の前に拒否すること（Issue #137）。
 - tests/fixtures/pen_settings の 5 件は、見本作りが合成の図面（jwwkit の同梱のテンプレートに線色 1〜8 の線を足したもの）を
   Jw_cad 10.03.6 で開き、線幅の単位と線描画の最大幅だけを変えて保存した見本の写し（137-p1b の p1、137-p2b の r1〜r4）。
 - 開いた時点の値で、編集では変わらないこと。
@@ -283,6 +283,9 @@ class PenSettingsTests(unittest.TestCase):
                         module.pen_settings(bytes(raw), native)
                     self.assertIn(f'Unverified line width unit (max draw width {value}; {reason}',
                                   str(caught.exception))
+                    if value < -100:
+                        self.assertIn('; -100, -201..-300 and -401..-500 are 1/100 mm), so the pen settings are '
+                                      'refused', str(caught.exception))
         struct.pack_into('<i', raw, at, -13)
         with self.assertRaises(ValueError) as caught:
             module.pen_settings(bytes(raw), self.native())
