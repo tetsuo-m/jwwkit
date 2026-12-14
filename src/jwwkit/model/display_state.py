@@ -39,7 +39,27 @@ def _commit(document,staged):
     document.header=staged.header;document._state_edits=staged._state_edits
     document._write_moves=staged._write_moves
 
-def _apply_state(staged,g,l,value):
+# Protection values seen in Jw_cad samples (#138): 1 is "/" (the state can still be changed on the screen),
+# 2 is "x" (Jw_cad changes the state only after the mark is taken off). Taking a mark off, changing the state
+# and putting the mark back changed only the state field in every sample.
+PROTECT_VALUES=(0,1,2)
+
+def allow_value(value):
+    if type(value) is not bool:raise TypeError('allow_protected must be True or False')
+    return value
+
+def _check_protection(group,record,layer,allow_protected):
+    """Refuse a display change the protection marks forbid (#138); the marks themselves never change."""
+    for item in (group,) if layer is None else (group,record):
+        if item['protect'] not in PROTECT_VALUES:
+            raise ValueError(f"Unknown protection value {item['protect']} on the group/layer")
+    if allow_protected:return
+    if layer is not None and group['protect']:
+        raise ValueError('Layer of a protected group (1 or 2): pass allow_protected=True to change its display state')
+    if record['protect']==2:
+        raise ValueError('Group/layer protected with "x" (2): pass allow_protected=True to change its display state')
+
+def _apply_state(staged,g,l,value,allow_protected=False):
     """One display-state change on the staged copy, with the checks of set_state; False if nothing changes."""
     group=staged.header['layer_groups'][g]
     record=group if l is None else group['layers'][l]
@@ -47,21 +67,25 @@ def _apply_state(staged,g,l,value):
     if old==value:return False
     if old==3 or value==3:
         raise ValueError('Writing-group/layer selection cannot be changed by display-state API')
-    if group['protect'] or record['protect']:
-        raise ValueError('Protected group/layer display changes are unverified')
+    _check_protection(group,record,l,allow_protected)
     staged._state_edits[g,l]=value
     record['state']=value
     return True
 
-def set_state(document,layer_group,state,layer=None):
+def set_state(document,layer_group,state,layer=None,allow_protected=False):
     g=group_index(layer_group);l=None if layer is None else group_index(layer)
-    value=state_value(state)
+    value=state_value(state);allow_protected=allow_value(allow_protected)
     staged=_stage(document)
-    if _apply_state(staged,g,l,value):_commit(document,staged)
+    if _apply_state(staged,g,l,value,allow_protected):_commit(document,staged)
 
 # Plan actions that apply_in_order takes (#121), with the keywords of the CadDocument methods.
 ACTIONS={'set_group_state':('layer_group','state'),'set_layer_state':('layer_group','layer','state'),
          'set_write_target':('layer_group','layer')}
+OPTIONAL={'set_group_state':('allow_protected',),'set_layer_state':('allow_protected',),'set_write_target':()}
+
+def batchable(op,kwargs):
+    """Whether a plan action is one apply_in_order takes: one of ACTIONS with its keywords (#121, #138)."""
+    return op in ACTIONS and set(ACTIONS[op])<=set(kwargs)<=set(ACTIONS[op])|set(OPTIONAL[op])
 
 def _change(op,kwargs):
     """Normalise one action the way its CadDocument method does, before anything is staged."""
@@ -69,7 +93,7 @@ def _change(op,kwargs):
     g=group_index(kwargs['layer_group'])
     # set_layer_state passes its layer to set_state, where None means the group (kept as it was)
     l=group_index(kwargs['layer']) if op=='set_layer_state' and kwargs['layer'] is not None else None
-    return op,(g,l,state_value(kwargs['state']))
+    return op,(g,l,state_value(kwargs['state']),allow_value(kwargs.get('allow_protected',False)))
 
 def apply_in_order(document,actions):
     """Apply display-state and write-target actions in the given order on one staged copy and check it once.
@@ -95,8 +119,11 @@ def apply_in_order(document,actions):
                 _document_bytes(staged)   # the read-only save path refuses edits now, as a single call would
     if changed:_commit(document,staged)
 
-def set_display_states(document,write_target=None,groups=None,layers=None):
-    """CadDocument.set_display_states: the write target first, then groups, then layers (#121)."""
+def set_display_states(document,write_target=None,groups=None,layers=None,allow_protected=False):
+    """CadDocument.set_display_states: the write target first, then groups, then layers (#121).
+
+    allow_protected applies to every group and layer of the call (#138); the write target is not affected."""
+    allow_protected=allow_value(allow_protected)
     if write_target is not None and (type(write_target) is not tuple or len(write_target)!=2):
         raise TypeError('write_target must be a (layer_group, layer) tuple')
     for name,value in (('groups',groups),('layers',layers)):
@@ -106,9 +133,9 @@ def set_display_states(document,write_target=None,groups=None,layers=None):
     if write_target is not None:
         actions.append(('set_write_target',dict(layer_group=write_target[0],layer=write_target[1])))
     for g,state in (groups or {}).items():
-        actions.append(('set_group_state',dict(layer_group=g,state=state)))
+        actions.append(('set_group_state',dict(layer_group=g,state=state,allow_protected=allow_protected)))
     for key,state in (layers or {}).items():
         if type(key) is not tuple or len(key)!=2:
             raise TypeError('layers keys must be (layer_group, layer) tuples')
-        actions.append(('set_layer_state',dict(layer_group=key[0],layer=key[1],state=state)))
+        actions.append(('set_layer_state',dict(layer_group=key[0],layer=key[1],state=state,allow_protected=allow_protected)))
     apply_in_order(document,actions)

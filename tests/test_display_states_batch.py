@@ -106,12 +106,14 @@ class DisplayStatesBatchTests(TempDirTestCase):
                 self.assertEqual(self.refusal(lambda: CadDocument.open(source).set_display_states(**changes)), single)
 
     def test_protected_group_is_refused_like_the_single_method(self):
+        # #138: "/" (1) no longer stops a display change; "x" (2) does unless allow_protected=True.
         def protected():
             document = CadDocument.open(D0)
-            document.header['layer_groups'][4]['protect'] = 1   # in memory only: refused before any check
+            document.header['layer_groups'][4]['protect'] = 2   # in memory only: refused before any check
             return document
         single = self.refusal(lambda: protected().set_group_state(4, 'hidden'))
-        self.assertEqual(single, (ValueError, 'Protected group/layer display changes are unverified'))
+        self.assertEqual(single, (ValueError,
+                                  'Group/layer protected with "x" (2): pass allow_protected=True to change its display state'))
         self.assertEqual(self.refusal(lambda: protected().set_display_states(groups={4: 'hidden'})), single)
         # With an earlier change, the single calls stop there on the edited header (protect was set in memory);
         # set_display_states stops at the same change with the same message.

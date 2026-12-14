@@ -443,26 +443,32 @@ class CadDocument:
         from jwwkit.model.display_state import get_state
         return get_state(self,layer_group,layer)
 
-    def set_group_state(self, layer_group, state):
-        """非書込み群をhidden/display_only/editableへ変更。書込み選択と保護欄は変更しない。"""
+    def set_group_state(self, layer_group, state, *, allow_protected=False):
+        """非書込み群をhidden/display_only/editableへ変更。書込み選択と保護欄は変更しない。
+
+        保護「／」(1)の群は変えられる。保護「×」(2)の群は、allow_protected=Trueのときだけ変える（#138）。"""
         self._require_editable()
         from jwwkit.model.display_state import set_state
-        return set_state(self,layer_group,state)
+        return set_state(self,layer_group,state,allow_protected=allow_protected)
 
-    def set_layer_state(self, layer_group, layer, state):
-        """非書込み層の表示状態だけ変更。親群の状態・書込み選択・保護欄は保持する。"""
+    def set_layer_state(self, layer_group, layer, state, *, allow_protected=False):
+        """非書込み層の表示状態だけ変更。親群の状態・書込み選択・保護欄は保持する。
+
+        保護「／」(1)の層は変えられる。保護「×」(2)の層と、保護(1・2)のある群の中の層は、
+        allow_protected=Trueのときだけ変える（#138）。"""
         self._require_editable()
         from jwwkit.model.display_state import set_state
-        return set_state(self,layer_group,state,layer)
+        return set_state(self,layer_group,state,layer,allow_protected=allow_protected)
 
-    def set_display_states(self, write_target=None, groups=None, layers=None):
+    def set_display_states(self, write_target=None, groups=None, layers=None, *, allow_protected=False):
         """書込み先の移動と、群・層の表示状態の変更をまとめて行い、保存と同じ確かめを最後に1回だけ行う（#121）。
 
         順番は、write_target（set_write_targetと同じ）、groups（{群: 状態}。set_group_stateと同じ）、
         layers（{(群, 層): 状態}。set_layer_stateと同じ）。拒否の条件と文は個別のAPIと同じで、
-        どれか1つでも拒否されたら、図面は何も変わらない。"""
+        どれか1つでも拒否されたら、図面は何も変わらない。allow_protectedは、groupsとlayersのすべてに効く（#138）。"""
         from jwwkit.model.display_state import set_display_states
-        return set_display_states(self, write_target=write_target, groups=groups, layers=layers)
+        return set_display_states(self, write_target=write_target, groups=groups, layers=layers,
+                                  allow_protected=allow_protected)
 
     def summary(self):
         from jwwkit.model.summary import summarize
