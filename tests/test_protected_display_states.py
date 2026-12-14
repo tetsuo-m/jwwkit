@@ -134,6 +134,21 @@ class ProtectedDisplayStateTests(TempDirTestCase):
                 document.header['layer_groups'][1]['layers'][4]['protect'] = mark
                 self.assertEqual(self.refusal(lambda: document.set_layer_state(1, 4, 'hidden')),
                                  (ValueError, PARENT_REFUSAL))
+                # accepted with allow_protected=True: a synthetic copy of g0 with the mark written in the file
+                # (layer 4 of group 1: state at byte 228, mark at 232; checked against g0 below)
+                data = bytearray(G0.read_bytes())
+                self.assertEqual((data[228], data[232]), (2, 0))
+                data[232] = mark
+                source = self.folder / f'slash_group_layer_{mark}.jww'
+                source.write_bytes(bytes(data))
+                marked = CadDocument.open(source)
+                self.assertEqual(marked.header['layer_groups'][1]['layers'][4]['protect'], mark)
+                self.assertEqual(self.refusal(lambda: marked.set_layer_state(1, 4, 'hidden')),
+                                 (ValueError, PARENT_REFUSAL))
+                marked.set_layer_state(1, 4, 'hidden', allow_protected=True)
+                out = self.saved(marked, f'slash_group_layer_{mark}_out.jww')
+                self.assertEqual(differences(out, source), {228})
+                self.assertEqual(out.read_bytes()[232], mark)
 
     def test_unknown_protection_values_are_refused(self):
         for where in ('group', 'layer', 'parent'):
@@ -199,6 +214,18 @@ class ProtectedDisplayStateTests(TempDirTestCase):
         self.assertEqual(self.saved(batch, 'batch.jww').read_bytes(), expected)
         self.assertEqual(plan.read_bytes(), expected)
         self.assertEqual(len(differences(self.folder / 'single.jww', G0)), 6)
+
+    def test_plan_with_a_wrong_allow_protected_is_not_written(self):
+        # a value other than True/False, or allow_protected on set_write_target, makes no plan (#138)
+        for name, actions in (
+                ('yes', [dict(op='set_group_state', kwargs=dict(layer_group=2, state='hidden', allow_protected='yes'))]),
+                ('one', [dict(op='set_layer_state', kwargs=dict(layer_group=4, layer=1, state='hidden', allow_protected=1))]),
+                ('write', [dict(op='set_write_target', kwargs=dict(layer_group=5, layer=0, allow_protected=True))])):
+            with self.subTest(name):
+                with self.assertRaises(TypeError):
+                    self.run_plan(actions, f'{name}.jww')
+                self.assertFalse((self.folder / f'{name}.jww').exists())
+                self.assertFalse((self.folder / f'{name}.jww.plan.json').exists())
 
     def test_three_ways_refuse_alike(self):
         single = self.refusal(lambda: self.one_by_one(CadDocument.open(G0), False))
