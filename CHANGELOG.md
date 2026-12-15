@@ -6,6 +6,10 @@
 
 ## [未公開]
 
+## [0.8.0] - 2026-12-16
+
+線色ごとの画面とプリンタ出力の設定を読めるようになり、指示線の上に置く線記号の円弧を描けるようになり、保護（プロテクト）のある群・層の表示状態を変えられるようになった版です。保護「／」の群・層の扱いが変わったので、「変わる点・注意」を読んでください。依存の ezjww は、0.7.0 と同じ 0.7.15 の系列（`>=0.7.15,<0.7.16`）です。
+
 ### できるようになったこと
 
 - **指示線の上に置く線記号の円弧（`01 01`）を、描けるようにしました**（Issue #104 の段階7）。見本で確かめた形（切る行 2 つ、線 5 本、円弧 1 つの記号）を、円弧の形ごとに見本で確かめた置き方（指示線の角度 0・30・90・180 度、左右の裏返し `scale=(-1, 1)` のどれか）だけで描き、ほかは今までどおり拒否します。くわしくは docs/line_symbol_data.md の「指示線の上の円弧」です。
@@ -25,7 +29,10 @@
 
 - 保護「／」（値 1）の群・層の表示状態の変更は、今までは拒否していましたが、拒否しなくなりました（Issue #138）。
   - 層の整理（`layer_tidy.analyze`・`layer_tidy.write_plan`）の `layer_settings='sample'`・`group_settings='sample'` も、保護「／」の群・層の状態を、拒否の一覧に出さずに見本と同じにするようになります。保護「×」の群・層と、保護のある群の中の層は、今までどおり変えずに一覧に出します。
-  - 拒否の文が変わりました。今までの `Protected group/layer display changes are unverified` の代わりに、保護「×」では `Group/layer protected with "x" (2): ...`、保護のある群の中の層では `Layer of a protected group (1 or 2): ...`、確かめていない保護の値では `Unknown protection value N on the group/layer` になります。
+- 保護のある群・層の表示状態を変えようとして拒否されたときの文が変わりました（Issue #138）。0.7.0 では、どの場合も `Protected group/layer display changes are unverified` でしたが、0.8.0 では場面ごとに次の文になります。拒否の文で場合分けをしている場合は、直してください。
+  - 保護「×」（値 2）の群・層を、`allow_protected=True` を渡さずに変えようとしたとき：`Group/layer protected with "x" (2): ...`
+  - 保護（「／」か「×」）のある群の中の層を、`allow_protected=True` を渡さずに変えようとしたとき：`Layer of a protected group (1 or 2): ...`
+  - 保護の欄が 0・1・2 のほかの値の群・層を変えようとしたとき（`allow_protected=True` でも拒否）：`Unknown protection value N on the group/layer`
 
 ## [0.7.0] - 2026-12-09
 
