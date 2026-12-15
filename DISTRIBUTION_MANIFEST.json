@@ -48,8 +48,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size": 64415,
-      "sha256": "64486cb9ac664601d5326bf56f51c080dbe14b393f716f128a25250a0ba0e6ac"
+      "size": 64708,
+      "sha256": "d346b30abf8d0660fe802ce23a0a61701ef062fc2a9375e61097dc5431c81762"
     },
     {
       "path": "CLAUDE.md",
@@ -2148,8 +2148,8 @@
     },
     {
       "path": "VERIFICATION.md",
-      "size": 193572,
-      "sha256": "c92aec1fadde690d2e8786dabbb2ba0e709e6f239e8252ed47cbf0d4b9b3609b"
+      "size": 193672,
+      "sha256": "298c9cec249684fc44f8db1ef3c3b7252062471d38edfcbd2941d2e25a5c8e43"
     }
   ]
 }
