@@ -26,8 +26,8 @@ CadDocumentの編集APIは31件が直接対応。4件は直接名が未登録で
 | CadDocument.add_point | 直接計画対応 | CadDocumentの同名APIを呼ぶ。 |
 | CadDocument.add_solid | 直接計画対応 | CadDocumentの同名APIを呼ぶ。 |
 | CadDocument.add_circle_solid | 直接計画対応 | CadDocumentの同名APIを呼ぶ。 |
-| CadDocument.set_group_state | 直接計画対応 | CadDocumentの同名APIを呼ぶ。 |
-| CadDocument.set_layer_state | 直接計画対応 | CadDocumentの同名APIを呼ぶ。 |
+| CadDocument.set_group_state | 直接計画対応 | CadDocumentの同名APIを呼ぶ。kwargsにallow_protectedを書ける（#138）。Trueのときは、resource_targetsの行にallow_protectedと計画の時点の保護の値（protection_at_plan_start）を載せる。書かない計画の中身は今までと同じ。 |
+| CadDocument.set_layer_state | 直接計画対応 | CadDocumentの同名APIを呼ぶ。kwargsにallow_protectedを書ける（#138）。Trueのときは、resource_targetsの行にallow_protectedと計画の時点の保護の値（protection_at_plan_start）を載せる。書かない計画の中身は今までと同じ。 |
 | CadDocument.set_layer_name | 直接計画対応 | CadDocumentの同名APIを呼ぶ。 |
 | CadDocument.set_group_name | 直接計画対応 | CadDocumentの同名APIを呼ぶ。 |
 | CadDocument.add_block_definition | 直接計画対応 | CadDocumentの同名APIを呼ぶ。子は7種の宣言コンストラクタ、または承認済み既存要素。定義内flag2は既知の正規化。 |
