@@ -222,8 +222,10 @@ class ProtectedDisplayStateTests(TempDirTestCase):
                 ('one', [dict(op='set_layer_state', kwargs=dict(layer_group=4, layer=1, state='hidden', allow_protected=1))]),
                 ('write', [dict(op='set_write_target', kwargs=dict(layer_group=5, layer=0, allow_protected=True))])):
             with self.subTest(name):
-                with self.assertRaises(TypeError):
+                with self.assertRaises(TypeError) as caught:
                     self.run_plan(actions, f'{name}.jww')
+                if name != 'write':
+                    self.assertEqual(str(caught.exception), 'allow_protected must be True or False')
                 self.assertFalse((self.folder / f'{name}.jww').exists())
                 self.assertFalse((self.folder / f'{name}.jww.plan.json').exists())
 
