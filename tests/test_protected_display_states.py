@@ -229,6 +229,31 @@ class ProtectedDisplayStateTests(TempDirTestCase):
                 self.assertFalse((self.folder / f'{name}.jww').exists())
                 self.assertFalse((self.folder / f'{name}.jww.plan.json').exists())
 
+    def test_layer_tidy_sample_settings(self):
+        # #138: layer_tidy passes no allow_protected; a "/" group takes the sample state, an "x" group is listed
+        from jwwkit import layer_tidy
+        sample = CadDocument.open(G0)
+        sample.set_entity_attributes(0, layer_group=1, layer=0)
+        sample.set_entity_attributes(1, layer_group=2, layer=0)
+        sample.set_group_state(1, 'hidden')
+        sample.set_group_state(2, 'hidden', allow_protected=True)
+        sample_path = self.saved(sample, 'tidy_sample.jww')
+        target = CadDocument.open(G0)
+        target.set_entity_attributes(0, layer_group=5, layer=0)
+        target.set_entity_attributes(1, layer_group=6, layer=0)
+        target_path = self.saved(target, 'tidy_target.jww')
+        settings = layer_tidy.analyze(sample_path, target_path, group_settings='sample')['review']['settings']
+        self.assertEqual(settings['changes'], [dict(op='set_group_state', layer_group=1, state=0)])
+        self.assertEqual([(r['op'], r['layer_group']) for r in settings['refused']], [('set_group_state', 2)])
+        receipt = layer_tidy.write_plan(sample_path, target_path, self.folder / 'tidy_out.jww',
+                                        self.folder / 'tidy_plan.json', group_settings='sample')
+        execute_plan(receipt['plan']['path'], approved_sha256=receipt['plan']['sha256'])
+        out = CadDocument.open(self.folder / 'tidy_out.jww')
+        self.assertEqual([out.get_group_state(g)['state'] for g in (1, 2)], ['hidden', 'editable'])
+        self.assertEqual([out.header['layer_groups'][g]['protect'] for g in (1, 2)], [1, 2])
+        self.assertEqual([(e.attributes['layer_group'], e.attributes['layer']) for e in out.entities[:2]],
+                         [(1, 0), (2, 0)])
+
     def test_three_ways_refuse_alike(self):
         single = self.refusal(lambda: self.one_by_one(CadDocument.open(G0), False))
         self.assertEqual(single, (ValueError, X_REFUSAL))   # group 2 comes after group 1, which "/" lets change
