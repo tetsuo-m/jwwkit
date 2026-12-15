@@ -165,6 +165,9 @@ def _resource_targets(cad,actions):
             if op in ('set_group_state','set_layer_state'):
                 from jwwkit.model.display_state import state_value,describe
                 row['requested_state']=describe(state_value(kw['state']))
+                if kw.get('allow_protected') is True:   # #138: a protected group/layer may change; show its marks
+                    group=cad.header['layer_groups'][g];row['allow_protected']=True
+                    row['protection_at_plan_start']=dict(layer_group=group['protect'],**({'layer':group['layers'][row['layer']]['protect']} if 'layer' in row else {}))
                 row['coordinate_effect']='No entity, scale, name, writing selection or protection changes.'
             if op=='set_group_scale':
                 row['affected_entities']=[dict(index=i,source_index=e.source_index,record=entity_view(e)) for i,e in enumerate(cad.entities) if e.attributes['layer_group']==g]
@@ -389,7 +392,7 @@ def _apply_edit_actions(cad,plan,*,import_results=None,operation_results=None):
         return result
     # #121: without per-action result records, a run of display-state / write-target actions is applied in plan
     # order on one staged copy and checked once (the same checks and messages as one call per action).
-    from jwwkit.model.display_state import ACTIONS as display_actions,apply_in_order
+    from jwwkit.model.display_state import batchable,apply_in_order
     pending=[]
     def flush():
         if pending:
@@ -403,7 +406,7 @@ def _apply_edit_actions(cad,plan,*,import_results=None,operation_results=None):
     for action_index,a in enumerate(plan['actions']):
         source_positions=None
         op=a['op'];kw=copy.deepcopy(a.get('kwargs',{}));previous=len(cad.entities);before_objects=tuple(cad.entities)
-        if operation_results is None and op in display_actions and set(kw)==set(display_actions[op]) and 'as' not in a:
+        if operation_results is None and batchable(op,kw) and 'as' not in a:
             pending.append((op,kw))  # write_plan allows no alias ('as') on these actions; one with 'as' goes one by one
             continue
         flush()

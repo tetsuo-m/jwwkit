@@ -1131,7 +1131,7 @@ CadDocument.add_arc(center, radius, start_angle, arc_angle, *, layer_group=0, un
 
 対応範囲・拒否条件：有限2次元位置と確認済み保存属性。CadDocumentの位置/半径はunits、JwwDocumentは紙面mm。TEXTの幅/高さ/間隔は紙面mm・角度は度、円弧/傾きはrad。層/群0～15、候補全保存欄の直列化/読戻し一致を追加前検査。未定義色/線種、不正整数欄、保存不能な符号化は追加前拒否。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L522)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L528)。
 
 ### `JwwDocument.add_line`
 
@@ -1418,38 +1418,38 @@ CadDocument.recalculate_text_endpoint(index: int)
 ### `CadDocument.set_group_state`
 
 ```python
-CadDocument.set_group_state(layer_group, state)
+CadDocument.set_group_state(layer_group, state, *, allow_protected=False)
 ```
 
 非書込み群の表示状態だけを変更し、全要素・名称・縮尺を保持する。
 
-対応範囲・拒否条件：hidden/display_only/editable（整数0/1/2も可）の状態欄DWORDだけ変更。bool/不正番号/未知状態、書込み選択3への変更・3からの変更、保護された群/層の変更を事前拒否。現在値3への同値指定は無変更。未解析ヘッダー・要素・定義・縮尺・名称・書込み先を保持。独立メモリで全保存/読戻し検証後だけ確定し、safe_editの計画にも対応。
+対応範囲・拒否条件：hidden/display_only/editable（整数0/1/2も可）の状態欄DWORDだけ変更。bool/不正番号/未知状態、書込み選択3への変更・3からの変更、下の保護の決まりで変えられない群/層の変更を事前拒否。現在値3への同値指定は無変更。未解析ヘッダー・要素・定義・縮尺・名称・書込み先を保持。独立メモリで全保存/読戻し検証後だけ確定し、safe_editの計画にも対応（計画の動作のkwargsにallow_protectedを書ける）。保護（#138）：保護「／」（値1）の群・層そのものは変えられる（Jw_cadの画面と同じ）。保護「×」（値2）の群・層と、保護（1・2）のある群の中の層は、allow_protected=True（キーワードだけ、既定False。True・Falseのほかは TypeError）のときだけ変える。群の状態を変えるときは群の保護だけを見る（中の層の保護は見ない。今までと同じ）。保護の値は変えない。保護の欄が0・1・2のほかの群・層は、allow_protected=Trueでも拒否。見本で確かめた組み合わせ：「／」の群・保護のない群の「／」の層（ふつうに変える）、「×」の群・保護のない群の「×」の層と、「／」の群の中の保護のない層（印を外す→変える→付け直す）。確かめた部分の組み合わせとして扱うもの（見本はない）：「×」の群の中の層、「／」か「×」の群の中の「／」・「×」の層。どの見本でも、印を外して付け直すと変わるのは状態欄の1バイトだけだったため。所有者の話で確かめたもの（見本はない）：保護のない群で、中に保護のある層を持つものの状態の変更（Jw_cadの画面でも変えられる）。「／」の群で中に保護のある層を持つものを変えることは、確かめた部分の組み合わせとして扱う。見本はv700だけで、v600の図面は、手元の図面で違いが状態欄だけであることを確かめた範囲。計画では、allow_protected=Trueの動作の確かめの表（resource_targets）に、allow_protectedと、計画の時点の保護の値（protection_at_plan_start）を書く。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L446)。
 
 ### `CadDocument.set_layer_state`
 
 ```python
-CadDocument.set_layer_state(layer_group, layer, state)
+CadDocument.set_layer_state(layer_group, layer, state, *, allow_protected=False)
 ```
 
 非書込みレイヤの表示状態だけを変更し、親群の状態を保持する。
 
-対応範囲・拒否条件：hidden/display_only/editable（整数0/1/2も可）の状態欄DWORDだけ変更。bool/不正番号/未知状態、書込み選択3への変更・3からの変更、保護された群/層の変更を事前拒否。現在値3への同値指定は無変更。未解析ヘッダー・要素・定義・縮尺・名称・書込み先を保持。独立メモリで全保存/読戻し検証後だけ確定し、safe_editの計画にも対応。
+対応範囲・拒否条件：hidden/display_only/editable（整数0/1/2も可）の状態欄DWORDだけ変更。bool/不正番号/未知状態、書込み選択3への変更・3からの変更、下の保護の決まりで変えられない群/層の変更を事前拒否。現在値3への同値指定は無変更。未解析ヘッダー・要素・定義・縮尺・名称・書込み先を保持。独立メモリで全保存/読戻し検証後だけ確定し、safe_editの計画にも対応（計画の動作のkwargsにallow_protectedを書ける）。保護（#138）：保護「／」（値1）の群・層そのものは変えられる（Jw_cadの画面と同じ）。保護「×」（値2）の群・層と、保護（1・2）のある群の中の層は、allow_protected=True（キーワードだけ、既定False。True・Falseのほかは TypeError）のときだけ変える。群の状態を変えるときは群の保護だけを見る（中の層の保護は見ない。今までと同じ）。保護の値は変えない。保護の欄が0・1・2のほかの群・層は、allow_protected=Trueでも拒否。見本で確かめた組み合わせ：「／」の群・保護のない群の「／」の層（ふつうに変える）、「×」の群・保護のない群の「×」の層と、「／」の群の中の保護のない層（印を外す→変える→付け直す）。確かめた部分の組み合わせとして扱うもの（見本はない）：「×」の群の中の層、「／」か「×」の群の中の「／」・「×」の層。どの見本でも、印を外して付け直すと変わるのは状態欄の1バイトだけだったため。所有者の話で確かめたもの（見本はない）：保護のない群で、中に保護のある層を持つものの状態の変更（Jw_cadの画面でも変えられる）。「／」の群で中に保護のある層を持つものを変えることは、確かめた部分の組み合わせとして扱う。見本はv700だけで、v600の図面は、手元の図面で違いが状態欄だけであることを確かめた範囲。計画では、allow_protected=Trueの動作の確かめの表（resource_targets）に、allow_protectedと、計画の時点の保護の値（protection_at_plan_start）を書く。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L452)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L454)。
 
 ### `CadDocument.set_display_states`
 
 ```python
-CadDocument.set_display_states(write_target=None, groups=None, layers=None)
+CadDocument.set_display_states(write_target=None, groups=None, layers=None, *, allow_protected=False)
 ```
 
 書込み先の移動と、群・層の表示状態の変更をまとめて行い、保存と同じ確かめ（全保存/読戻し）を最後に1回だけ行う（Issue #121）。変更が多い図面で、1回ごとに確かめる個別のAPIより速い。
 
-対応範囲・拒否条件：write_targetは(群, 層)のtuple（set_write_targetと同じ）、groupsは{群: 状態}（set_group_stateと同じ）、layersは{(群, 層): 状態}（set_layer_stateと同じ）。当てる順番は、write_target、groups（渡した順）、layers（渡した順）で、書込み先の移動はいつも先に行う（個別のAPIで「移動の前に、移動にかかわる群・層の状態を変える」と拒否される形にはならない）。各変更の拒否の条件と文は個別のAPIと同じで、前の変更を当てた後の状態で判定する（例：移動の後に新しい書込みの群・層の状態を変える指定は、書込み選択として拒否）。保存の確かめのうち、図面全体の確かめ（未確認の構造の診断、メタデータ付きで開いた図面、ヘッダーの直接の編集、読取り専用の保存）は、個別のAPIと同じく変更のたびに行う。要素を書き出して読み直す確かめだけを最後に1回行うので、要素の書き出しで止まる図面（開けるが保存できない図面）では、後ろの指定の拒否の文が先に出ることがある（どちらでも図面は変わらない）。要素の書き出しは最後の状態だけで確かめ、途中の状態は確かめない（途中の状態は保存されない。保存する図面は、最後の状態で保存と同じ確かめを通る）。どれか1つでも拒否されるか、最後の確かめで拒否されたら、図面は何も変わらない（すべて当てるか、何もしないか）。write_targetがtupleでない、groups・layersがdictでない、layersのキーが(群, 層)でないときはTypeError。何も変わらない指定だけなら、確かめを行わない。計画（safe_edit）の動作には足さない。計画では個別の3つの動作を並べ、続く表示状態・書込み先の動作は、同じ形で1回の確かめでまとめて当てる（共通の結果（edit_result、schema5）の計画の作成と実行は、動作ごとの記録を作るので、今までどおり1つずつ）。
+対応範囲・拒否条件：write_targetは(群, 層)のtuple（set_write_targetと同じ）、groupsは{群: 状態}（set_group_stateと同じ）、layersは{(群, 層): 状態}（set_layer_stateと同じ）。当てる順番は、write_target、groups（渡した順）、layers（渡した順）で、書込み先の移動はいつも先に行う（個別のAPIで「移動の前に、移動にかかわる群・層の状態を変える」と拒否される形にはならない）。各変更の拒否の条件と文は個別のAPIと同じで、前の変更を当てた後の状態で判定する（例：移動の後に新しい書込みの群・層の状態を変える指定は、書込み選択として拒否）。保存の確かめのうち、図面全体の確かめ（未確認の構造の診断、メタデータ付きで開いた図面、ヘッダーの直接の編集、読取り専用の保存）は、個別のAPIと同じく変更のたびに行う。要素を書き出して読み直す確かめだけを最後に1回行うので、要素の書き出しで止まる図面（開けるが保存できない図面）では、後ろの指定の拒否の文が先に出ることがある（どちらでも図面は変わらない）。要素の書き出しは最後の状態だけで確かめ、途中の状態は確かめない（途中の状態は保存されない。保存する図面は、最後の状態で保存と同じ確かめを通る）。どれか1つでも拒否されるか、最後の確かめで拒否されたら、図面は何も変わらない（すべて当てるか、何もしないか）。allow_protected（キーワードだけ、既定False）は、groupsとlayersのすべての変更に効き（保護の決まりはset_group_state・set_layer_stateと同じ）、write_targetには効かない（保護のある群・層への書込み先の移動は、今までどおり拒否）。allow_protectedがTrue・Falseでないときは、ほかの指定より先にTypeErrorで拒否する（ほかの指定も不正なとき、個別のAPIとは先に出る文が違うことがある。どちらも図面は変わらない）。write_targetがtupleでない、groups・layersがdictでない、layersのキーが(群, 層)でないときはTypeError。何も変わらない指定だけなら、確かめを行わない。計画（safe_edit）の動作には足さない。計画では個別の3つの動作を並べ、続く表示状態・書込み先の動作は、同じ形で1回の確かめでまとめて当てる（共通の結果（edit_result、schema5）の計画の作成と実行は、動作ごとの記録を作るので、今までどおり1つずつ）。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L458)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L463)。
 
 ### `CadDocument.set_write_target`
 
@@ -1461,7 +1461,7 @@ CadDocument.set_write_target(layer_group, layer)
 
 対応範囲・拒否条件：v700だけ。Jw_cad 10.03.6で書込みを切り替えたときと同じに、移す先の群・層を状態3（書込み）、元の書込みの群・層を2（編集可能）にする。移す先が表示のみ・非表示でも3になり、前の状態は残さない。ほかの群・層の状態と、書込みの群でない群の書込みの層は変えない。Jw_cadは保存のたびに設定の文字6件を書込みの群・層へ移す。jwwkitはset_write_targetのときだけ同じことをする（ほかの保存では変えない）。状態3の群が1つで図面の書込みの群と同じ、元の群と移す先の群の中で状態3の層が1つでその群の書込みの層と同じ、設定の文字が元の書込みの群・層にあり、その数が0件か6件の図面だけを受け付ける。決まりどおりでない図面、保護の欄が0でない群・層、同じ群・層の状態を先に変えた場合、v700以外（v600は「Jw_cadでVer.7.00形式に保存し直せば使える」と案内）を拒否する。同じ群・層への指定は無変更。要素・縮尺・名称は保持。独立メモリで全保存/読戻し検証後だけ確定し、safe_editの計画にも対応（計画の切替えを順に当てはめた結果と実行した切替えが違えば監査で止め、changes.jsonに切替え前後の書込みの群・層 `write_target_before`・`write_target_after` を書く。共通の結果の計画schema5は、画像の編集と同じく対象外）。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L671)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L677)。
 
 ### `CadDocument.set_layer_name`
 
@@ -1473,7 +1473,7 @@ CadDocument.set_layer_name(layer_group, layer, name)
 
 対応範囲・拒否条件：層/群0～15、名称は文字列。CadDocumentは原CString符号化を保持し、表現できない名称は拒否。空/不完全CP932保存名は読取り時に補完しない。未知のヘッダー状態は編集しない。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L475)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L481)。
 
 ### `CadDocument.set_group_name`
 
@@ -1485,7 +1485,7 @@ CadDocument.set_group_name(layer_group, name)
 
 対応範囲・拒否条件：層/群0～15、名称は文字列。CadDocumentは原CString符号化を保持し、表現できない名称は拒否。空/不完全CP932保存名は読取り時に補完しない。未知のヘッダー状態は編集しない。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L486)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L492)。
 
 ### `CadDocument.set_dimension_text`
 
@@ -1497,7 +1497,7 @@ CadDocument.set_dimension_text(index: int, content: str)
 
 対応範囲・拒否条件：寸法自動計算/自動関連付けはしない。新規寸法はSXF0、Line/Text、補助線2本/補助点4個の確認済み構造。set_dimension_textは既存DIMENSIONと文字列のみ。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L540)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L546)。
 
 ### `JwwDocument.set_layer_name`
 
@@ -1591,7 +1591,7 @@ layer_tidy.analyze(sample, target, *, position_tolerance=0.0, unmatched='keep', 
 
 見本の図面（建築だけを整理した図面）に合わせて、対象の図面の要素の行き先の群・層を決める（#56）。ファイルは書かない。戻り値は、review（数と理由。図面の中の文字・層と群の名前・図面の場所は入れない。名前は「違うかどうか」だけ）・moves（対象の要素の番号→行き先の群・層）・settings_actions。
 
-対応範囲・拒否条件：照合は実寸mmの形と位置だけで、表示の状態（非表示・表示のみ）に関係なく、対象の全部の要素で行う。形の表し方と形の判定は、compare_drawingsと同じもの（同じ単位・許容・対応する種類）を使い、対象の要素ごとに、同じ形・位置の見本の要素を全部集める。文字の中身（ブロック・寸法の中も。中の要素が1対1に組にならないものは「あいまい」）と点の種類（仮点かどうか、記号）が同じものだけを一致とし、その行き先が1つなら移す（対象の写しが重なっていれば、全部を同じ行き先へ）。分割の具合だけが違う線はcompare_drawingsの線の組を使い、対象の線が見本の1本の線に完全に覆われるものも一致とする。行き先が1つに決まらないとき（見本の同じ形の要素が別の層にある。覆われる線の切れ端は除く）に限って、群・層のほかの属性（線色・線種・線幅・属性の印）がまったく同じものどうしで組み直し、1対1に決まるものだけ移す。すでに同じ属性の見本の要素と同じ層にある対象の要素は、そのまま（決め手に使わない）（reviewのmove_by_matchのattribute_tiebreak。形と位置で決まる要素には使わない）。それでも決まらない組、部分的に重なる線、見本の要素と同じ場所で文字の中身や点の種類（仮点かどうか）が違う要素、compare_drawingsの対応外の要素、縮尺の違う群への移動（換算しない）、編集APIが拒否する要素は、移さずにreviewのleft_aloneに理由つきで出す（strict=Trueなら、編集APIが要素か層・群の設定の変更を1つでも拒否するときに止める）。見本の線と同じ直線の上で一部だけ重なる対象の線は、部分的として一覧に出す。調べる組の数が200万を超えると止める。position_toleranceは既定0で、自動では選ばない（点が線の上にあるかの判定には、ほかに1e-9 mmの計算の誤差だけを許す）。unmatched：見本に無い要素を'keep'（そのまま）か('move', 群, 層)へ。移し先は、見本で使われていない層で、整理した後に残る要素がすべて見本に無い要素でなければならない（整理する前に空である必要はない。見本に一致して出ていく要素はかまわない）。移さずに残る要素（あいまい・部分的・中身の違い・対応外・縮尺・編集APIの拒否）が1つでもあれば、理由ごとの数を入れた文で拒否し（TidyRefused）、reviewのunmatched_layerにも数を出す。比べられないブロックなどの対応外の要素は、見本に無いと言い切れないので、移さない。layer_settings・group_settings：'keep'は移した先の層・群の状態と名前の見本との違いを一覧に出すだけ、'sample'は見本と同じにする（対象は、見本に一致した要素を移した先の層・群だけで、見本に無い要素の移し先には当てない。群の縮尺は変えない。書込みの状態・保護のために編集APIが拒否するものは、変えずに一覧に出す）。色・線種などの違いは移さず、数だけ出す。compare_drawingsの範囲に合わせて、Archicadの形の寸法図形と、11～19の線・円・弧も突き合わせる（#80）。
+対応範囲・拒否条件：照合は実寸mmの形と位置だけで、表示の状態（非表示・表示のみ）に関係なく、対象の全部の要素で行う。形の表し方と形の判定は、compare_drawingsと同じもの（同じ単位・許容・対応する種類）を使い、対象の要素ごとに、同じ形・位置の見本の要素を全部集める。文字の中身（ブロック・寸法の中も。中の要素が1対1に組にならないものは「あいまい」）と点の種類（仮点かどうか、記号）が同じものだけを一致とし、その行き先が1つなら移す（対象の写しが重なっていれば、全部を同じ行き先へ）。分割の具合だけが違う線はcompare_drawingsの線の組を使い、対象の線が見本の1本の線に完全に覆われるものも一致とする。行き先が1つに決まらないとき（見本の同じ形の要素が別の層にある。覆われる線の切れ端は除く）に限って、群・層のほかの属性（線色・線種・線幅・属性の印）がまったく同じものどうしで組み直し、1対1に決まるものだけ移す。すでに同じ属性の見本の要素と同じ層にある対象の要素は、そのまま（決め手に使わない）（reviewのmove_by_matchのattribute_tiebreak。形と位置で決まる要素には使わない）。それでも決まらない組、部分的に重なる線、見本の要素と同じ場所で文字の中身や点の種類（仮点かどうか）が違う要素、compare_drawingsの対応外の要素、縮尺の違う群への移動（換算しない）、編集APIが拒否する要素は、移さずにreviewのleft_aloneに理由つきで出す（strict=Trueなら、編集APIが要素か層・群の設定の変更を1つでも拒否するときに止める）。見本の線と同じ直線の上で一部だけ重なる対象の線は、部分的として一覧に出す。調べる組の数が200万を超えると止める。position_toleranceは既定0で、自動では選ばない（点が線の上にあるかの判定には、ほかに1e-9 mmの計算の誤差だけを許す）。unmatched：見本に無い要素を'keep'（そのまま）か('move', 群, 層)へ。移し先は、見本で使われていない層で、整理した後に残る要素がすべて見本に無い要素でなければならない（整理する前に空である必要はない。見本に一致して出ていく要素はかまわない）。移さずに残る要素（あいまい・部分的・中身の違い・対応外・縮尺・編集APIの拒否）が1つでもあれば、理由ごとの数を入れた文で拒否し（TidyRefused）、reviewのunmatched_layerにも数を出す。比べられないブロックなどの対応外の要素は、見本に無いと言い切れないので、移さない。layer_settings・group_settings：'keep'は移した先の層・群の状態と名前の見本との違いを一覧に出すだけ、'sample'は見本と同じにする（対象は、見本に一致した要素を移した先の層・群だけで、見本に無い要素の移し先には当てない。群の縮尺は変えない。書込みの状態・保護のために編集APIが拒否するものは、変えずに一覧に出す。保護「／」の群・層は、編集APIと同じく変える（#138）。allow_protectedは渡さないので、保護「×」の群・層と保護のある群の中の層は一覧に出す）。色・線種などの違いは移さず、数だけ出す。compare_drawingsの範囲に合わせて、Archicadの形の寸法図形と、11～19の線・円・弧も突き合わせる（#80）。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/layer_tidy.py#L215)。
 
@@ -1755,7 +1755,7 @@ CadDocument.import_group(path, source_group, target_group, *, sync_scale=False, 
 
 対応範囲・拒否条件：取り込む群の直下のランダム線・倍長線（線種の番号11～19）の線・円・弧は、ほかの線種と同じくsettings_policyの決まりに従って取り込む。新しく作る定義の中の11～19は拒否し、先に前からある同じ定義を使い回すときは子を確かめない（#68）。補助線・補助点に座標がある寸法図形（SXFの形0）を、縮尺の違う群へ座標を換算して取り込むときは拒否する（#73）。同版のみ。取込み元か取込み先が、v600でクラスの版700（今のJw_cadのv6形式）の図面なら、変更前に拒否する（Ver.7.00形式に保存し直せば取り込める）。settings_policyはstrictが既定で全体設定差を拒否。明示destinationだけ同一性比較を外し、先の全体設定生バイト（未確定3バイト含む）を保持、源の要素属性番号は維持し見え方は先に従う。未定義色/線種番号は両方で事前拒否。計画には両設定ハッシュ/差を明記。sync_scale/sync_group_name/sync_layer_namesは独立bool。同名定義は番号以外の全内容一致だけ再利用、明示block_renames可。画像/新規入れ子/優先参照群変更/未知構造は全体拒否。文字種付き寸法はv700/mode0/補助線2点4のゼロ座標/同縮尺だけ。文字種1は根flag0,2で外側群だけ変更。文字種3は実測した属性の組み合わせ（根/線flag8192、文字flag16400/幅67/線種2、MSゴシック有限角（剛体回転の照合を含む）、宣言文字種3のサイズ/色一致、既定の観測ペン/補助属性）だけ、外側と文字の群を変更し、線/補助の群・全flagを保持。元/先の元縮尺が異なる場合はsync_scaleでも拒否。未観測の文字種/フラグ/様式・非ゼロ補助・定義内寸法・保持内包群設定の不一致は拒否。座標は原点位置を保持。文字種1は実図面で照合済み、文字種3はネイティブ21件対照と承認済みAPI1205件取込みのJWW全属性/DXF全数値/PDF受入れ合格。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L620)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L626)。
 
 ### `solve_two_point_alignment`
 
@@ -1781,7 +1781,7 @@ CadDocument.add_block_definition(name, entities, *, timestamp=0, compound_kind=N
 
 対応範囲・拒否条件：新規入れ子定義は未対応。名前/子属性/日時uint32/符号化を検証。CadDocumentは非空。JwwDocumentは番号重複を拒否。compound_kindは1～4/None、既存印との二重指定を拒否。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L496)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L502)。
 
 ```python
 definition = cad.add_block_definition('記号A', [Line((0, 0), (10, 0))], compound_kind=4)
@@ -1797,7 +1797,7 @@ CadDocument.place_block(def_number, position, *, layer_group=0, units='paper', *
 
 対応範囲・拒否条件：位置は指定単位（JwwDocumentは紙面）、回転rad、倍率無次元。不存在番号・不正保存値は両入口で追加前拒否。確認済み参照style0/1/2/3/64/65/66/67は優先等の専用欄で、SXF線種にしない。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L556)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L562)。
 
 ```python
 cad.place_block(definition.number, (20, 30), rotation=0.5)
@@ -1813,7 +1813,7 @@ CadDocument.block_reference_counts()
 
 対応範囲・拒否条件：直下参照のみ、表示名で集計。未解決定義参照を拒否。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L572)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L578)。
 
 ### `CadDocument.replace_entities_with_block`
 
@@ -1825,7 +1825,7 @@ CadDocument.replace_entities_with_block(indices, name, **options)
 
 対応範囲・拒否条件：正倍率、基準点/回転、混在属性、優先切替を扱う。空/重複選択、入れ子/制御・せん断文字、未観測bit2組合せ、同名複数定義/形状属性不一致を変更前に拒否。match_toleranceは0～1e-6紙面mm。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L577)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L583)。
 
 委譲先の有効引数：`replace_entities_with_block(indices, name, *, base_point=(0, 0), rotation=0, scale_x=1, scale_y=1, layer_group=None, layer=None, layer_priority=True, reuse_existing=True, compound_kind=4, units='paper', match_tolerance=1e-08)`（[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/block_operations.py#L108)）。
 
@@ -1843,7 +1843,7 @@ CadDocument.get_block_layer_priority(index: int)
 
 対応範囲・拒否条件：BLOCK・pen_style0/1/2/3/64/65/66/67・幅0・flag0のみ。未知属性は拒否。enabledはbool。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L583)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L589)。
 
 ### `CadDocument.set_block_layer_priority`
 
@@ -1855,7 +1855,7 @@ CadDocument.set_block_layer_priority(index: int, enabled: bool)
 
 対応範囲・拒否条件：BLOCK・pen_style0/1/2/3/64/65/66/67・幅0・flag0のみ。未知属性は拒否。enabledはbool。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L594)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L600)。
 
 ### `JwwDocument.add_block_definition`
 
@@ -2011,7 +2011,7 @@ CadDocument.summary()
 
 対応範囲・拒否条件：直下と定義内を分離。設定込みモデル、非有限値、不正層/群、未解決参照/重複定義を拒否。write_summaryは同名出力を拒否し、NaN禁止・不完全CP932はJSONエスケープで保持。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L467)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L473)。
 
 ### `CadDocument.write_summary`
 
@@ -2023,7 +2023,7 @@ CadDocument.write_summary(path)
 
 対応範囲・拒否条件：直下と定義内を分離。設定込みモデル、非有限値、不正層/群、未解決参照/重複定義を拒否。write_summaryは同名出力を拒否し、NaN禁止・不完全CP932はJSONエスケープで保持。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L471)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L477)。
 
 ```python
 cad.write_summary('new_summary.json')
@@ -2039,7 +2039,7 @@ CadDocument.entity_counts
 
 対応範囲・拒否条件：現在の公開entitiesだけ集計する。定義内子要素・既定で除外した設定要素は数えない。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L610)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L616)。
 
 ### `CadDocument.embedded_images`
 
@@ -2051,7 +2051,7 @@ CadDocument.embedded_images
 
 対応範囲・拒否条件：開いたときの図面の同梱の画像を返す（add_image・delete_image・replace_imageの保存前の変更は含まない。保存して開き直すと反映される）。verifiedは、Jw_cad 10.03.6の見本か実物で確かめた組み合わせならTrue。Falseの画像は、形式の決まりとしては正しいが、Jw_cadの出力として確かめていないことを示す注意で、拒否や保存の妨げにはならない。trailing_bytesは形式の終わりの後ろの余りのバイト数（ふつうは0）、notesは受け入れた注意の短い文のtuple（余り、大きさの欄の食い違い、TIFFの奇数の位置のIFD、JPEGの後ろに続く別のJPEG）。notesのある画像はverified=False。画像のない図面やv700以外では空のtuple。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L614)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L620)。
 
 ### `CadDocument.add_image`
 
@@ -2063,7 +2063,7 @@ v700の図面に画像のファイルを同梱して入れる（#57）。画像�
 
 対応範囲・拒否条件：v700だけ（v600・今のJw_cadのv6形式・古い版・rebro_schema0・include_metadata=Trueは拒否）。画像を指す文字に、透過色の欄がない形（名前の後の欄が6個。手元の図面に多い。どのJw_cadが書いた形かは分からない）が1つでもある図面は拒否する（Jw_cad 10.03.6の9個の形と混ざった図面は確かめていないため）。幅は必須（正の数）。高さを省くと画素の縦横の比から決める。数はJw_cadと同じく有効数字6けたで書き、指数の形になる値は拒否。角度は0以上360未満。名前は、Jw_cadの画像同梱の「相対パス」で図面と同じフォルダの画像を入れた形（BMPは`<名前>_bmp.bmp`、ほかは`<名前>.<拡張子>`）で、ファイルの場所は図面に入れない。name=で名前を指定できる（同じ決まりを当てる）。名前はCP932で書ける文字（外字の領域を除く）で、`\ / : * ? " < > | , ^ .`・制御文字・両端の空白は拒否。拡張子は`.bmp .jpg .png .gif .tif`（小文字）だけ。画像は読取りと同じ検査を当て、本体の形がJw_cadの見本で確かめた形でなければ拒否（24ビットのBMPか普通のJPEGに保存し直す案内つき）。形式の終わりの後ろの余りなどの注意（notes）は受け入れる。同じ中身（SHA256）の画像がすでにあれば、新しく入れずにその名前を指す（共有）。同じ名前（大文字小文字を区別しない）で中身が違えば拒否。画像は変換せず元のバイトのまま入れ、EXIFの向き（1以外）・位置の情報（GPSの欄）は計画の結果に注意を出すだけ（値は読まない）。gzipの見出しはJw_cadと同じ値（時刻0・XFL 0・OS 10・名前なし）だが、圧縮の本体はJw_cadと同じバイトにはならない（ほどいた中身は同じ）。トリミング（欄3〜5は0,0,1だけ）と文字の印flagの2は書かない。透過色で透けて表示されることと、印刷での画像の出方は確かめていない（VERIFICATION.mdの16）。import_groupとは一緒に使えない（どちらの順でも拒否）。画像の個数（256枚）と合計の大きさ（512MB）の上限は、入れるときに確かめる。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L649)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L655)。
 
 ### `CadDocument.delete_image`
 
@@ -2075,7 +2075,7 @@ CadDocument.delete_image(index)
 
 対応範囲・拒否条件：v700だけ。同梱の画像を指す`^@BM%temp%`の文字でなければ拒否。欄が9個（Jw_cad 10.03.6）の形と、6個（透過色の欄がない形）を受け付け、ほかの欄の数は拒否する（消すのに使うのは名前だけ。6個の形そのものをJw_cadで消して保存した見本はない）。トリミング済みやflag 2の画像も消せる。delete_entityで画像の文字を消したときは、今までどおり画像を末尾に残す（外すのはdelete_imageだけ）。共有の画像は、delete_imageとdelete_entityの順番によらず、保存のときにどの文字からも指されていなければ外す。原本にもともとあった、どの文字からも指されない画像は残す。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L661)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L667)。
 
 ### `CadDocument.replace_image`
 
@@ -2087,7 +2087,7 @@ CadDocument.replace_image(index, path, *, name=None, keep_height=False)
 
 対応範囲・拒否条件：add_imageと同じ名前・画像の検査と、delete_imageと同じ文字の検査。透過色の欄がない形（欄6個）の画像を指す文字が1つでもある図面は拒否。元の画像がトリミング済み（欄3〜5が0,0,1でない）か、文字の印flagが0でなければ拒否。角度が0以上360未満でなければ拒否。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L666)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L672)。
 
 ### `safe_edit.diff_report`
 
