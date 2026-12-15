@@ -11,6 +11,7 @@ tests/fixtures/protected_display holds copies of samples saved by Jw_cad 10.03.6
 In every sample only the state field changed; the bytes Jw_cad changes on every save are those where k0 differs
 from g0.
 """
+import json
 import unittest
 from pathlib import Path
 
@@ -34,7 +35,8 @@ PARENT_REFUSAL = 'Layer of a protected group (1 or 2): pass allow_protected=True
 
 def differences(a, b):
     a, b = Path(a).read_bytes(), Path(b).read_bytes()
-    assert len(a) == len(b)
+    if len(a) != len(b):
+        raise AssertionError('the drawings differ in length')
     return {i for i in range(len(a)) if a[i] != b[i]}
 
 
@@ -119,36 +121,57 @@ class ProtectedDisplayStateTests(TempDirTestCase):
                 self.assertEqual(marks(document), header)
                 self.assertEqual(self.saved(document, f'{name}_refused.jww').read_bytes(), before)
 
+    def synthetic(self, name, marks):
+        """A copy of g0 with protection marks written in the file: {byte offset of the mark: value}."""
+        data = bytearray(G0.read_bytes())
+        for offset, value in marks.items():
+            self.assertEqual(data[offset], 0)
+            data[offset] = value
+        path = self.folder / name
+        path.write_bytes(bytes(data))
+        return path
+
+    def check_one_state_byte(self, source, group, layer, state_offset, allow):
+        """Change one group/layer to hidden; only its state byte changes and every mark stays (read back)."""
+        document = CadDocument.open(source)
+        before = marks(document)
+        change(document, group, layer, 'hidden', allow)
+        out = self.saved(document, f'{source.stem}_{group}_{layer}_out.jww')
+        self.assertEqual(differences(out, source), {state_offset})
+        after = marks(CadDocument.open(out))
+        self.assertEqual([p for _, p in after[0]], [p for _, p in before[0]])
+        self.assertEqual([[p for _, p in g] for g in after[1]], [[p for _, p in g] for g in before[1]])
+        record = after[0][group] if layer is None else after[1][group][layer]
+        self.assertEqual(record[0], 0)
+
+    # Byte offsets in g0 (checked by the tests through the marks read back): group g has its state at 28 + 148 g and
+    # its mark 16 bytes later; layer l of group g has its state at 48 + 148 g + 8 l and its mark 4 bytes later.
+
     def test_combinations_without_a_sample(self):
-        # Treated like the checked ones (#138): a layer of the "x" group, and a layer of the "/" group whose own
-        # mark is set in memory only (refused or accepted before the save check, which compares with the file).
-        document = CadDocument.open(G0)
-        self.assertEqual(self.refusal(lambda: document.set_layer_state(2, 3, 'hidden')), (ValueError, PARENT_REFUSAL))
-        document.set_layer_state(2, 3, 'hidden', allow_protected=True)
-        self.assertEqual(document.get_layer_state(2, 3)['state'], 'hidden')
-        out = self.saved(document, 'x_group_layer.jww')
-        self.assertEqual(len(differences(out, G0)), 1)
-        for mark in (1, 2):
-            with self.subTest(mark):
-                document = CadDocument.open(G0)
-                document.header['layer_groups'][1]['layers'][4]['protect'] = mark
-                self.assertEqual(self.refusal(lambda: document.set_layer_state(1, 4, 'hidden')),
-                                 (ValueError, PARENT_REFUSAL))
-                # accepted with allow_protected=True: a synthetic copy of g0 with the mark written in the file
-                # (layer 4 of group 1: state at byte 228, mark at 232; checked against g0 below)
-                data = bytearray(G0.read_bytes())
-                self.assertEqual((data[228], data[232]), (2, 0))
-                data[232] = mark
-                source = self.folder / f'slash_group_layer_{mark}.jww'
-                source.write_bytes(bytes(data))
-                marked = CadDocument.open(source)
-                self.assertEqual(marked.header['layer_groups'][1]['layers'][4]['protect'], mark)
-                self.assertEqual(self.refusal(lambda: marked.set_layer_state(1, 4, 'hidden')),
-                                 (ValueError, PARENT_REFUSAL))
-                marked.set_layer_state(1, 4, 'hidden', allow_protected=True)
-                out = self.saved(marked, f'slash_group_layer_{mark}_out.jww')
-                self.assertEqual(differences(out, source), {228})
-                self.assertEqual(out.read_bytes()[232], mark)
+        # Treated like the checked ones (#138); synthetic drawings, not Jw_cad samples.
+        # A layer without its own mark in the "x" group 2: refused by default, changed with allow_protected=True.
+        self.assertEqual(self.refusal(lambda: CadDocument.open(G0).set_layer_state(2, 3, 'hidden')),
+                         (ValueError, PARENT_REFUSAL))
+        self.check_one_state_byte(G0, 2, 3, 48 + 148 * 2 + 24, True)
+        # A layer with its own mark ("/" or "x") in the "/" group 1 and in the "x" group 2. The parent mark alone
+        # already refuses the change by default, so these show that allow_protected=True lets them change.
+        for group in (1, 2):
+            for mark in (1, 2):
+                with self.subTest(group=group, mark=mark):
+                    state = 48 + 148 * group + 8 * 4
+                    source = self.synthetic(f'marked_layer_{group}_{mark}.jww', {state + 4: mark})
+                    document = CadDocument.open(source)
+                    self.assertEqual(document.header['layer_groups'][group]['layers'][4]['protect'], mark)
+                    self.assertEqual(self.refusal(lambda: document.set_layer_state(group, 4, 'hidden')),
+                                     (ValueError, PARENT_REFUSAL))
+                    self.check_one_state_byte(source, group, 4, state, True)
+
+    def test_group_holding_a_marked_layer(self):
+        # Only the group's own mark counts for a group change (as before #138): groups 3 and 4 of g0 have no mark but
+        # hold the "/" and "x" layer 1; they change by default and every mark stays. No Jw_cad sample covers this.
+        for group in (3, 4):
+            with self.subTest(group):
+                self.check_one_state_byte(G0, group, None, 28 + 148 * group, False)
 
     def test_unknown_protection_values_are_refused(self):
         for where in ('group', 'layer', 'parent'):
@@ -228,6 +251,52 @@ class ProtectedDisplayStateTests(TempDirTestCase):
                     self.assertEqual(str(caught.exception), 'allow_protected must be True or False')
                 self.assertFalse((self.folder / f'{name}.jww').exists())
                 self.assertFalse((self.folder / f'{name}.jww.plan.json').exists())
+
+    def test_plan_allow_protected_per_action(self):
+        # allow_protected belongs to each action: the second action has none and stops the plan (no files written)
+        actions = [dict(op='set_group_state', kwargs=dict(layer_group=2, state='hidden', allow_protected=True)),
+                   dict(op='set_layer_state', kwargs=dict(layer_group=4, layer=1, state='hidden'))]
+        with self.assertRaises(ValueError) as caught:
+            self.run_plan(actions, 'mixed.jww')
+        self.assertEqual(str(caught.exception), X_REFUSAL)
+        self.assertFalse((self.folder / 'mixed.jww').exists())
+        self.assertFalse((self.folder / 'mixed.jww.plan.json').exists())
+
+    def test_plan_records_allow_protected_and_the_marks(self):
+        actions = self.plan_actions(True)
+        actions[0]['kwargs'].pop('allow_protected')        # group 1 ("/") without the argument
+        source = self.folder / 'record.source.jww'
+        source.write_bytes(G0.read_bytes())
+        receipt = write_plan(CadDocument.open(source), [], actions, self.folder / 'record.jww',
+                             self.folder / 'record.plan.json')
+        plan = json.loads(Path(receipt['path']).read_text(encoding='utf-8'))
+        rows = {(r['layer_group'], r.get('layer')): r for r in plan['resource_targets']
+                if r['kind'] in ('set_group_state', 'set_layer_state')}
+        self.assertNotIn('allow_protected', rows[1, None])
+        self.assertNotIn('protection_at_plan_start', rows[1, None])
+        self.assertEqual((rows[2, None]['allow_protected'], rows[2, None]['protection_at_plan_start']),
+                         (True, dict(layer_group=2)))
+        self.assertEqual(rows[4, 1]['protection_at_plan_start'], dict(layer_group=0, layer=2))
+        self.assertEqual(rows[1, 2]['protection_at_plan_start'], dict(layer_group=1, layer=0))
+
+    def test_common_result_plan(self):
+        # schema5 plans apply action by action with per-action records; allow_protected goes the same way
+        from jwwkit.edit_result import execute_plan_result, write_edit_plan
+        source = self.folder / 'common.source.jww'
+        source.write_bytes(G0.read_bytes())
+        output = self.folder / 'common.jww'
+        planned = write_edit_plan(CadDocument.open(source), [], self.plan_actions(True), output,
+                                  self.folder / 'common.plan.json')
+        self.assertEqual(planned['status'], 'planned', planned.get('rejections'))
+        done = execute_plan_result(self.folder / 'common.plan.json', approved_sha256=planned['plan']['sha256'])
+        self.assertEqual(done['status'], 'applied', done.get('rejections'))
+        single = CadDocument.open(G0)
+        self.one_by_one(single, True)
+        self.assertEqual(output.read_bytes(), self.saved(single, 'common_single.jww').read_bytes())
+        refused = write_edit_plan(CadDocument.open(source), [], self.plan_actions(False), self.folder / 'common2.jww',
+                                  self.folder / 'common2.plan.json')
+        self.assertEqual(refused['status'], 'rejected')
+        self.assertFalse((self.folder / 'common2.jww').exists())
 
     def test_layer_tidy_sample_settings(self):
         # #138: layer_tidy passes no allow_protected; a "/" group takes the sample state, an "x" group is listed

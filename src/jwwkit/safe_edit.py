@@ -165,7 +165,9 @@ def _resource_targets(cad,actions):
             if op in ('set_group_state','set_layer_state'):
                 from jwwkit.model.display_state import state_value,describe
                 row['requested_state']=describe(state_value(kw['state']))
-                if kw.get('allow_protected'):row['allow_protected']=True   # #138: a protected group/layer may change
+                if kw.get('allow_protected') is True:   # #138: a protected group/layer may change; show its marks
+                    group=cad.header['layer_groups'][g];row['allow_protected']=True
+                    row['protection_at_plan_start']=dict(layer_group=group['protect'],**({'layer':group['layers'][row['layer']]['protect']} if 'layer' in row else {}))
                 row['coordinate_effect']='No entity, scale, name, writing selection or protection changes.'
             if op=='set_group_scale':
                 row['affected_entities']=[dict(index=i,source_index=e.source_index,record=entity_view(e)) for i,e in enumerate(cad.entities) if e.attributes['layer_group']==g]
