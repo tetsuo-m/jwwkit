@@ -138,8 +138,8 @@
     },
     {
       "path": "docs/plan_api_coverage.md",
-      "size": 10783,
-      "sha256": "81768b3efa9a4c9196349a72412f5740080da630826bed369a77eb130c62de55"
+      "size": 11257,
+      "sha256": "c65d38d0a0e7541ad947b26a42220d241bf288a09308fed4570455f90e553970"
     },
     {
       "path": "docs/read_view.md",
@@ -408,8 +408,8 @@
     },
     {
       "path": "src/jwwkit/guides/docs/plan_api_coverage.md",
-      "size": 10783,
-      "sha256": "81768b3efa9a4c9196349a72412f5740080da630826bed369a77eb130c62de55"
+      "size": 11257,
+      "sha256": "c65d38d0a0e7541ad947b26a42220d241bf288a09308fed4570455f90e553970"
     },
     {
       "path": "src/jwwkit/guides/docs/read_view.md",
@@ -2148,8 +2148,8 @@
     },
     {
       "path": "VERIFICATION.md",
-      "size": 193672,
-      "sha256": "298c9cec249684fc44f8db1ef3c3b7252062471d38edfcbd2941d2e25a5c8e43"
+      "size": 196279,
+      "sha256": "079024991a1cb98e9a2e8c1e014bb76e871f2e7102c68e444bfa8a9d0aabe8eb"
     }
   ]
 }
