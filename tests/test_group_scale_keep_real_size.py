@@ -197,6 +197,17 @@ class JwcadSampleTests(unittest.TestCase):
                 self.assertEqual(len(ours), len(sample))
                 self.assertEqual({i for i in range(len(ours)) if ours[i] != sample[i]} - RESAVE, set())
 
+    def test_full_width_text_values_match_jwcad_samples(self):
+        # c0 は b0 に jwwkit で全角の文字を足したもの（Jw_cad で保存し直していない）なので、バイトでなく値で比べる。
+        for name, scale in (('c3', 100), ('c3n30', 30)):
+            with self.subTest(name=name):
+                cad = CadDocument.open(FIXTURES / 'c0.jww')
+                cad.set_group_scale(3, scale, keep_real_size=True)
+                sample = CadDocument.open(FIXTURES / f'{name}.jww')
+                self.assertEqual([(e.entity_type, dict(e.attributes), dict(e.geometry)) for e in cad.entities],
+                                 [(e.entity_type, dict(e.attributes), dict(e.geometry)) for e in sample.entities])
+                self.assertEqual(cad.get_group_scale(3), sample.get_group_scale(3))
+
     def test_block_reference_position_and_scale(self):
         before, cad = self.open(), self.open()
         cad.set_group_scale(4, 100, keep_real_size=True)
@@ -227,8 +238,7 @@ class JwcadSampleTests(unittest.TestCase):
         for geometry, words in [(dict(content='^@BMa.bmp'), '^@ で始まる文字'),
                                 (dict(font_name='@ＭＳ ゴシック'), '縦書きの文字'),
                                 (dict(content=''), '中身が空の文字'),
-                                (dict(content='Ｔ１'), '全角の文字は、まだ Jw_cad の見本で確かめていません'),
-                                (dict(content='ｱｲ'), '半角の英数字・記号のほかの文字'),
+                                (dict(content='ｱｲ'), '半角のかな'),
                                 (dict(text_type=10001), '文字種が 0〜10 のほかの文字'),
                                 (dict(angle=90.0), '角度のある文字')]:
             with self.subTest(words=words):

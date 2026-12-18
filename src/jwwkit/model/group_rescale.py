@@ -38,7 +38,7 @@ def two_bytes(character):
 
 
 def text_refusal(record):
-    """見本の文字は、半角の英数字だけ、横書き（字形の名前が @ で始まらない）、文字種 0〜10、中身が空でないものだった。"""
+    """見本の文字は、半角の英数字と全角の文字（CP932 で 2 バイトになる文字。142-s6）、横書き（字形の名前が @ で始まらない）、文字種 0〜10、中身が空でないものだった。"""
     content = record['content']
     if content.startswith('^@'):
         return '画像や特別な文字（^@ で始まる文字）'
@@ -48,10 +48,8 @@ def text_refusal(record):
         return '縦書きの文字'
     if not content:
         return '中身が空の文字'
-    if any(two_bytes(c) for c in content):
-        return '全角の文字を含む文字（全角の文字は、まだ Jw_cad の見本で確かめていません）'
-    if not all(' ' <= c <= '~' for c in content):
-        return '半角の英数字・記号のほかの文字を含む文字'
+    if not all(' ' <= c <= '~' or two_bytes(c) for c in content):
+        return '半角の英数字・記号と全角の文字のほかの文字（半角のかななど）を含む文字'
     if type(record['text_type']) is not int or not 0 <= record['text_type'] <= 10:
         return '文字種が 0〜10 のほかの文字（斜体・太字の印など）'
     return None
