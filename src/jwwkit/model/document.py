@@ -271,10 +271,10 @@ class CadDocument:
         index = group_index(layer_group)
         value = scale_value(scale)
         scale_offsets(self._source_bytes, self._source_header['layer_groups'])
-        if keep_real_size and value != self.header['layer_groups'][index]['scale']:
+        if keep_real_size and value != scale_value(self.header['layer_groups'][index]['scale']):
             # 同じ縮尺のときは要素に触らない（文字の中心の計算で、最後の桁が変わらないように）
             from jwwkit.model.group_rescale import rescale_group
-            self.entities = rescale_group(self, index, self.header['layer_groups'][index]['scale'], value,
+            self.entities = rescale_group(self, index, scale_value(self.header['layer_groups'][index]['scale']), value,
                                           scale_point_markers)
         self.header['layer_groups'][index]['scale'] = value
         self._group_scale_edits[index] = value

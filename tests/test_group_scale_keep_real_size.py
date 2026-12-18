@@ -165,5 +165,159 @@ class KeepRealSizeTests(unittest.TestCase):
         self.assertEqual([e.geometry for e in CadDocument.open(out).entities], [e.geometry for e in direct.entities])
 
 
+
+FIXTURES = Path(__file__).resolve().parent / 'fixtures' / 'group_scale_real'
+# Jw_cad で保存し直すたびに変わるヘッダーの所（2396・2397・2472・2473 と、4680 からの数）。
+RESAVE = {2396, 2397, 2472, 2473, 4680, 4681}
+
+
+class JwcadSampleTests(unittest.TestCase):
+    """合成の図面 b0（どの群も 1/50）と、Jw_cad 10.03.6 で群の縮尺を変えた見本（サンドボックスと所有者の手作り）。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        self.folder = Path(self.tmp.name)
+
+    def open(self):
+        return CadDocument.open(FIXTURES / 'b0.jww')
+
+    def test_saved_bytes_match_jwcad_samples(self):
+        cases = [('r1', 1, 100, {}), ('o1', 1, 100, {}), ('r2', 2, 100, {}), ('r4', 4, 100, {}),
+                 ('m1n30', 1, 30, {'scale_point_markers': True}), ('r3n30', 3, 30, {}), ('r0', 0, 100, {}),
+                 ('p1', 1, 100, None)]
+        for name, group, scale, options in cases:
+            with self.subTest(name=name):
+                cad = self.open()
+                if options is None:
+                    cad.set_group_scale(group, scale)
+                else:
+                    cad.set_group_scale(group, scale, keep_real_size=True, **options)
+                out = self.folder / f'{name}.jww'; cad.save(out)
+                ours, sample = out.read_bytes(), (FIXTURES / f'{name}.jww').read_bytes()
+                self.assertEqual(len(ours), len(sample))
+                self.assertEqual({i for i in range(len(ours)) if ours[i] != sample[i]} - RESAVE, set())
+
+    def test_block_reference_position_and_scale(self):
+        before, cad = self.open(), self.open()
+        cad.set_group_scale(4, 100, keep_real_size=True)
+        block = [(a, b) for a, b in zip(before.entities, cad.entities) if a.entity_type == 'BLOCK'][0]
+        for key in ('ref_x', 'ref_y', 'scale_x', 'scale_y'):
+            self.assertEqual(block[1].geometry[key], block[0].geometry[key] * 0.5)
+        self.assertEqual(block[1].geometry['rotation'], block[0].geometry['rotation'])
+        self.assertEqual(before.block_definitions, cad.block_definitions)
+
+    def assertRefused(self, cad, group, words):
+        entities, header = cad.entities, json.dumps(cad.header, default=str)
+        with self.assertRaises(ValueError) as caught:
+            cad.set_group_scale(group, 100, keep_real_size=True)
+        self.assertIn(words, str(caught.exception))
+        self.assertIs(cad.entities, entities)
+        self.assertEqual(json.dumps(cad.header, default=str), header)
+
+    def changed(self, kind, **geometry):
+        cad = self.open()
+        index = [i for i, e in enumerate(cad.entities) if e.entity_type == kind][0]
+        entities = list(cad.entities)
+        entities[index] = replace(entities[index], geometry={**entities[index].geometry, **geometry})
+        cad.entities = tuple(entities)
+        return cad, entities[index].attributes['layer_group']
+
+    def test_refusals(self):
+        self.assertRefused(self.open(), 5, '寸法図形 1 個')
+        for geometry, words in [(dict(content='^@BMa.bmp'), '^@ で始まる文字'),
+                                (dict(font_name='@ＭＳ ゴシック'), '縦書きの文字'),
+                                (dict(content=''), '中身が空の文字'),
+                                (dict(content='Ｔ１'), '半角の英数字・記号のほかの文字'),
+                                (dict(text_type=10001), '文字種が 0〜10 のほかの文字'),
+                                (dict(angle=90.0), '角度のある文字')]:
+            with self.subTest(words=words):
+                self.assertRefused(*self.changed('TEXT', **geometry), words)
+        self.assertRefused(*self.changed('POINT', is_temporary=True), '仮点')
+        self.assertRefused(*self.changed('CIRCLE_SOLID', flatness=0.5), '円のソリッド')
+        self.assertRefused(*self.changed('ARC', flatness=0.5), 'だ円の弧')
+
+    def test_refuses_block_whose_definition_holds_other_than_lines(self):
+        cad = self.open()
+        circle = [e for e in cad.entities if e.entity_type == 'CIRCLE'][0]
+        definition = cad.block_definitions[0]
+        cad.block_definitions = (replace(definition, entities=definition.entities + (circle,)),) + tuple(cad.block_definitions[1:])
+        self.assertRefused(cad, 4, '線のほかの要素を中に持つブロック')
+
+    def test_refuses_protected_group_or_layer(self):
+        for where in ('group', 'layer'):
+            with self.subTest(where=where):
+                cad = self.open()
+                if where == 'group':
+                    cad.header['layer_groups'][1]['protect'] = 1
+                else:
+                    cad.header['layer_groups'][1]['layers'][3]['protect'] = 2
+                self.assertRefused(cad, 1, '保護')
+
+    def test_ordinary_point_marker_scale_stays_zero(self):
+        cad = self.open()
+        cad.set_group_scale(1, 30, keep_real_size=True, scale_point_markers=True)
+        ordinary = [e for e in cad.entities if e.entity_type == 'POINT' and e.attributes['layer_group'] == 1
+                    and not e.geometry['code']]
+        self.assertTrue(ordinary)
+        self.assertTrue(all(e.geometry['scale'] == 0.0 for e in ordinary))
+
+    def test_failure_on_the_way_changes_nothing(self):
+        from unittest import mock
+        from jwwkit.model import editing
+        cad = self.open(); entities, header = cad.entities, json.dumps(cad.header, default=str)
+        real, calls = editing.checked, []
+        def failing(document, original, record):
+            calls.append(1)
+            if len(calls) == 3:
+                raise ValueError('test failure')
+            return real(document, original, record)
+        with mock.patch.object(editing, 'checked', failing):
+            with self.assertRaises(ValueError) as caught:
+                cad.set_group_scale(1, 100, keep_real_size=True)
+        self.assertIn('keep_real_size: 換算した要素が、jwwkit の要素の確かめを通りませんでした（群 1', str(caught.exception))
+        self.assertEqual(str(caught.exception.__cause__), 'test failure')
+        self.assertIs(cad.entities, entities)
+        self.assertEqual(json.dumps(cad.header, default=str), header)
+
+    def test_edit_result_counts_changed_elements(self):
+        from jwwkit._edit_result_core import apply_method
+        cad = self.open()
+        result, _ = apply_method(cad, 'set_group_scale', layer_group=1, scale=100, keep_real_size=True)
+        changed = sum(e.attributes['layer_group'] == 1 for e in self.open().entities)
+        self.assertEqual(sum(1 for c in result['changes'] if c.get('resource_type') != 'group'), changed)
+        self.assertFalse([w for w in result['warnings'] if w['code'] == 'GROUP_SCALE_PAPER_FIXED'])
+
+    def test_plan_refuses_a_deletion_inside_the_rescaled_group(self):
+        from unittest import mock
+        cad = self.open()
+        actions = [dict(op='set_group_scale', kwargs=dict(layer_group=1, scale=100, keep_real_size=True))]
+        planned = write_plan(cad, [], actions, self.folder / 'out.jww', self.folder / 'plan.json')
+        real = CadDocument.set_group_scale
+        def also_deletes(self_, *args, **kwargs):
+            real(self_, *args, **kwargs)
+            index = [i for i, e in enumerate(self_.entities) if e.attributes['layer_group'] == 1][0]
+            self_.entities = self_.entities[:index] + self_.entities[index + 1:]
+        with mock.patch.object(CadDocument, 'set_group_scale', also_deletes):
+            with self.assertRaises(ValueError) as caught:
+                execute_plan(planned['path'], approved_sha256=planned['sha256'])
+        self.assertIn('Non-target entity changed', str(caught.exception))
+        self.assertFalse((self.folder / 'out.jww').exists())
+
+    def test_plan_refuses_a_value_the_rule_does_not_give(self):
+        from unittest import mock
+        cad = self.open()
+        actions = [dict(op='set_group_scale', kwargs=dict(layer_group=1, scale=100, keep_real_size=True))]
+        planned = write_plan(cad, [], actions, self.folder / 'out.jww', self.folder / 'plan.json')
+        real = CadDocument.set_group_scale
+        def nudges(self_, *args, **kwargs):
+            real(self_, *args, **kwargs)
+            index = [i for i, e in enumerate(self_.entities) if e.entity_type == 'LINE' and e.attributes['layer_group'] == 1][0]
+            entities = list(self_.entities)
+            entities[index] = replace(entities[index], geometry={**entities[index].geometry, 'start_x': entities[index].geometry['start_x'] + 1})
+            self_.entities = tuple(entities)
+        with mock.patch.object(CadDocument, 'set_group_scale', nudges):
+            with self.assertRaises(ValueError):
+                execute_plan(planned['path'], approved_sha256=planned['sha256'])
+
 if __name__ == '__main__':
     unittest.main()
