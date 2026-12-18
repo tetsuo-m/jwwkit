@@ -111,7 +111,7 @@ def rescale_group(document, index, old_scale, new_scale, scale_point_markers):
     protected = (['群'] if group['protect'] else []) + [
         f'層 {layer:X}' for layer, item in enumerate(group['layers']) if item['protect']]
     if protected:
-        refuse(index, '保護（「／」「×」）のある群か層（' + '、'.join(protected) + '）')
+        refuse(index, '保護（「／」「×」）のある群か層（' + '、'.join(protected) + '）。保護のある群・層の縮尺変更は、まだ Jw_cad の見本で確かめていません')
     factor = old_scale / new_scale
     entities = list(document.entities)
     definitions = {d.number: d for d in document.block_definitions}
