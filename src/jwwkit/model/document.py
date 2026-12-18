@@ -260,6 +260,7 @@ class CadDocument:
         実寸を保つ（#142）。scale_point_markers=True は画面の「点マーカサイズ変更」のチェックにあたり、
         keep_real_size=True のときだけ使える。文字の大きさは変えない（「文字サイズ変更」は未対応）。
         寸法図形・角度のある文字・画像・だ円の弧など、見本で確かめていない要素が群にあれば、何も変えずに拒否する。
+        新しい縮尺が今の縮尺と同じときは、要素を変えない（拒否もしない）。
         """
         self._require_editable()
         from jwwkit.writer.header import group_index, scale_value, scale_offsets
