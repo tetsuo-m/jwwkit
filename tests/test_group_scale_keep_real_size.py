@@ -227,7 +227,8 @@ class JwcadSampleTests(unittest.TestCase):
         for geometry, words in [(dict(content='^@BMa.bmp'), '^@ で始まる文字'),
                                 (dict(font_name='@ＭＳ ゴシック'), '縦書きの文字'),
                                 (dict(content=''), '中身が空の文字'),
-                                (dict(content='Ｔ１'), '半角の英数字・記号のほかの文字'),
+                                (dict(content='Ｔ１'), '全角の文字は、まだ Jw_cad の見本で確かめていません'),
+                                (dict(content='ｱｲ'), '半角の英数字・記号のほかの文字'),
                                 (dict(text_type=10001), '文字種が 0〜10 のほかの文字'),
                                 (dict(angle=90.0), '角度のある文字')]:
             with self.subTest(words=words):

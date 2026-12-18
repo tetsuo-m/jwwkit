@@ -29,6 +29,14 @@ POINT_KEYS = {
 DEFINITION_TYPES = frozenset(('LINE',))
 
 
+def two_bytes(character):
+    """CP932 で 2 バイトになる文字（全角の文字）か。CP932 で書けない文字は False（別の理由で拒否する）。"""
+    try:
+        return len(character.encode('cp932')) == 2
+    except UnicodeEncodeError:
+        return False
+
+
 def text_refusal(record):
     """見本の文字は、半角の英数字だけ、横書き（字形の名前が @ で始まらない）、文字種 0〜10、中身が空でないものだった。"""
     content = record['content']
@@ -40,6 +48,8 @@ def text_refusal(record):
         return '縦書きの文字'
     if not content:
         return '中身が空の文字'
+    if any(two_bytes(c) for c in content):
+        return '全角の文字を含む文字（全角の文字は、まだ Jw_cad の見本で確かめていません）'
     if not all(' ' <= c <= '~' for c in content):
         return '半角の英数字・記号のほかの文字を含む文字'
     if type(record['text_type']) is not int or not 0 <= record['text_type'] <= 10:
