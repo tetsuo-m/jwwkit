@@ -146,5 +146,24 @@ class KeepRealSizeTests(unittest.TestCase):
         self.assertEqual([e.geometry for e in CadDocument.open(out).entities], [e.geometry for e in direct.entities])
 
 
+    def test_same_scale_touches_nothing(self):
+        cad = self.open(); before = cad.entities
+        cad.set_group_scale(3, 50, keep_real_size=True)
+        self.assertIs(cad.entities, before)
+
+    def test_plan_with_element_moved_into_the_group_first(self):
+        cad = self.open()
+        index = [i for i, e in enumerate(cad.entities) if e.attributes['layer_group'] == 0][0]
+        actions = [dict(op='set_entity_attributes', indices=[index], kwargs=dict(layer_group=1)),
+                   dict(op='set_group_scale', kwargs=dict(layer_group=1, scale=100, keep_real_size=True))]
+        out = self.folder / 'moved.jww'
+        planned = write_plan(cad, [index], actions, out, self.folder / 'plan2.json')
+        execute_plan(planned['path'], approved_sha256=planned['sha256'])
+        direct = self.open()
+        direct.set_entity_attributes(index, layer_group=1)
+        direct.set_group_scale(1, 100, keep_real_size=True)
+        self.assertEqual([e.geometry for e in CadDocument.open(out).entities], [e.geometry for e in direct.entities])
+
+
 if __name__ == '__main__':
     unittest.main()
