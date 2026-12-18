@@ -173,7 +173,8 @@ def _resource_targets(cad,actions):
                 row['affected_entities']=[dict(index=i,source_index=e.source_index,record=entity_view(e)) for i,e in enumerate(cad.entities) if e.attributes['layer_group']==g]
                 referenced={e.geometry['def_number'] for e in cad.entities if e.entity_type=='BLOCK' and e.attributes['layer_group']==g}
                 row['referenced_definitions']=[d for d in before['definitions'] if d['number'] in referenced]
-                row['coordinate_effect']='Paper geometry stays fixed; real mm change with this group scale.'
+                row['coordinate_effect']=('Real mm stay fixed: paper geometry of this group is multiplied by old/new scale (#142).'
+                    if kw.get('keep_real_size') else 'Paper geometry stays fixed; real mm change with this group scale.')
         elif op=='import_group':
             from jwwkit.writer.header import group_index
             from jwwkit.model.group_import import definition_records
@@ -488,6 +489,10 @@ def _execute_plan(plan_path,*,approved_sha256,operation_results=None,execution_c
     if execution_context is not None:execution_context.update(after=capture(cad),phase='auditing')
     for dep in plan['dependencies']:_require(file_sha256(dep['path'])==dep['sha256'],'Dependency changed during execution')
     report=diff_report(before,snapshot(cad));allowed={t['source_index'] for t in plan['targets']}
+    # #142: set_group_scale with keep_real_size changes the group's elements, listed as affected_entities in the plan.
+    allowed|={r['source_index'] for row in plan.get('resource_targets',[]) if row.get('kind')=='set_group_scale'
+              and plan['actions'][row['action_index']].get('kwargs',{}).get('keep_real_size') is True
+              for r in row['affected_entities']}
     _require(all(r['source_index'] in allowed for r in report['modified']+report['deleted']),'Non-target entity changed')
     after=snapshot(cad)
     group_fields=set()

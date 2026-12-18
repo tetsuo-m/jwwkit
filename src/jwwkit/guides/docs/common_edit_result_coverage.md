@@ -17,7 +17,7 @@ CadDocumentの31メソッド。ソースの許可表/実際の関数引数から
 |CadDocument.set_entity_attributes|`(self, index, *, color=None, linetype=None, width=None, layer=None, layer_group=None, preserve='paper')`|indicesに対象1件|
 |CadDocument.set_text|`(self, index: 'int', content: 'str', *, recalculate_end: 'bool' = False) -> 'None'`|indicesに対象1件|
 |CadDocument.recalculate_text_endpoint|`(self, index: 'int') -> 'None'`|indicesに対象1件|
-|CadDocument.set_group_scale|`(self, layer_group: 'int', scale: 'float') -> 'None'`|kwargs（要素indicesなし）|
+|CadDocument.set_group_scale|`(self, layer_group: 'int', scale: 'float', *, keep_real_size: 'bool' = False, scale_point_markers: 'bool' = False) -> 'None'`|kwargs（要素indicesなし）|
 |CadDocument.add_line|`(self, start, end, *, layer_group=0, units='paper', **attributes) -> 'CadEntity'`|kwargs（要素indicesなし）|
 |CadDocument.add_text|`(self, start, end=None, content=None, *, layer_group=0, units='paper', **attributes) -> 'CadEntity'`|kwargs（要素indicesなし）|
 |CadDocument.add_circle|`(self, center, radius, *, layer_group=0, units='paper', flatness=1.0, tilt_angle=0.0, **attributes) -> 'CadEntity'`|kwargs（要素indicesなし）|

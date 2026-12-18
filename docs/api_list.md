@@ -954,10 +954,10 @@ CadDocument.get_group_scale(layer_group: int)
 ### `CadDocument.set_group_scale`
 
 ```python
-CadDocument.set_group_scale(layer_group: int, scale: float)
+CadDocument.set_group_scale(layer_group: int, scale: float, *, keep_real_size: bool = False, scale_point_markers: bool = False)
 ```
 
-縮尺分母を変更する。既存要素の紙面座標は自動変更しない。
+縮尺分母を変更する。既定（keep_real_size=False）はJw_cadの「図寸固定」と同じで、既存要素の紙面座標は変えず、実寸が変わる。keep_real_size=TrueはJw_cadの［縮尺・読取 設定］の「実寸固定」と同じで、その群の要素の紙面の値に「元の分母 / 新しい分母」を掛けて実寸を保つ（#142）。線・円・だ円・円弧・点・ソリッド・円のソリッド・ハッチの線は位置と半径、ブロックを置いたものは位置とその倍率を換算し、ブロックの定義は変えない。文字（角度0）は大きさ・文字種・字間を変えず、文字の中心を換算した所へ動かす（「文字サイズ変更」は未対応）。scale_point_markers=Trueは画面の「点マーカサイズ変更」のチェックにあたり、点の記号の倍率も換算する（keep_real_size=Trueのときだけ使える）。寸法図形・角度のある文字・画像（^@で始まる文字）・だ円の弧・仮点・まるい円の全体のほかの円のソリッド・ほかの種類の要素が群に1つでもあれば、理由と数を示して何も変えずに拒否する。全レイヤグループの縮尺変更の形はない。
 
 対応範囲・拒否条件：層群0～15の整数、縮尺は有限正数、座標は有限2成分。paper/real以外を拒否。line_pointsはLINEのみ。縮尺変更で紙面位置は変わらず実寸が変わる。
 
