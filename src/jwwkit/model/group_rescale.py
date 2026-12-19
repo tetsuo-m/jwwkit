@@ -7,7 +7,7 @@ Jw_cad 10.03.6 の見本（1/50 から 1/100・1/30・1/20）で確かめた決�
 - 点マーカー（点の scale）：scale_point_markers=True のときだけ f を掛ける（画面の「点マーカサイズ変更」）。
 - 文字（角度 0）：大きさ・文字種・字間は変えず、文字の中心（横は始点と終点のまん中、縦は始点から高さの半分）に
   f を掛けた所へ動かす。半角のかなを含む文字も同じ（#151、151-s1b）。
-- 縦書きの文字（要素の印 flag の 32 の位、角度 0）：高さの代わりに幅 size_x を使って、同じように動かす（#151）。
+- 縦書きの文字（要素の印 flag の 32 の位。角度 0 と、印 32 のちょうど 90°）：高さの代わりに幅 size_x を使って、同じように動かす（#151）。
 - 角度のある文字：回転した文字の枠の中心（始点から、文字の向きに長さの半分、直角に高さの半分）に f を掛けた所へ
   動かし、角度は換算した後の始点から終点への向きで計算し直す（#151）。Jw_cad と最後の桁が違うことがある
   （151-s1b で位置は最大 3e-14 ほど、角度も最後の桁）。
@@ -34,8 +34,9 @@ POINT_KEYS = {
 # 見本（b0、151-s1b）で確かめたブロックの定義の中身の種類。
 DEFINITION_TYPES = frozenset(('LINE', 'ARC', 'CIRCLE', 'SOLID', 'TEXT', 'POINT', 'BLOCK'))
 VERTICAL_FLAG = 32
-# 見本の文字の要素の印は、0 と 32（縦書き）だけだった（#151）。
-TEXT_FLAGS = frozenset((0, VERTICAL_FLAG))
+# 見本で確かめた文字の要素の印（#151。151-s1b の 0・32 と、151-s2 の合成の図面で確かめた値）。
+# どの操作で付く印かは確かめていない。Jw_cad が縮尺の変更でその印の文字をどう動かすかだけを確かめた。
+TEXT_FLAGS = frozenset((0, VERTICAL_FLAG, 2, 34, 2048, 2050, 2080, 16384, 16386, 16400, 16402, 16432))
 
 
 def half_width_kana(character):
@@ -57,7 +58,7 @@ def two_bytes(character):
 
 def text_refusal(record):
     """見本の文字は、半角の英数字・記号、全角の文字（CP932 で 2 バイト。142-s6）、半角のかな（151-s1b）からなり、
-    文字種 0〜10、中身が空でないものだった。縦書きは、印 32 の角度 0 のものだけを確かめた。"""
+    文字種 0〜10、中身が空でないものだった。縦書きは、印 32 の角度 0 と 90° のもの（151-s1b・151-s2）と、合成の印 34・2080・16432 の角度 0 を確かめた。"""
     content = record['content']
     if content.startswith('^@'):
         return '画像や特別な文字（^@ で始まる文字）'
@@ -65,8 +66,8 @@ def text_refusal(record):
         return f"要素の印が見本で確かめていない値の文字（印 {record['base']['flag']}）"
     if record['font_name'].startswith('@'):
         return '字形の名前が @ で始まる文字'
-    if vertical(record) and (record['angle'] != 0 or record['start_y'] != record['end_y']):
-        return '角度のある縦書きの文字'
+    if vertical(record) and record['angle'] != 0 and (record['base']['flag'] != VERTICAL_FLAG or record['angle'] != 90):
+        return '角度のある縦書きの文字（見本で確かめた、印 32 の 90° のほか）'
     if record['angle'] == 0 and record['start_y'] != record['end_y']:
         return '角度 0 で始点と終点の高さが違う文字'
     if record['start_x'] == record['end_x'] and record['start_y'] == record['end_y']:
@@ -147,7 +148,8 @@ def rescaled(record, factor, scale_point_markers):
         length = math.hypot(dx, dy)
         cos, sin = dx / length, dy / length
         half_x, half_y = dx / 2, dy / 2
-        up_x, up_y = -record['size_y'] / 2 * sin, record['size_y'] / 2 * cos
+        height = record['size_x'] if vertical(record) else record['size_y']
+        up_x, up_y = -height / 2 * sin, height / 2 * cos
         center_x = record['start_x'] + half_x + up_x
         center_y = record['start_y'] + half_y + up_y
         record['start_x'] = center_x * factor - (half_x + up_x)

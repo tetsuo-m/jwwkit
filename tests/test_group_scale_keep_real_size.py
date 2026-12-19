@@ -3,10 +3,11 @@
 決まりは Jw_cad 10.03.6 の見本（1/50 から 1/100・1/30・1/20）で、最後の桁まで確かめたもの。
 倍率は「元の分母 / 新しい分母」を先に計算して、そのまま掛ける。
 """
-import json, tempfile, unittest
+import json, math, tempfile, unittest
 from dataclasses import replace
 from pathlib import Path
 
+from jwwkit.model import group_rescale
 from jwwkit.cad_model import CadDocument
 from jwwkit.line_document import JwwDocument
 from jwwkit.safe_edit import write_plan, execute_plan
@@ -399,8 +400,9 @@ class JwcadSampleTests151(unittest.TestCase):
         index = [i for i, e in enumerate(cad.entities) if e.entity_type == 'TEXT' and e.attributes['flag'] & 32][0]
         entities = list(cad.entities)
         g = entities[index].geometry
-        entities[index] = replace(entities[index], geometry={**g, 'angle': 90.0, 'end_x': g['start_x'],
-                                                             'end_y': g['start_y'] + (g['end_x'] - g['start_x'])})
+        # 印 32 の 90° は 151-s2 で確かめたので、見本のない 270° で拒否を確かめる。
+        entities[index] = replace(entities[index], geometry={**g, 'angle': 270.0, 'end_x': g['start_x'],
+                                                             'end_y': g['start_y'] - (g['end_x'] - g['start_x'])})
         cad.entities = tuple(entities)
         with self.assertRaises(ValueError) as caught:
             cad.set_group_scale(3, 100, keep_real_size=True)
@@ -509,7 +511,7 @@ class JwcadSampleTests151(unittest.TestCase):
                 self.assertAlmostEqual((h['angle'] - angle + 180) % 360 - 180, 0, delta=1e-9)
 
     def test_refuses_text_with_unverified_flag(self):
-        for flag in (2, 2048, 16384, 16400, 16432, 34):
+        for flag in (4, 16, 8192, 16404):
             with self.subTest(flag=flag):
                 cad = CadDocument.open(FIXTURES / 'v0.jww')
                 index = [i for i, e in enumerate(cad.entities) if e.entity_type == 'TEXT' and e.attributes['layer_group'] == 3][0]
@@ -527,6 +529,74 @@ class JwcadSampleTests151(unittest.TestCase):
                 with self.assertRaises(ValueError) as caught:
                     definitions.set_group_scale(4, 100, keep_real_size=True)
                 self.assertIn('見本で確かめていない要素', str(caught.exception))
+
+
+class JwcadSampleTests151s2(unittest.TestCase):
+    """#151（151-s2）：d2 は、jwwkit で群 3 に要素の印が 0・32 のほかの値の文字を足した合成の図面。w0 は、
+    Jw_cad 10.03.6 で d2 に印 32 の 90° の縦書きの文字を足して保存したもの。w3・w3n30 は、その群 3 を
+    Jw_cad の「実寸固定」で 1/100・1/30 にした見本。確かめたのは、その印の文字を Jw_cad がどう動かすかだけで、
+    どの操作で印が付くかは確かめていない。"""
+
+    FLAGS = {2, 34, 2048, 2050, 2080, 16384, 16386, 16400, 16402, 16432}
+
+    def test_jwcad_kept_the_flags_and_values_written_by_jwwkit(self):
+        d2, w0 = CadDocument.open(FIXTURES / 'd2.jww'), CadDocument.open(FIXTURES / 'w0.jww')
+        ours = {e.geometry['content']: (e.attributes['flag'], dict(e.geometry)) for e in d2.entities if e.entity_type == 'TEXT'}
+        theirs = {e.geometry['content']: (e.attributes['flag'], dict(e.geometry)) for e in w0.entities if e.entity_type == 'TEXT'}
+        self.assertEqual({k: v for k, v in theirs.items() if k in ours}, ours)
+        self.assertEqual({flag for flag, _ in ours.values()} - {0, 32}, self.FLAGS)
+        flagged = [e for e in d2.entities if e.entity_type == 'TEXT' and e.attributes['flag'] not in (0, 32)]
+        self.assertEqual(len(flagged), 17)
+        self.assertEqual(len({e.geometry['content'] for e in flagged}), 17)
+
+    def test_accepted_flags_are_the_checked_ones(self):
+        self.assertEqual(group_rescale.TEXT_FLAGS, self.FLAGS | {0, 32})
+
+    def test_text_group_matches_jwcad(self):
+        for scale, name in ((100, 'w3'), (30, 'w3n30')):
+            with self.subTest(name=name):
+                cad = CadDocument.open(FIXTURES / 'w0.jww')
+                cad.set_group_scale(3, scale, keep_real_size=True)
+                sample = CadDocument.open(FIXTURES / f'{name}.jww')
+                self.assertEqual(cad.get_group_scale(3), sample.get_group_scale(3))
+                self.assertEqual(len(cad.entities), len(sample.entities))
+                for ours, theirs in zip(cad.entities, sample.entities):
+                    self.assertEqual((ours.entity_type, dict(ours.attributes)), (theirs.entity_type, dict(theirs.attributes)))
+                    angled = ours.entity_type == 'TEXT' and theirs.geometry['angle'] != 0
+                    for key, value in theirs.geometry.items():
+                        if angled and key in ('start_x', 'start_y', 'end_x', 'end_y', 'angle'):
+                            self.assertAlmostEqual(ours.geometry[key], value, delta=1e-12, msg=key)
+                        else:
+                            self.assertEqual(ours.geometry[key], value, msg=key)
+                vertical = [(o.geometry, t.geometry) for o, t in zip(cad.entities, sample.entities)
+                            if o.entity_type == 'TEXT' and o.attributes['flag'] == 32 and t.geometry['angle'] == 90]
+                self.assertEqual(len(vertical), 1)
+                self.assertEqual(dict(vertical[0][0]), dict(vertical[0][1]))
+                # 幅と高さが違うので、高さで求める決まりでは合わない（幅の決まりを確かめたことになる）。
+                self.assertNotEqual(vertical[0][1]['size_x'], vertical[0][1]['size_y'])
+
+    def test_refuses_vertical_text_with_other_angle_or_flag(self):
+        for flag, angle in ((32, 270.0), (16432, 90.0), (34, 90.0), (2080, 90.0), (32, 30.0), (32, -270.0),
+                            (32, 90.0000001)):
+            with self.subTest(flag=flag, angle=angle):
+                cad = CadDocument.open(FIXTURES / 'w0.jww')
+                index = [i for i, e in enumerate(cad.entities)
+                         if e.entity_type == 'TEXT' and e.attributes['flag'] == 32 and e.geometry['angle'] == 90][0]
+                entities = list(cad.entities)
+                g = dict(entities[index].geometry)
+                if angle != 90.0:
+                    # 向きを角度に合わせる（向きの食い違いで拒否されないように）。
+                    length = math.hypot(g['end_x'] - g['start_x'], g['end_y'] - g['start_y'])
+                    g.update(angle=angle, end_x=g['start_x'] + length * math.cos(math.radians(angle)),
+                             end_y=g['start_y'] + length * math.sin(math.radians(angle)))
+                entities[index] = replace(entities[index], geometry=g, attributes={**entities[index].attributes, 'flag': flag})
+                cad.entities = tuple(entities)
+                before = cad.entities
+                with self.assertRaises(ValueError) as caught:
+                    cad.set_group_scale(3, 100, keep_real_size=True)
+                self.assertIn('角度のある縦書きの文字', str(caught.exception))
+                self.assertIs(cad.entities, before)
+                self.assertEqual(cad.get_group_scale(3), 50)
 
 
 if __name__ == '__main__':
