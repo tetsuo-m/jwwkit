@@ -3,10 +3,11 @@
 決まりは Jw_cad 10.03.6 の見本（1/50 から 1/100・1/30・1/20）で、最後の桁まで確かめたもの。
 倍率は「元の分母 / 新しい分母」を先に計算して、そのまま掛ける。
 """
-import json, tempfile, unittest
+import json, math, tempfile, unittest
 from dataclasses import replace
 from pathlib import Path
 
+from jwwkit.model import group_rescale
 from jwwkit.cad_model import CadDocument
 from jwwkit.line_document import JwwDocument
 from jwwkit.safe_edit import write_plan, execute_plan
@@ -544,6 +545,12 @@ class JwcadSampleTests151s2(unittest.TestCase):
         theirs = {e.geometry['content']: (e.attributes['flag'], dict(e.geometry)) for e in w0.entities if e.entity_type == 'TEXT'}
         self.assertEqual({k: v for k, v in theirs.items() if k in ours}, ours)
         self.assertEqual({flag for flag, _ in ours.values()} - {0, 32}, self.FLAGS)
+        flagged = [e for e in d2.entities if e.entity_type == 'TEXT' and e.attributes['flag'] not in (0, 32)]
+        self.assertEqual(len(flagged), 17)
+        self.assertEqual(len({e.geometry['content'] for e in flagged}), 17)
+
+    def test_accepted_flags_are_the_checked_ones(self):
+        self.assertEqual(group_rescale.TEXT_FLAGS, self.FLAGS | {0, 32})
 
     def test_text_group_matches_jwcad(self):
         for scale, name in ((100, 'w3'), (30, 'w3n30')):
@@ -565,22 +572,31 @@ class JwcadSampleTests151s2(unittest.TestCase):
                             if o.entity_type == 'TEXT' and o.attributes['flag'] == 32 and t.geometry['angle'] == 90]
                 self.assertEqual(len(vertical), 1)
                 self.assertEqual(dict(vertical[0][0]), dict(vertical[0][1]))
+                # 幅と高さが違うので、高さで求める決まりでは合わない（幅の決まりを確かめたことになる）。
+                self.assertNotEqual(vertical[0][1]['size_x'], vertical[0][1]['size_y'])
 
     def test_refuses_vertical_text_with_other_angle_or_flag(self):
-        for flag, angle in ((32, 270.0), (16432, 90.0)):
+        for flag, angle in ((32, 270.0), (16432, 90.0), (34, 90.0), (2080, 90.0), (32, 30.0), (32, -270.0),
+                            (32, 90.0000001)):
             with self.subTest(flag=flag, angle=angle):
                 cad = CadDocument.open(FIXTURES / 'w0.jww')
                 index = [i for i, e in enumerate(cad.entities)
                          if e.entity_type == 'TEXT' and e.attributes['flag'] == 32 and e.geometry['angle'] == 90][0]
                 entities = list(cad.entities)
                 g = dict(entities[index].geometry)
-                if angle == 270.0:
-                    g.update(angle=270.0, end_x=g['start_x'], end_y=g['start_y'] - abs(g['end_y'] - g['start_y']))
+                if angle != 90.0:
+                    # 向きを角度に合わせる（向きの食い違いで拒否されないように）。
+                    length = math.hypot(g['end_x'] - g['start_x'], g['end_y'] - g['start_y'])
+                    g.update(angle=angle, end_x=g['start_x'] + length * math.cos(math.radians(angle)),
+                             end_y=g['start_y'] + length * math.sin(math.radians(angle)))
                 entities[index] = replace(entities[index], geometry=g, attributes={**entities[index].attributes, 'flag': flag})
                 cad.entities = tuple(entities)
+                before = cad.entities
                 with self.assertRaises(ValueError) as caught:
                     cad.set_group_scale(3, 100, keep_real_size=True)
                 self.assertIn('角度のある縦書きの文字', str(caught.exception))
+                self.assertIs(cad.entities, before)
+                self.assertEqual(cad.get_group_scale(3), 50)
 
 
 if __name__ == '__main__':
