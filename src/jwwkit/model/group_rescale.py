@@ -34,6 +34,8 @@ POINT_KEYS = {
 # 見本（b0、151-s1b）で確かめたブロックの定義の中身の種類。
 DEFINITION_TYPES = frozenset(('LINE', 'ARC', 'CIRCLE', 'SOLID', 'TEXT', 'POINT', 'BLOCK'))
 VERTICAL_FLAG = 32
+# 見本の文字の要素の印は、0 と 32（縦書き）だけだった（#151）。
+TEXT_FLAGS = frozenset((0, VERTICAL_FLAG))
 
 
 def half_width_kana(character):
@@ -59,6 +61,8 @@ def text_refusal(record):
     content = record['content']
     if content.startswith('^@'):
         return '画像や特別な文字（^@ で始まる文字）'
+    if record['base']['flag'] not in TEXT_FLAGS:
+        return f"要素の印が見本で確かめていない値の文字（印 {record['base']['flag']}）"
     if record['font_name'].startswith('@'):
         return '字形の名前が @ で始まる文字'
     if vertical(record) and (record['angle'] != 0 or record['start_y'] != record['end_y']):
@@ -99,8 +103,8 @@ def definition_refusal(definition, definitions, seen=(), known=None):
         elif kind == 'POINT' and geometry['is_temporary']:
             refused = True
         elif kind == 'TEXT' and (geometry['content'].startswith('^@') or geometry['font_name'].startswith('@')
-                                 or child.attributes['flag'] & VERTICAL_FLAG):
-            # 見本の定義の中の文字は、横書きのふつうの文字だけだった。
+                                 or child.attributes['flag'] != 0):
+            # 見本の定義の中の文字は、横書きのふつうの文字（要素の印 0）だけだった。
             refused = True
         elif kind == 'BLOCK' and definition_refusal(definitions.get(geometry['def_number']), definitions,
                                                     (*seen, definition.number), known):

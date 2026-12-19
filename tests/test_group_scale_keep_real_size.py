@@ -508,6 +508,26 @@ class JwcadSampleTests151(unittest.TestCase):
                 self.assertEqual((h['size_x'], h['size_y'], h['spacing']), (g['size_x'], g['size_y'], g['spacing']))
                 self.assertAlmostEqual((h['angle'] - angle + 180) % 360 - 180, 0, delta=1e-9)
 
+    def test_refuses_text_with_unverified_flag(self):
+        for flag in (2, 2048, 16384, 16400, 16432, 34):
+            with self.subTest(flag=flag):
+                cad = CadDocument.open(FIXTURES / 'v0.jww')
+                index = [i for i, e in enumerate(cad.entities) if e.entity_type == 'TEXT' and e.attributes['layer_group'] == 3][0]
+                entities = list(cad.entities)
+                entities[index] = replace(entities[index], attributes={**entities[index].attributes, 'flag': flag})
+                cad.entities = tuple(entities)
+                with self.assertRaises(ValueError) as caught:
+                    cad.set_group_scale(3, 100, keep_real_size=True)
+                self.assertIn(f'要素の印が見本で確かめていない値の文字（印 {flag}）', str(caught.exception))
+                definitions = CadDocument.open(FIXTURES / 'v0.jww')
+                text_def = [d for d in definitions.block_definitions if [c.entity_type for c in d.entities] == ['TEXT']][0]
+                definitions.block_definitions = tuple(
+                    replace(d, entities=tuple(replace(c, attributes={**c.attributes, 'flag': flag}) for c in d.entities))
+                    if d.number == text_def.number else d for d in definitions.block_definitions)
+                with self.assertRaises(ValueError) as caught:
+                    definitions.set_group_scale(4, 100, keep_real_size=True)
+                self.assertIn('見本で確かめていない要素', str(caught.exception))
+
 
 if __name__ == '__main__':
     unittest.main()
