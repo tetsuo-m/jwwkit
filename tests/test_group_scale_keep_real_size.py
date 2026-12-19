@@ -334,10 +334,6 @@ class JwcadSampleTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 execute_plan(planned['path'], approved_sha256=planned['sha256'])
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class JwcadSampleTests151(unittest.TestCase):
     """#151：v0 は、jwwkit で角度のある文字・半角のかなの文字・中身の違うブロックを足した図面に、
     Jw_cad 10.03.6 で縦書きの文字 2 個と入れ子のブロックを足して保存したもの（151-s1b）。v3・v4 などは、
@@ -405,3 +401,43 @@ class JwcadSampleTests151(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             cad.set_group_scale(3, 100, keep_real_size=True)
         self.assertIn('角度のある縦書きの文字', str(caught.exception))
+
+
+    def test_plan_execution_with_new_shapes(self):
+        for group in (3, 4):
+            with self.subTest(group=group):
+                cad = CadDocument.open(FIXTURES / 'v0.jww')
+                actions = [dict(op='set_group_scale', kwargs=dict(layer_group=group, scale=30, keep_real_size=True))]
+                out = self.folder / f'planned{group}.jww'
+                planned = write_plan(cad, [], actions, out, self.folder / f'plan{group}.json')
+                execute_plan(planned['path'], approved_sha256=planned['sha256'])
+                direct, _ = self.converted(group, 30)
+                self.assertEqual([e.geometry for e in CadDocument.open(out).entities], [e.geometry for e in direct.entities])
+
+    def test_refuses_nested_or_cyclic_definitions_with_unverified_inside(self):
+        base = CadDocument.open(FIXTURES / 'v0.jww')
+        nested = [d for d in base.block_definitions if any(c.entity_type == 'BLOCK' for c in d.entities)][0]
+        inner_number = [c for c in nested.entities if c.entity_type == 'BLOCK'][0].geometry['def_number']
+        dimension = [e for e in CadDocument.open(FIXTURES / 'b0.jww').entities if e.entity_type == 'DIMENSION'][0]
+        for case in ('inner_dimension', 'cycle'):
+            with self.subTest(case=case):
+                cad = CadDocument.open(FIXTURES / 'v0.jww')
+                definitions = list(cad.block_definitions)
+                k = [i for i, d in enumerate(definitions) if d.number == inner_number][0]
+                if case == 'inner_dimension':
+                    definitions[k] = replace(definitions[k], entities=definitions[k].entities + (dimension,))
+                else:
+                    loop = [c for c in nested.entities if c.entity_type == 'BLOCK'][0]
+                    loop = replace(loop, geometry={**loop.geometry, 'def_number': nested.number})
+                    definitions[k] = replace(definitions[k], entities=definitions[k].entities + (loop,))
+                cad.block_definitions = tuple(definitions)
+                entities = cad.entities
+                with self.assertRaises(ValueError) as caught:
+                    cad.set_group_scale(4, 100, keep_real_size=True)
+                self.assertIn('見本で確かめていない要素', str(caught.exception))
+                self.assertIs(cad.entities, entities)
+
+
+if __name__ == '__main__':
+    unittest.main()
+
