@@ -67,10 +67,12 @@ def text_refusal(record):
         return '角度 0 で始点と終点の高さが違う文字'
     if record['start_x'] == record['end_x'] and record['start_y'] == record['end_y']:
         return '始点と終点が同じ文字'
+    if not -360 < record['angle'] < 360:
+        return '角度が -360° より大きく 360° より小さいほかの文字'
     if record['angle'] != 0:
         direction = math.degrees(math.atan2(record['end_y'] - record['start_y'], record['end_x'] - record['start_x']))
-        if abs((direction - record['angle'] + 180) % 360 - 180) > 1e-6:
-            return '角度と、始点から終点への向きが合わない文字'
+        if not abs((direction - record['angle'] + 180) % 360 - 180) <= 1e-6:
+            return '角度と、始点から終点への向きが合わない文字（1e-6° より大きく違うもの）'
     if not content:
         return '中身が空の文字'
     if not all(' ' <= c <= '~' or two_bytes(c) or half_width_kana(c) for c in content):
@@ -80,25 +82,36 @@ def text_refusal(record):
     return None
 
 
-def definition_refusal(definition, definitions, seen=()):
-    """ブロックの定義の中身が、見本で確かめた範囲か。入れ子は中身もたどる。"""
+def definition_refusal(definition, definitions, seen=(), known=None):
+    """ブロックの定義の中身が、見本で確かめた範囲か。入れ子は中身もたどる。known に定義ごとの結果を覚える。"""
+    known = {} if known is None else known
     if definition is None or not definition.entities or definition.number in seen:
         return True
+    if definition.number in known:
+        return known[definition.number]
+    refused = False
     for child in definition.entities:
         kind, geometry = child.entity_type, child.geometry
         if kind not in DEFINITION_TYPES:
-            return True
-        if kind in ('ARC', 'CIRCLE') and geometry['flatness'] != 1:
-            return True
-        if kind == 'POINT' and geometry['is_temporary']:
-            return True
-        if kind == 'BLOCK' and definition_refusal(definitions.get(geometry['def_number']), definitions,
-                                                  (*seen, definition.number)):
-            return True
-    return False
+            refused = True
+        elif kind in ('ARC', 'CIRCLE') and geometry['flatness'] != 1:
+            refused = True
+        elif kind == 'POINT' and geometry['is_temporary']:
+            refused = True
+        elif kind == 'TEXT' and (geometry['content'].startswith('^@') or geometry['font_name'].startswith('@')
+                                 or child.attributes['flag'] & VERTICAL_FLAG):
+            # 見本の定義の中の文字は、横書きのふつうの文字だけだった。
+            refused = True
+        elif kind == 'BLOCK' and definition_refusal(definitions.get(geometry['def_number']), definitions,
+                                                    (*seen, definition.number), known):
+            refused = True
+        if refused:
+            break
+    known[definition.number] = refused
+    return refused
 
 
-def refusal(record, definitions):
+def refusal(record, definitions, known=None):
     """確かめていない形なら、その理由を返す。受け付ける形なら None。"""
     kind = record['type']
     if kind == 'DIMENSION':
@@ -106,8 +119,8 @@ def refusal(record, definitions):
     if kind == 'TEXT':
         return text_refusal(record)
     if kind == 'BLOCK':
-        if definition_refusal(definitions.get(record['def_number']), definitions):
-            return '見本で確かめていない要素（寸法図形・円のソリッド・だ円・仮点など）を中に持つか、中身のないブロック'
+        if definition_refusal(definitions.get(record['def_number']), definitions, known=known):
+            return '見本で確かめていない要素（寸法図形・円のソリッド・だ円・仮点・画像や縦書きの文字など）を中に持つか、中身のないブロック'
     if kind == 'ARC' and record['flatness'] != 1:
         return 'だ円の弧'
     if kind == 'POINT' and record['is_temporary']:
@@ -182,9 +195,10 @@ def rescale_group(document, index, old_scale, new_scale, scale_point_markers):
     found = {}
     targets = [i for i, e in enumerate(entities) if e.attributes['layer_group'] == index]
     records = {}
+    known = {}
     for i in targets:
         record = entity_record(entities[i])
-        reason = refusal(record, definitions)
+        reason = refusal(record, definitions, known)
         if reason:
             found[reason] = found.get(reason, 0) + 1
         records[i] = record

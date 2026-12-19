@@ -119,7 +119,7 @@ class KeepRealSizeTests(unittest.TestCase):
         entities = list(cad.entities)
         entities[index] = replace(entities[index], geometry={**entities[index].geometry, 'angle': 30.0})
         cad.entities = tuple(entities)
-        self.assertRefused(cad, 3, '角度と、始点から終点への向きが合わない文字 1 個')
+        self.assertRefused(cad, 3, '角度と、始点から終点への向きが合わない文字（1e-6° より大きく違うもの） 1 個')
         cad = self.open()
         index = [i for i, e in enumerate(cad.entities) if e.entity_type == 'ARC'][0]
         entities = list(cad.entities)
@@ -240,7 +240,9 @@ class JwcadSampleTests(unittest.TestCase):
                                 (dict(content=''), '中身が空の文字'),
                                 (dict(content='A\nB'), '改行など'),
                                 (dict(text_type=10001), '文字種が 0〜10 のほかの文字'),
-                                (dict(angle=90.0), '角度と、始点から終点への向きが合わない文字')]:
+                                (dict(angle=90.0), '角度と、始点から終点への向きが合わない文字'),
+                                (dict(angle=float('nan')), '角度が -360° より大きく 360° より小さいほかの文字'),
+                                (dict(angle=360.0), '角度が -360° より大きく 360° より小さいほかの文字')]:
             with self.subTest(words=words):
                 self.assertRefused(*self.changed('TEXT', **geometry), words)
         self.assertRefused(*self.changed('POINT', is_temporary=True), '仮点')
@@ -436,6 +438,73 @@ class JwcadSampleTests151(unittest.TestCase):
                     cad.set_group_scale(4, 100, keep_real_size=True)
                 self.assertIn('見本で確かめていない要素', str(caught.exception))
                 self.assertIs(cad.entities, entities)
+
+    def test_refuses_text_whose_start_and_end_disagree(self):
+        cad = CadDocument.open(FIXTURES / 'v0.jww')
+        index = [i for i, e in enumerate(cad.entities) if e.entity_type == 'TEXT' and e.geometry['angle'] == 0
+                 and not e.attributes['flag'] & 32 and e.attributes['layer_group'] == 3][0]
+        for change, words in ((lambda g: {'end_y': g['start_y'] + 1}, '角度 0 で始点と終点の高さが違う文字'),
+                              (lambda g: {'end_x': g['start_x'], 'end_y': g['start_y']}, '始点と終点が同じ文字')):
+            with self.subTest(words=words):
+                cad = CadDocument.open(FIXTURES / 'v0.jww')
+                entities = list(cad.entities)
+                g = entities[index].geometry
+                entities[index] = replace(entities[index], geometry={**g, **change(g)})
+                cad.entities = tuple(entities)
+                with self.assertRaises(ValueError) as caught:
+                    cad.set_group_scale(3, 100, keep_real_size=True)
+                self.assertIn(words, str(caught.exception))
+
+    def test_refuses_missing_empty_or_unverified_definitions(self):
+        base = CadDocument.open(FIXTURES / 'v0.jww')
+        text_def = [d for d in base.block_definitions if [c.entity_type for c in d.entities] == ['TEXT']][0]
+        arc_def = [d for d in base.block_definitions if 'ARC' in [c.entity_type for c in d.entities]][0]
+        def edit(number, change):
+            cad = CadDocument.open(FIXTURES / 'v0.jww')
+            cad.block_definitions = tuple(change(d) if d.number == number else d for d in cad.block_definitions)
+            return cad
+        def child(d, kind, **geometry):
+            return replace(d, entities=tuple(replace(c, geometry={**c.geometry, **geometry}) if c.entity_type == kind else c
+                                             for c in d.entities))
+        def flagged(d):
+            return replace(d, entities=tuple(replace(c, attributes={**c.attributes, 'flag': 32}) for c in d.entities))
+        cases = {
+            'empty': edit(text_def.number, lambda d: replace(d, entities=())),
+            'missing': edit(text_def.number, lambda d: replace(d, number=999)),
+            'elliptic_arc': edit(arc_def.number, lambda d: child(d, 'ARC', flatness=0.5)),
+            'image_text': edit(text_def.number, lambda d: child(d, 'TEXT', content='^@BMa.bmp')),
+            'at_font_text': edit(text_def.number, lambda d: child(d, 'TEXT', font_name='@ＭＳ ゴシック')),
+            'vertical_text': edit(text_def.number, flagged),
+        }
+        for case, cad in cases.items():
+            with self.subTest(case=case):
+                entities = cad.entities
+                with self.assertRaises(ValueError) as caught:
+                    cad.set_group_scale(4, 100, keep_real_size=True)
+                self.assertIn('見本で確かめていない要素', str(caught.exception))
+                self.assertIs(cad.entities, entities)
+
+    def test_angles_without_samples_keep_length_height_and_move_the_frame_center(self):
+        # 180°・300° などは見本がないが、決まり（回転した枠の中心に f を掛け、長さ・高さを変えない）を合成の文字で確かめる。
+        import math
+        for angle in (180.0, 300.0, -45.0):
+            with self.subTest(angle=angle):
+                cad = CadDocument.open(FIXTURES / 'b0.jww')
+                text = cad.add_text((10.0, 20.0), None, 'AB', angle=angle, layer_group=6)
+                g = text.geometry
+                cad.set_group_scale(6, 30, keep_real_size=True)
+                h = [e for e in cad.entities if e.entity_type == 'TEXT' and e.attributes['layer_group'] == 6][-1].geometry
+                f = 50 / 30
+                def center(x):
+                    t = math.radians(x['angle']); length = math.hypot(x['end_x'] - x['start_x'], x['end_y'] - x['start_y'])
+                    return (x['start_x'] + length / 2 * math.cos(t) - x['size_y'] / 2 * math.sin(t),
+                            x['start_y'] + length / 2 * math.sin(t) + x['size_y'] / 2 * math.cos(t))
+                for a, b in zip(center(h), center(g)):
+                    self.assertAlmostEqual(a, b * f, delta=1e-12)
+                self.assertAlmostEqual(math.hypot(h['end_x'] - h['start_x'], h['end_y'] - h['start_y']),
+                                       math.hypot(g['end_x'] - g['start_x'], g['end_y'] - g['start_y']), delta=1e-12)
+                self.assertEqual((h['size_x'], h['size_y'], h['spacing']), (g['size_x'], g['size_y'], g['spacing']))
+                self.assertAlmostEqual((h['angle'] - angle + 180) % 360 - 180, 0, delta=1e-9)
 
 
 if __name__ == '__main__':
