@@ -20,6 +20,7 @@ FIXTURES = Path(__file__).resolve().parent / 'fixtures'
 
 # ezjww 0.2.13 の結果の欄の道筋（公開の見本の全図面の和）。[種類] は要素の種類、[] はそれ以外の並び。
 # CIRCLE の欄は、#73 で円を含む見本（fixtures/archicad_dimensions）を足したときに、ezjww 0.2.13 で読んで足した。
+# SOLID の欄（19 個）は、#142 でソリッドを含む見本（fixtures/group_scale_real）を足したときに、ezjww 0.2.13 で b0 を読んで足した。
 KEY_PATHS_0213 = frozenset('''
 .block_def_names
 .block_def_names.0
@@ -206,6 +207,24 @@ KEY_PATHS_0213 = frozenset('''
 .entities[POINT].type
 .entities[POINT].x
 .entities[POINT].y
+.entities[SOLID].base
+.entities[SOLID].base.flag
+.entities[SOLID].base.group
+.entities[SOLID].base.layer
+.entities[SOLID].base.layer_group
+.entities[SOLID].base.pen_color
+.entities[SOLID].base.pen_style
+.entities[SOLID].base.pen_width
+.entities[SOLID].color
+.entities[SOLID].point1_x
+.entities[SOLID].point1_y
+.entities[SOLID].point2_x
+.entities[SOLID].point2_y
+.entities[SOLID].point3_x
+.entities[SOLID].point3_y
+.entities[SOLID].point4_x
+.entities[SOLID].point4_y
+.entities[SOLID].type
 .entities[TEXT].angle
 .entities[TEXT].base
 .entities[TEXT].base.flag
@@ -234,6 +253,7 @@ KEY_PATHS_0213 = frozenset('''
 .entity_counts.DIMENSION
 .entity_counts.LINE
 .entity_counts.POINT
+.entity_counts.SOLID
 .entity_counts.TEXT
 .header
 .header.layer_groups

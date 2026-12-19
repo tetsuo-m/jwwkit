@@ -157,7 +157,7 @@ def apply_method(cad,name,/,*args,**kwargs):
         counts,resources,changes=_rows(before,after,pairs)
         r=result(name,'applied'if changes else 'unchanged','memory',before,after)
         r.update(counts=counts,resource_counts=resources,changes=changes,operation_data=data(returned))
-        if name=='set_group_scale'and resources['groups']:r['warnings'].append(dict(code='GROUP_SCALE_PAPER_FIXED',message='Paper coordinates remain fixed; real coordinates change with group scale.'))
+        if name=='set_group_scale'and resources['groups']and not bound.arguments.get('keep_real_size'):r['warnings'].append(dict(code='GROUP_SCALE_PAPER_FIXED',message='Paper coordinates remain fixed; real coordinates change with group scale.'))
         if name=='import_group'and bound.arguments.get('settings_policy')=='destination':r['warnings'].append(dict(code='DESTINATION_RENDERING_SETTINGS',message='Imported attribute codes retain their values; appearance follows destination settings.'))
         if name=='replace_entities_with_block'and any(before['entities'][i]['record']['attributes']['flag']&2 for i in bound.arguments['indices']):r['warnings'].append(dict(code='BLOCK_FLAG2_NORMALIZATION',message='Only observed definition-child flag2 normalization follows Jw_cad control.'))
         r['warning_count']=len(r['warnings'])

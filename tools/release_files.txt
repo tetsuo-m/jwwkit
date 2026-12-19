@@ -71,6 +71,7 @@ src/jwwkit/model/document.py
 src/jwwkit/model/editing.py
 src/jwwkit/model/group_audit.py
 src/jwwkit/model/group_import.py
+src/jwwkit/model/group_rescale.py
 src/jwwkit/model/images_edit.py
 src/jwwkit/model/line.py
 src/jwwkit/model/point.py

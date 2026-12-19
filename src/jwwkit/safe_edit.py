@@ -173,7 +173,8 @@ def _resource_targets(cad,actions):
                 row['affected_entities']=[dict(index=i,source_index=e.source_index,record=entity_view(e)) for i,e in enumerate(cad.entities) if e.attributes['layer_group']==g]
                 referenced={e.geometry['def_number'] for e in cad.entities if e.entity_type=='BLOCK' and e.attributes['layer_group']==g}
                 row['referenced_definitions']=[d for d in before['definitions'] if d['number'] in referenced]
-                row['coordinate_effect']='Paper geometry stays fixed; real mm change with this group scale.'
+                row['coordinate_effect']=('Real mm stay fixed: paper geometry of this group is multiplied by old/new scale (#142).'
+                    if kw.get('keep_real_size') else 'Paper geometry stays fixed; real mm change with this group scale.')
         elif op=='import_group':
             from jwwkit.writer.header import group_index
             from jwwkit.model.group_import import definition_records
@@ -471,6 +472,25 @@ def _apply_edit_actions(cad,plan,*,import_results=None,operation_results=None):
     flush()
     return alignment_results
 
+def _keep_real_size_change(plan,before,row):
+    """#142: an element that is not a plan target may change only as set_group_scale(keep_real_size=True) changes it:
+    it was in that group when the plan was made (affected_entities), the group is rescaled by exactly one action, and
+    the new record is the old one with the same attributes and the geometry the rescale rule gives. Deletions never pass."""
+    from jwwkit.model.group_rescale import rescaled
+    from jwwkit.writer.header import scale_value
+    actions=[(row_,plan['actions'][row_['action_index']]['kwargs']) for row_ in plan.get('resource_targets',[])
+             if row_.get('kind')=='set_group_scale' and plan['actions'][row_['action_index']].get('kwargs',{}).get('keep_real_size') is True
+             and any(r['source_index']==row['source_index'] for r in row_['affected_entities'])]
+    if len(actions)!=1:return False
+    group_row,kw=actions[0];g=group_row['layer_group']
+    if sum(a['op']=='set_group_scale' and a.get('kwargs',{}).get('layer_group')==kw['layer_group'] for a in plan['actions'])!=1:return False
+    old,new=row['before'],row['after']
+    if old['type']!=new['type'] or old['attributes']!=new['attributes'] or old['attributes']['layer_group']!=g:return False
+    factor=group_row['before']['scale']/scale_value(kw['scale'])
+    record=dict(old['geometry_paper_mm'],type=old['type'],base=old['attributes'])
+    expected=rescaled(record,factor,kw.get('scale_point_markers') is True);del expected['type'],expected['base']
+    return _json(expected)==new['geometry_paper_mm']
+
 def execute_plan(plan_path,*,approved_sha256):
     """Execute only listed supported edit actions after verification, then save/reload/report."""
     return _execute_plan(plan_path,approved_sha256=approved_sha256)
@@ -488,7 +508,8 @@ def _execute_plan(plan_path,*,approved_sha256,operation_results=None,execution_c
     if execution_context is not None:execution_context.update(after=capture(cad),phase='auditing')
     for dep in plan['dependencies']:_require(file_sha256(dep['path'])==dep['sha256'],'Dependency changed during execution')
     report=diff_report(before,snapshot(cad));allowed={t['source_index'] for t in plan['targets']}
-    _require(all(r['source_index'] in allowed for r in report['modified']+report['deleted']),'Non-target entity changed')
+    _require(all(r['source_index'] in allowed or _keep_real_size_change(plan,before,r) for r in report['modified'])
+             and all(r['source_index'] in allowed for r in report['deleted']),'Non-target entity changed')
     after=snapshot(cad)
     group_fields=set()
     for a in plan['actions']:
