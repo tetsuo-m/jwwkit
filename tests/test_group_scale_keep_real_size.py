@@ -242,7 +242,9 @@ class JwcadSampleTests(unittest.TestCase):
                                 (dict(text_type=10001), '文字種が 0〜10 のほかの文字'),
                                 (dict(angle=90.0), '角度と、始点から終点への向きが合わない文字'),
                                 (dict(angle=float('nan')), '角度が -360° より大きく 360° より小さいほかの文字'),
-                                (dict(angle=360.0), '角度が -360° より大きく 360° より小さいほかの文字')]:
+                                (dict(angle=360.0), '角度が -360° より大きく 360° より小さいほかの文字'),
+                                (dict(angle=-360.0), '角度が -360° より大きく 360° より小さいほかの文字'),
+                                (dict(angle=float('inf')), '角度が -360° より大きく 360° より小さいほかの文字')]:
             with self.subTest(words=words):
                 self.assertRefused(*self.changed('TEXT', **geometry), words)
         self.assertRefused(*self.changed('POINT', is_temporary=True), '仮点')
