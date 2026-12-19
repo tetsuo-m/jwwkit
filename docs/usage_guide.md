@@ -322,7 +322,7 @@ def report_plan_refusal(source, plan_path, output):
 
 ## 座標と保存経路
 
-座標はunits="real"の実寸mm。保存geometryは紙面mmで、層群ごとに縮尺が異なる。1/50では実寸1000mm=紙面20mm、convert_point/line_pointsに層群や単位を明示しDXF原点補正を加えない。set_group_scaleは既定では紙面位置を変えないため実寸が変わる（Jw_cadの「図寸固定」）。実寸を保つときはkeep_real_size=Trueを使う（Jw_cadの「実寸固定」。文字は大きさを変えずに中心を動かし、寸法図形・角度のある文字・画像・だ円の弧・保護のある群などは拒否される。点の記号の倍率も変えるときはscale_point_markers=True）。文字幅/高さ/間隔は紙面mm、文字角度は度、円弧/参照/変換角はrad。
+座標はunits="real"の実寸mm。保存geometryは紙面mmで、層群ごとに縮尺が異なる。1/50では実寸1000mm=紙面20mm、convert_point/line_pointsに層群や単位を明示しDXF原点補正を加えない。set_group_scaleは既定では紙面位置を変えないため実寸が変わる（Jw_cadの「図寸固定」）。実寸を保つときはkeep_real_size=Trueを使う（Jw_cadの「実寸固定」。文字は大きさを変えずに中心を動かす。角度のある文字は、Jw_cadと位置・角度の最後の桁が違うことがある（最大3e-14ほど。使ううえでの違いはない）。寸法図形・角度のある縦書きの文字・画像・だ円の弧・保護のある群などは拒否される。点の記号の倍率も変えるときはscale_point_markers=True）。文字幅/高さ/間隔は紙面mm、文字角度は度、円弧/参照/変換角はrad。
 
 基本CadDocument。JwwDocumentは検証済みテンプレートの新規図面、LegacyDocumentは確認済みv600基本図面の限定旧版保存用で、拒否回避に切替えない。safe_edit.save_checkedは承認を証明するものではないので単独使用でもAGENTSの承認ルールを守る。完全な内部バイト同一を主張する監査ではなく公開モデル欄の保存確認、GUIの既知正規化は別監査。公開関数/拒否条件はapi_list.mdを参照。
 
