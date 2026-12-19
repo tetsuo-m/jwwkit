@@ -552,6 +552,7 @@ class JwcadSampleTests151s2(unittest.TestCase):
                 cad.set_group_scale(3, scale, keep_real_size=True)
                 sample = CadDocument.open(FIXTURES / f'{name}.jww')
                 self.assertEqual(cad.get_group_scale(3), sample.get_group_scale(3))
+                self.assertEqual(len(cad.entities), len(sample.entities))
                 for ours, theirs in zip(cad.entities, sample.entities):
                     self.assertEqual((ours.entity_type, dict(ours.attributes)), (theirs.entity_type, dict(theirs.attributes)))
                     angled = ours.entity_type == 'TEXT' and theirs.geometry['angle'] != 0
