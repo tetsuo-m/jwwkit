@@ -6,8 +6,14 @@ Jw_cad 10.03.6 の見本（1/50 から 1/100・1/30・1/20）で確かめた決�
 - ブロックを置いたもの：置いた位置と、その倍率に f を掛ける。ブロックの定義は変えない。
 - 点マーカー（点の scale）：scale_point_markers=True のときだけ f を掛ける（画面の「点マーカサイズ変更」）。
 - 文字（角度 0）：大きさ・文字種・字間は変えず、文字の中心（横は始点と終点のまん中、縦は始点から高さの半分）に
-  f を掛けた所へ動かす。
-確かめていない形（寸法図形、角度のある文字、画像、だ円の弧など）が群に 1 つでもあれば、何も変えずに拒否する。
+  f を掛けた所へ動かす。半角のかなを含む文字も同じ（#151、151-s1b）。
+- 縦書きの文字（要素の印 flag の 32 の位、角度 0）：高さの代わりに幅 size_x を使って、同じように動かす（#151）。
+- 角度のある文字：回転した文字の枠の中心（始点から、文字の向きに長さの半分、直角に高さの半分）に f を掛けた所へ
+  動かし、角度は換算した後の始点から終点への向きで計算し直す（#151）。Jw_cad と最後の桁が違うことがある
+  （151-s1b で位置は最大 3e-14 ほど、角度も最後の桁）。
+- ブロックの定義の中身は、線・円弧・円（だ円でないもの）・ソリッド・文字・点（仮点でないもの）・入れ子のブロック
+  （中身も同じ範囲）を受け付ける（#151、151-s1b）。
+確かめていない形（寸法図形、角度のある縦書き、画像、だ円の弧など）が群に 1 つでもあれば、何も変えずに拒否する。
 群か、その中の層に保護（「／」「×」）があるときも拒否する。
 """
 import copy
@@ -25,8 +31,20 @@ POINT_KEYS = {
     'CIRCLE_SOLID': (('center_x', 'center_y'),),
 }
 
-# 見本（b0）のブロックの定義の中身は、線だけだった。
-DEFINITION_TYPES = frozenset(('LINE',))
+# 見本（b0、151-s1b）で確かめたブロックの定義の中身の種類。
+DEFINITION_TYPES = frozenset(('LINE', 'ARC', 'CIRCLE', 'SOLID', 'TEXT', 'POINT', 'BLOCK'))
+VERTICAL_FLAG = 32
+# 見本の文字の要素の印は、0 と 32（縦書き）だけだった（#151）。
+TEXT_FLAGS = frozenset((0, VERTICAL_FLAG))
+
+
+def half_width_kana(character):
+    return '\uff61' <= character <= '\uff9f'
+
+
+def vertical(record):
+    """Jw_cad の縦書きの文字は、字形の名前ではなく、要素の印 flag の 32 の位で記録される（151-s1b）。"""
+    return bool(record['base']['flag'] & VERTICAL_FLAG)
 
 
 def two_bytes(character):
@@ -38,24 +56,66 @@ def two_bytes(character):
 
 
 def text_refusal(record):
-    """見本の文字は、半角の英数字と全角の文字（CP932 で 2 バイトになる文字。142-s6）、横書き（字形の名前が @ で始まらない）、文字種 0〜10、中身が空でないものだった。"""
+    """見本の文字は、半角の英数字・記号、全角の文字（CP932 で 2 バイト。142-s6）、半角のかな（151-s1b）からなり、
+    文字種 0〜10、中身が空でないものだった。縦書きは、印 32 の角度 0 のものだけを確かめた。"""
     content = record['content']
     if content.startswith('^@'):
         return '画像や特別な文字（^@ で始まる文字）'
-    if record['angle'] != 0 or record['start_y'] != record['end_y']:
-        return '角度のある文字'
+    if record['base']['flag'] not in TEXT_FLAGS:
+        return f"要素の印が見本で確かめていない値の文字（印 {record['base']['flag']}）"
     if record['font_name'].startswith('@'):
-        return '縦書きの文字'
+        return '字形の名前が @ で始まる文字'
+    if vertical(record) and (record['angle'] != 0 or record['start_y'] != record['end_y']):
+        return '角度のある縦書きの文字'
+    if record['angle'] == 0 and record['start_y'] != record['end_y']:
+        return '角度 0 で始点と終点の高さが違う文字'
+    if record['start_x'] == record['end_x'] and record['start_y'] == record['end_y']:
+        return '始点と終点が同じ文字'
+    if not -360 < record['angle'] < 360:
+        return '角度が -360° より大きく 360° より小さいほかの文字'
+    if record['angle'] != 0:
+        direction = math.degrees(math.atan2(record['end_y'] - record['start_y'], record['end_x'] - record['start_x']))
+        if not abs((direction - record['angle'] + 180) % 360 - 180) <= 1e-6:
+            return '角度と、始点から終点への向きが合わない文字（1e-6° より大きく違うもの）'
     if not content:
         return '中身が空の文字'
-    if not all(' ' <= c <= '~' or two_bytes(c) for c in content):
-        return '半角の英数字・記号と全角の文字のほかの文字（半角のかななど）を含む文字'
+    if not all(' ' <= c <= '~' or two_bytes(c) or half_width_kana(c) for c in content):
+        return '半角の英数字・記号、全角の文字、半角のかなのほかの文字（改行など）を含む文字'
     if type(record['text_type']) is not int or not 0 <= record['text_type'] <= 10:
         return '文字種が 0〜10 のほかの文字（斜体・太字の印など）'
     return None
 
 
-def refusal(record, definitions):
+def definition_refusal(definition, definitions, seen=(), known=None):
+    """ブロックの定義の中身が、見本で確かめた範囲か。入れ子は中身もたどる。known に定義ごとの結果を覚える。"""
+    known = {} if known is None else known
+    if definition is None or not definition.entities or definition.number in seen:
+        return True
+    if definition.number in known:
+        return known[definition.number]
+    refused = False
+    for child in definition.entities:
+        kind, geometry = child.entity_type, child.geometry
+        if kind not in DEFINITION_TYPES:
+            refused = True
+        elif kind in ('ARC', 'CIRCLE') and geometry['flatness'] != 1:
+            refused = True
+        elif kind == 'POINT' and geometry['is_temporary']:
+            refused = True
+        elif kind == 'TEXT' and (geometry['content'].startswith('^@') or geometry['font_name'].startswith('@')
+                                 or child.attributes['flag'] != 0):
+            # 見本の定義の中の文字は、横書きのふつうの文字（要素の印 0）だけだった。
+            refused = True
+        elif kind == 'BLOCK' and definition_refusal(definitions.get(geometry['def_number']), definitions,
+                                                    (*seen, definition.number), known):
+            refused = True
+        if refused:
+            break
+    known[definition.number] = refused
+    return refused
+
+
+def refusal(record, definitions, known=None):
     """確かめていない形なら、その理由を返す。受け付ける形なら None。"""
     kind = record['type']
     if kind == 'DIMENSION':
@@ -63,10 +123,8 @@ def refusal(record, definitions):
     if kind == 'TEXT':
         return text_refusal(record)
     if kind == 'BLOCK':
-        definition = definitions.get(record['def_number'])
-        if definition is None or not definition.entities or any(
-                e.entity_type not in DEFINITION_TYPES for e in definition.entities):
-            return '線のほかの要素を中に持つブロック（入れ子を含む）'
+        if definition_refusal(definitions.get(record['def_number']), definitions, known=known):
+            return '見本で確かめていない要素（寸法図形・円のソリッド・だ円・仮点・画像や縦書きの文字など）を中に持つか、中身のないブロック'
     if kind == 'ARC' and record['flatness'] != 1:
         return 'だ円の弧'
     if kind == 'POINT' and record['is_temporary']:
@@ -83,9 +141,24 @@ def rescaled(record, factor, scale_point_markers):
     """換算した写しを返す（受け取った記録は変えない）。"""
     record = copy.deepcopy(record)
     kind = record['type']
-    if kind == 'TEXT':
+    if kind == 'TEXT' and record['angle'] != 0:
+        # 回転した枠の中心を f 倍し、そこから枠を戻す。151-s1b で、ほかの順より多く最後の桁まで合った順。
+        dx, dy = record['end_x'] - record['start_x'], record['end_y'] - record['start_y']
+        length = math.hypot(dx, dy)
+        cos, sin = dx / length, dy / length
+        half_x, half_y = dx / 2, dy / 2
+        up_x, up_y = -record['size_y'] / 2 * sin, record['size_y'] / 2 * cos
+        center_x = record['start_x'] + half_x + up_x
+        center_y = record['start_y'] + half_y + up_y
+        record['start_x'] = center_x * factor - (half_x + up_x)
+        record['start_y'] = center_y * factor - (half_y + up_y)
+        record['end_x'] = center_x * factor + (half_x - up_x)
+        record['end_y'] = center_y * factor + (half_y - up_y)
+        record['angle'] = math.degrees(math.atan2(record['end_y'] - record['start_y'],
+                                                  record['end_x'] - record['start_x']))
+    elif kind == 'TEXT':
         half_width = (record['end_x'] - record['start_x']) / 2
-        half_height = record['size_y'] / 2
+        half_height = (record['size_x'] if vertical(record) else record['size_y']) / 2
         center_x = (record['start_x'] + record['end_x']) / 2
         center_y = record['start_y'] + half_height
         record['start_x'] = center_x * factor - half_width
@@ -126,9 +199,10 @@ def rescale_group(document, index, old_scale, new_scale, scale_point_markers):
     found = {}
     targets = [i for i, e in enumerate(entities) if e.attributes['layer_group'] == index]
     records = {}
+    known = {}
     for i in targets:
         record = entity_record(entities[i])
-        reason = refusal(record, definitions)
+        reason = refusal(record, definitions, known)
         if reason:
             found[reason] = found.get(reason, 0) + 1
         records[i] = record
