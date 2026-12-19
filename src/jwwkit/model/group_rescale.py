@@ -34,8 +34,9 @@ POINT_KEYS = {
 # 見本（b0、151-s1b）で確かめたブロックの定義の中身の種類。
 DEFINITION_TYPES = frozenset(('LINE', 'ARC', 'CIRCLE', 'SOLID', 'TEXT', 'POINT', 'BLOCK'))
 VERTICAL_FLAG = 32
-# 見本の文字の要素の印は、0 と 32（縦書き）だけだった（#151）。
-TEXT_FLAGS = frozenset((0, VERTICAL_FLAG))
+# 見本で確かめた文字の要素の印（#151。151-s1b の 0・32 と、151-s2 の合成の図面で確かめた値）。
+# どの操作で付く印かは確かめていない。Jw_cad が縮尺の変更でその印の文字をどう動かすかだけを確かめた。
+TEXT_FLAGS = frozenset((0, VERTICAL_FLAG, 2, 34, 2048, 2050, 2080, 16384, 16386, 16400, 16402, 16432))
 
 
 def half_width_kana(character):
@@ -65,8 +66,8 @@ def text_refusal(record):
         return f"要素の印が見本で確かめていない値の文字（印 {record['base']['flag']}）"
     if record['font_name'].startswith('@'):
         return '字形の名前が @ で始まる文字'
-    if vertical(record) and (record['angle'] != 0 or record['start_y'] != record['end_y']):
-        return '角度のある縦書きの文字'
+    if vertical(record) and record['angle'] != 0 and (record['base']['flag'] != VERTICAL_FLAG or record['angle'] != 90):
+        return '角度のある縦書きの文字（見本で確かめた、印 32 の 90° のほか）'
     if record['angle'] == 0 and record['start_y'] != record['end_y']:
         return '角度 0 で始点と終点の高さが違う文字'
     if record['start_x'] == record['end_x'] and record['start_y'] == record['end_y']:
@@ -147,7 +148,8 @@ def rescaled(record, factor, scale_point_markers):
         length = math.hypot(dx, dy)
         cos, sin = dx / length, dy / length
         half_x, half_y = dx / 2, dy / 2
-        up_x, up_y = -record['size_y'] / 2 * sin, record['size_y'] / 2 * cos
+        height = record['size_x'] if vertical(record) else record['size_y']
+        up_x, up_y = -height / 2 * sin, height / 2 * cos
         center_x = record['start_x'] + half_x + up_x
         center_y = record['start_y'] + half_y + up_y
         record['start_x'] = center_x * factor - (half_x + up_x)
