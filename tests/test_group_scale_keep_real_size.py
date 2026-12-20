@@ -3,7 +3,7 @@
 決まりは Jw_cad 10.03.6 の見本（1/50 から 1/100・1/30・1/20）で、最後の桁まで確かめたもの。
 倍率は「元の分母 / 新しい分母」を先に計算して、そのまま掛ける。
 """
-import json, math, tempfile, unittest
+import copy, json, math, tempfile, unittest
 from dataclasses import replace
 from pathlib import Path
 
@@ -251,7 +251,18 @@ class JwcadSampleTests(unittest.TestCase):
                                  '値の文字が見本と違う形の寸法図形'),
                                 (dict(text={**dimension['text'], 'content': 'A\nB'}), '値の文字が見本と違う形の寸法図形'),
                                 (dict(line={**dimension['line'], 'end_y': dimension['line']['end_y'] + 10}),
-                                 '値の文字の角度が寸法線の向きと合わない寸法図形')]:
+                                 '値の文字の角度が寸法線の向きと合わない寸法図形'),
+                                (dict(line={**dimension['line'], 'end_x': dimension['line']['start_x'],
+                                            'end_y': dimension['line']['start_y']}),
+                                 '値の文字の角度が寸法線の向きと合わない寸法図形'),
+                                (dict(text={**dimension['text'], 'base': {**dimension['text']['base'], 'flag': 0}}),
+                                 '値の文字が見本と違う形の寸法図形'),
+                                (dict(text={**dimension['text'], 'start_x': dimension['text']['start_x'] + 5,
+                                            'end_x': dimension['text']['end_x'] + 5}),
+                                 '値の文字が寸法線のまん中からずれた寸法図形'),
+                                (dict(text={**dimension['text'], 'start_x': dimension['text']['end_x'],
+                                            'end_x': dimension['text']['start_x'], 'angle': -180.0}),
+                                 '値の文字の角度が -180° より大きく 180° 以下のほかの寸法図形')]:
             with self.subTest(words=words, geometry=list(geometry)):
                 self.assertRefused(*self.changed('DIMENSION', **geometry), words)
         for geometry, words in [(dict(content='^@BMa.bmp'), '^@ で始まる文字'),
@@ -825,7 +836,7 @@ class JwcadSampleTests151s4(unittest.TestCase):
             with self.subTest(name=name):
                 cad = self.open()
                 cad.set_group_scale(group, scale, keep_real_size=True, **options)
-                JwcadSampleTests151s5.compare(self, cad, self.open(name), group)
+                compare_with_sample(self, cad, self.open(name), group)
 
     def test_temporary_points_with_point_markers_stay_refused(self):
         cad = self.open()
@@ -861,37 +872,8 @@ class JwcadSampleTests151s5(unittest.TestCase):
     s5-t2・s5-t2pn30 は群 2 を、実寸固定で変えた見本（k5xn30 は文字サイズ変更あり、t2pn30 は点マーカサイズ変更ありの記録だが、
     チェックを写しで確かめられなかったので比べない）。"""
 
-    TOLERANCE = 1e-12
-
     def open(self, name='s5-w0'):
         return CadDocument.open(FIXTURES / f'{name}.jww')
-
-    def compare(self, cad, sample, group):
-        """変えた群は、浮動小数を最後の桁の差（1e-12）まで、変えていない群は最後の桁まで比べる。"""
-        self.assertEqual(cad.get_group_scale(group), sample.get_group_scale(group))
-        self.assertEqual(len(cad.entities), len(sample.entities))
-
-        def same(ours, theirs, path):
-            if isinstance(theirs, dict):
-                self.assertEqual(set(ours), set(theirs), msg=path)
-                for key in theirs:
-                    same(ours[key], theirs[key], f'{path}.{key}')
-            elif isinstance(theirs, (list, tuple)):
-                self.assertEqual(len(ours), len(theirs), msg=path)
-                for i, (a, b) in enumerate(zip(ours, theirs)):
-                    same(a, b, f'{path}[{i}]')
-            elif isinstance(theirs, float):
-                self.assertAlmostEqual(ours, theirs, delta=TOLERANCE_FOR_SAMPLES, msg=path)
-            else:
-                self.assertEqual(ours, theirs, msg=path)
-        for o, t in zip(cad.entities, sample.entities):
-            self.assertEqual((o.entity_type, dict(o.attributes)), (t.entity_type, dict(t.attributes)))
-            if o.attributes['layer_group'] != group:
-                self.assertEqual(dict(o.geometry), dict(t.geometry))
-            else:
-                same(dict(o.geometry), dict(t.geometry), o.entity_type)
-        self.assertEqual([(d.number, [dict(e.geometry) for e in d.entities]) for d in cad.block_definitions],
-                         [(d.number, [dict(e.geometry) for e in d.entities]) for d in sample.block_definitions])
 
     def test_jwcad_kept_the_synthetic_values(self):
         d6, w0 = CadDocument.open(FIXTURES / 'd6.jww'), self.open()
@@ -907,7 +889,7 @@ class JwcadSampleTests151s5(unittest.TestCase):
             with self.subTest(name=name):
                 cad = self.open()
                 cad.set_group_scale(group, scale, keep_real_size=True, **options)
-                self.compare(cad, self.open(name), group)
+                compare_with_sample(self, cad, self.open(name), group)
 
     def test_jwcad_did_not_move_temporary_points(self):
         w0 = self.open()
@@ -934,11 +916,49 @@ class JwcadSampleTests151s5(unittest.TestCase):
         for name in ('s5-k5', 's5-k5n30', 's5-k5xn30'):
             with self.subTest(name=name):
                 for ours, theirs in zip(gaps(self.open(name)), expected):
-                    self.assertAlmostEqual(ours, theirs, delta=self.TOLERANCE)
+                    self.assertAlmostEqual(ours, theirs, delta=TOLERANCE_FOR_SAMPLES)
+
+    def test_keeps_the_original_records(self):
+        # 寸法図形は線と文字が入れ子なので、換算の前に取っておいた要素が変わらないことを確かめる。
+        cad = self.open()
+        before = [copy.deepcopy(dict(e.geometry)) for e in cad.entities]
+        kept = cad.entities
+        cad.set_group_scale(5, 30, keep_real_size=True, scale_text_size=True)
+        self.assertEqual([dict(e.geometry) for e in kept], before)
+
+    def test_matches_the_142_sample(self):
+        # #142 の 142-s3 の見本（k142-w0 の群 5 を 1/100 にした k142-r5）とも、最後の桁まで同じ。
+        cad = CadDocument.open(FIXTURES / 'k142-w0.jww')
+        cad.set_group_scale(5, 100, keep_real_size=True)
+        compare_with_sample(self, cad, CadDocument.open(FIXTURES / 'k142-r5.jww'), 5)
 
 
-# 寸法図形の値の文字の位置は、Jw_cad と最後の桁が違うことがある（151-s5 で最大 4.5e-13）。
+# 寸法図形の値の文字は、Jw_cad と最後の桁が違うことがある（151-s5 で、位置は最大 1e-13、角度は最大 4.5e-13 度）。
 TOLERANCE_FOR_SAMPLES = 1e-12
+
+
+def compare_with_sample(test, cad, sample, group):
+    """変えた群の寸法図形の値の文字の浮動小数だけは最後の桁の差（TOLERANCE_FOR_SAMPLES）まで、ほかは最後の桁まで比べる。"""
+    test.assertEqual(cad.get_group_scale(group), sample.get_group_scale(group))
+    test.assertEqual(len(cad.entities), len(sample.entities))
+    for o, t in zip(cad.entities, sample.entities):
+        test.assertEqual((o.entity_type, dict(o.attributes)), (t.entity_type, dict(t.attributes)))
+        if o.attributes['layer_group'] != group or o.entity_type != 'DIMENSION':
+            test.assertEqual(dict(o.geometry), dict(t.geometry), msg=o.entity_type)
+            continue
+        ours, theirs = dict(o.geometry), dict(t.geometry)
+        test.assertEqual(set(ours), set(theirs))
+        for key in theirs:
+            if key != 'text':
+                test.assertEqual(ours[key], theirs[key], msg=key)
+        test.assertEqual(set(ours['text']), set(theirs['text']))
+        for key, value in theirs['text'].items():
+            if isinstance(value, float):
+                test.assertAlmostEqual(ours['text'][key], value, delta=TOLERANCE_FOR_SAMPLES, msg=key)
+            else:
+                test.assertEqual(ours['text'][key], value, msg=key)
+    test.assertEqual([(d.number, [dict(e.geometry) for e in d.entities]) for d in cad.block_definitions],
+                     [(d.number, [dict(e.geometry) for e in d.entities]) for d in sample.block_definitions])
 
 
 if __name__ == '__main__':

@@ -23,8 +23,9 @@ Jw_cad 10.03.6 の見本（1/50 から 1/100・1/30・1/20）で確かめた決�
   そのまま、沿った成分は文字サイズ変更のときだけ f 倍にして、換算した寸法線のまん中から置き直す。角度と文字列は変えない。
   文字サイズ変更のときは、大きさと字間も f 倍にし、文字種を 0 にする。Jw_cad と最後の桁が違うことがある
   （位置は最大 1e-13、角度は最大 4e-13 度ほど）。寸法の外の補助の線・点は、ふつうの線・点として f 倍になる。
-  SXF の印があるもの、中の補助の欄が 0 でないもの、値の文字がふつうの文字なら拒否する形か縦書きのもの、値の文字の角度が
-  寸法線の向き（逆向きも含む）と合わないもの、寸法線の長さが 0 のものは拒否する。
+  SXF の印があるもの、中の補助の欄が 0 でないもの、値の文字がふつうの文字なら拒否する形か縦書きか要素の印が 16400 の
+  ほかのもの、値の文字の角度が寸法線の向き（逆向きも含む）と合わないものか -180° より大きく 180° 以下のほかのもの、
+  値の文字の中心が寸法線のまん中からずれたもの（文字の向きに沿って 1e-6 より大きく）、寸法線の長さが 0 のものは拒否する。
 - 仮点（#151、151-s4・151-s5）：動かさない。点マーカサイズ変更のときは、見本で確かめていないので、仮点のある群を拒否する。
 確かめていない形（角度のある縦書き、画像など）が群に 1 つでもあれば、何も変えずに拒否する。
 群か、その中の層に保護（「／」「×」）があるときも拒否する。
@@ -49,6 +50,8 @@ DEFINITION_TYPES = frozenset(('LINE', 'ARC', 'CIRCLE', 'SOLID', 'TEXT', 'POINT',
 VERTICAL_FLAG = 32
 # 見本で確かめた文字の要素の印（#151。151-s1b の 0・32 と、151-s2・151-s3 の合成の図面で確かめた値）。
 # どの操作で付く印かは確かめていない。Jw_cad が縮尺の変更でその印の文字をどう動かすかだけを確かめた。
+# 見本（142-s3・151-s4・151-s5）の寸法図形の値の文字の要素の印。
+DIMENSION_TEXT_FLAGS = frozenset((16400,))
 TEXT_FLAGS = frozenset((0, VERTICAL_FLAG, 2, 34, 2048, 2050, 2080, 16384, 16386, 16400, 16402, 16432, 17424, 18448))
 
 
@@ -139,7 +142,7 @@ def dimension_refusal(record):
     if not all(zero_record(item) for item in (*record['aux_lines'], *record['aux_points'])):
         return '中の補助の欄が 0 でない寸法図形'
     text, line = record['text'], record['line']
-    if text_refusal(text) or vertical(text):
+    if text_refusal(text) or vertical(text) or text['base']['flag'] not in DIMENSION_TEXT_FLAGS:
         # ふつうの文字と同じ確かめ（画像・印・@ の字形・縦書き・使える字・文字種・角度の範囲と向き・始点と終点が同じ）。
         # 縦書きの値の文字は、見本にないので拒否する。
         return '値の文字が見本と違う形の寸法図形（ふつうの文字なら拒否する形・縦書き）'
@@ -148,6 +151,14 @@ def dimension_refusal(record):
             (direction - text['angle'] + 90) % 180 - 90) <= 1e-6:
         # 見本の値の文字は、どれも寸法線と同じ向き（または逆向き）だった。
         return '値の文字の角度が寸法線の向きと合わない寸法図形'
+    if not -180 < text['angle'] <= 180:
+        return '値の文字の角度が -180° より大きく 180° 以下のほかの寸法図形'
+    angle = math.radians(text['angle'])
+    middle_x, middle_y = (line['start_x'] + line['end_x']) / 2, (line['start_y'] + line['end_y']) / 2
+    center_x, center_y = (text['start_x'] + text['end_x']) / 2, (text['start_y'] + text['end_y']) / 2
+    if abs((center_x - middle_x) * math.cos(angle) + (center_y - middle_y) * math.sin(angle)) > 1e-6:
+        # 見本の値の文字は、どれも寸法線のまん中にあった。ずらしたものの動きは確かめていない。
+        return '値の文字が寸法線のまん中からずれた寸法図形'
     return None
 
 
