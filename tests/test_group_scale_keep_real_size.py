@@ -121,12 +121,7 @@ class KeepRealSizeTests(unittest.TestCase):
         entities[index] = replace(entities[index], geometry={**entities[index].geometry, 'angle': 30.0})
         cad.entities = tuple(entities)
         self.assertRefused(cad, 3, '角度と、始点から終点への向きが合わない文字（1e-6° より大きく違うもの） 1 個')
-        cad = self.open()
-        index = [i for i, e in enumerate(cad.entities) if e.entity_type == 'ARC'][0]
-        entities = list(cad.entities)
-        entities[index] = replace(entities[index], geometry={**entities[index].geometry, 'flatness': 0.5})
-        cad.entities = tuple(entities)
-        self.assertRefused(cad, 1, 'だ円の弧 1 個')
+        # だ円の弧は、#151（151-s4）から受け付ける（JwcadSampleTests151s4）。
 
     def test_refuses_point_markers_without_keep_real_size(self):
         cad = self.open()
@@ -250,7 +245,6 @@ class JwcadSampleTests(unittest.TestCase):
                 self.assertRefused(*self.changed('TEXT', **geometry), words)
         self.assertRefused(*self.changed('POINT', is_temporary=True), '仮点')
         self.assertRefused(*self.changed('CIRCLE_SOLID', flatness=0.5), '円のソリッド')
-        self.assertRefused(*self.changed('ARC', flatness=0.5), 'だ円の弧')
 
     def test_refuses_block_whose_definition_holds_unverified_kinds(self):
         for kind, geometry in (('DIMENSION', {}), ('CIRCLE_SOLID', {}), ('CIRCLE', {'flatness': 0.5}),
@@ -667,32 +661,13 @@ class JwcadSampleTests151s3(unittest.TestCase):
                         self.assertEqual((after['text_type'], after['size_x'], after['size_y'], after['spacing']),
                                          (before['text_type'], before['size_x'], before['size_y'], before['spacing']))
 
-    def test_text_size_refuses_blocks_with_text(self):
-        # 文字サイズ変更で、Jw_cad が定義の中の文字を変えるかは確かめていない。中に文字を持つブロックがある群は拒否する。
+    def test_text_size_keeps_block_definitions_with_text(self):
+        # 151-s4 の x4n30：Jw_cad は、文字サイズ変更でもブロックの定義（中の文字）を変えず、置いた位置と倍率だけを変えた。
         cad = CadDocument.open(FIXTURES / 'v0.jww')
-        entities, header = cad.entities, json.dumps(cad.header, default=str)
-        with self.assertRaises(ValueError) as caught:
-            cad.set_group_scale(4, 100, keep_real_size=True, scale_text_size=True)
-        self.assertIn(group_rescale.TEXT_SIZE_BLOCK + ' 3 個', str(caught.exception))
-        self.assertIs(cad.entities, entities)
-        self.assertEqual(json.dumps(cad.header, default=str), header)
-        cad.set_group_scale(4, 100, keep_real_size=True)  # チェックなしなら、今までどおり受け付ける
+        definitions = [(d.number, [dict(e.geometry) for e in d.entities]) for d in cad.block_definitions]
+        cad.set_group_scale(4, 100, keep_real_size=True, scale_text_size=True)
         self.assertEqual(cad.get_group_scale(4), 100)
-
-    def test_text_size_refuses_text_inside_nested_block(self):
-        cad = CadDocument.open(FIXTURES / 'v0.jww')
-        numbers = {d.number: d for d in cad.block_definitions}
-        with_text = [n for n, d in numbers.items() if [c.entity_type for c in d.entities] == ['TEXT']][0]
-        outer = [d for d in cad.block_definitions if any(c.entity_type == 'BLOCK' for c in d.entities)][0]
-        children = [replace(c, geometry={**c.geometry, 'def_number': with_text}) if c.entity_type == 'BLOCK' else c
-                    for c in outer.entities]
-        cad.block_definitions = tuple(replace(d, entities=tuple(children)) if d is outer else d for d in cad.block_definitions)
-        keep = [e for e in cad.entities if not (e.entity_type == 'BLOCK' and e.attributes['layer_group'] == 4
-                                                and e.geometry['def_number'] != outer.number)]
-        cad.entities = tuple(keep)
-        with self.assertRaises(ValueError) as caught:
-            cad.set_group_scale(4, 100, keep_real_size=True, scale_text_size=True)
-        self.assertIn(group_rescale.TEXT_SIZE_BLOCK + ' 1 個', str(caught.exception))
+        self.assertEqual([(d.number, [dict(e.geometry) for e in d.entities]) for d in cad.block_definitions], definitions)
 
     def test_text_size_accepts_blocks_without_text(self):
         cad = CadDocument.open(FIXTURES / 's3-w0.jww')
@@ -729,6 +704,75 @@ class JwcadSampleTests151s3(unittest.TestCase):
             direct.set_group_scale(3, 30, keep_real_size=True, scale_text_size=True)
             self.assertEqual([e.geometry for e in CadDocument.open(folder / 'planned.jww').entities],
                              [e.geometry for e in direct.entities])
+
+
+class JwcadSampleTests151s4(unittest.TestCase):
+    """#151（151-s4）：d5 は、151-s3 の w0 に jwwkit で、群 1 に文字、群 3 に 330°・200° の文字、群 4 に中に文字を持つブロック、
+    群 7 にだ円・だ円の弧・仮点 2 個を足した合成の図面。s4-w0 は、Jw_cad 10.03.6 で d5 をそのまま保存したもの。
+    s4-e7・s4-e7n30 は群 7、s4-k5・s4-k5n30・s4-k5xn30 は群 5（寸法図形）、s4-x3n30 は群 3、s4-x4n30 は群 4、
+    s4-q1n30 は群 1 を、実寸固定で変えた見本（x・q は文字サイズ変更あり、q は点マーカサイズ変更もあり）。"""
+
+    TOLERANCE = 1e-12
+
+    def open(self, name='s4-w0'):
+        return CadDocument.open(FIXTURES / f'{name}.jww')
+
+    def test_jwcad_kept_the_synthetic_values(self):
+        d5, w0 = CadDocument.open(FIXTURES / 'd5.jww'), self.open()
+        self.assertEqual([(e.entity_type, dict(e.attributes), dict(e.geometry)) for e in w0.entities],
+                         [(e.entity_type, dict(e.attributes), dict(e.geometry)) for e in d5.entities])
+
+    def compare(self, cad, sample, skip=lambda e: False):
+        ours = [e for e in cad.entities if not skip(e)]
+        theirs = [e for e in sample.entities if not skip(e)]
+        self.assertEqual(len(ours), len(theirs))
+        for o, t in zip(ours, theirs):
+            self.assertEqual((o.entity_type, dict(o.attributes)), (t.entity_type, dict(t.attributes)))
+            for key, value in t.geometry.items():
+                if o.entity_type == 'TEXT' and isinstance(value, float):
+                    self.assertAlmostEqual(o.geometry[key], value, delta=self.TOLERANCE, msg=key)
+                else:
+                    self.assertEqual(o.geometry[key], value, msg=(o.entity_type, key))
+        self.assertEqual([(d.number, [dict(e.geometry) for e in d.entities]) for d in cad.block_definitions],
+                         [(d.number, [dict(e.geometry) for e in d.entities]) for d in sample.block_definitions])
+
+    def test_ellipse_arcs_match_jwcad(self):
+        # 群 7 の仮点は、まだ受け付けないので外して比べる（Jw_cad は仮点を動かさなかった。決まりは未決）。
+        temporary = lambda e: e.entity_type == 'POINT' and e.geometry['is_temporary']
+        for name, scale in (('s4-e7', 100), ('s4-e7n30', 30)):
+            with self.subTest(name=name):
+                cad = self.open()
+                cad.entities = tuple(e for e in cad.entities if not temporary(e))
+                cad.set_group_scale(7, scale, keep_real_size=True)
+                sample = self.open(name)
+                self.assertEqual(cad.get_group_scale(7), sample.get_group_scale(7))
+                self.compare(cad, sample, skip=temporary)
+                flat = [e for e in sample.entities if e.attributes['layer_group'] == 7 and e.entity_type in ('ARC', 'CIRCLE')]
+                self.assertEqual(sorted(e.geometry['flatness'] for e in flat), [0.5, 0.6])
+
+    def test_text_size_samples_match_jwcad(self):
+        for name, group, options in (('s4-x3n30', 3, {}), ('s4-x4n30', 4, {}), ('s4-q1n30', 1, {'scale_point_markers': True})):
+            with self.subTest(name=name):
+                cad = self.open()
+                cad.set_group_scale(group, 30, keep_real_size=True, scale_text_size=True, **options)
+                self.compare(cad, self.open(name))
+
+    def test_jwcad_normalized_angles_above_180(self):
+        sample = self.open('s4-x3n30')
+        angles = sorted(round(e.geometry['angle'], 9) for e in sample.entities
+                        if e.entity_type == 'TEXT' and e.geometry['content'] in ('角330', '角200'))
+        self.assertEqual(angles, [-160.0, -30.0])
+
+    def test_dimensions_and_temporary_points_stay_refused(self):
+        # 寸法図形の文字は Jw_cad が寸法線から置き直し、仮点は動かなかった。決まりが決まるまで拒否のまま（#151）。
+        for group, words in ((5, '寸法図形'), (7, '仮点')):
+            with self.subTest(group=group):
+                cad = self.open()
+                entities = cad.entities
+                with self.assertRaises(ValueError) as caught:
+                    cad.set_group_scale(group, 100, keep_real_size=True)
+                self.assertIn(words, str(caught.exception))
+                self.assertIs(cad.entities, entities)
 
 
 if __name__ == '__main__':

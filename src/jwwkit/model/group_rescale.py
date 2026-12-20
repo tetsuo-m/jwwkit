@@ -2,12 +2,13 @@
 
 Jw_cad 10.03.6 の見本（1/50 から 1/100・1/30・1/20）で確かめた決まりだけを使う。
 - 倍率 f は「元の分母 / 新しい分母」を先に計算し、紙面の値にそのまま掛ける（最後の桁まで見本と同じ）。
-- 線・円・だ円・円弧・点・ソリッド・円のソリッド・ハッチの線：位置と半径に f を掛ける。
+- 線・円・だ円・円弧・だ円の弧・点・ソリッド・円のソリッド・ハッチの線：位置と半径に f を掛ける。扁平率・傾き・角度は
+  変えない（だ円の弧は #151、151-s4。最後の桁まで見本と同じ）。
 - ブロックを置いたもの：置いた位置と、その倍率に f を掛ける。ブロックの定義は変えない。
 - 点マーカー（点の scale）：scale_point_markers=True のときだけ f を掛ける（画面の「点マーカサイズ変更」）。
 - 文字サイズ変更（scale_text_size=True、画面の「文字サイズ変更」）：文字の始点・終点・幅・高さ・字間に f を掛け、
   文字種を 0 にする。角度のある文字は、角度を換算した後の始点から終点への向きで計算し直す（#151、151-s3）。
-  中に文字を持つブロック（入れ子の中も含む）を置いたものがある群は、文字サイズ変更のときだけ拒否する（見本で確かめていない）。
+  ブロックの定義の中の文字は変えない（151-s4 の x4n30 で、Jw_cad も定義を変えていなかった）。
   Jw_cad と最後の桁が違うことがある（151-s3 の 1/30 で、位置は最大 6e-14、大きさは最大 3e-14 ほど、角度は最大 2e-13 度ほど）。
 - 文字（角度 0）：大きさ・文字種・字間は変えず、文字の中心（横は始点と終点のまん中、縦は始点から高さの半分）に
   f を掛けた所へ動かす。半角のかなを含む文字も同じ（#151、151-s1b）。
@@ -17,7 +18,7 @@ Jw_cad 10.03.6 の見本（1/50 から 1/100・1/30・1/20）で確かめた決�
   （151-s1b で位置は最大 3e-14 ほど、角度も最後の桁）。
 - ブロックの定義の中身は、線・円弧・円（だ円でないもの）・ソリッド・文字・点（仮点でないもの）・入れ子のブロック
   （中身も同じ範囲）を受け付ける（#151、151-s1b）。
-確かめていない形（寸法図形、角度のある縦書き、画像、だ円の弧など）が群に 1 つでもあれば、何も変えずに拒否する。
+確かめていない形（寸法図形、仮点、角度のある縦書き、画像など）が群に 1 つでもあれば、何も変えずに拒否する。
 群か、その中の層に保護（「／」「×」）があるときも拒否する。
 """
 import copy
@@ -120,22 +121,6 @@ def definition_refusal(definition, definitions, seen=(), known=None):
     return refused
 
 
-def definition_has_text(definition, definitions, seen=()):
-    """ブロックの定義が、中に（入れ子の中も含めて）文字を持つか。定義のないものと、たどり直しは持つとみなす。"""
-    if definition is None or definition.number in seen:
-        return True
-    for child in definition.entities:
-        if child.entity_type == 'TEXT':
-            return True
-        if child.entity_type == 'BLOCK' and definition_has_text(definitions.get(child.geometry['def_number']), definitions,
-                                                                (*seen, definition.number)):
-            return True
-    return False
-
-
-TEXT_SIZE_BLOCK = '文字サイズ変更で、中に文字を持つブロック（見本で確かめていない）'
-
-
 def refusal(record, definitions, known=None):
     """確かめていない形なら、その理由を返す。受け付ける形なら None。"""
     kind = record['type']
@@ -146,8 +131,6 @@ def refusal(record, definitions, known=None):
     if kind == 'BLOCK':
         if definition_refusal(definitions.get(record['def_number']), definitions, known=known):
             return '見本で確かめていない要素（寸法図形・円のソリッド・だ円・仮点・画像や縦書きの文字など）を中に持つか、中身のないブロック'
-    if kind == 'ARC' and record['flatness'] != 1:
-        return 'だ円の弧'
     if kind == 'POINT' and record['is_temporary']:
         return '仮点'
     if kind == 'CIRCLE_SOLID' and (record['base']['pen_style'] != 101 or record['flatness'] != 1
@@ -233,10 +216,6 @@ def rescale_group(document, index, old_scale, new_scale, scale_point_markers, sc
     for i in targets:
         record = entity_record(entities[i])
         reason = refusal(record, definitions, known)
-        if not reason and scale_text_size and record['type'] == 'BLOCK' and definition_has_text(
-                definitions.get(record['def_number']), definitions):
-            # Jw_cad が文字サイズ変更で定義の中の文字を変えるかは、まだ見本で確かめていない（#151、指揮役の指示）。
-            reason = TEXT_SIZE_BLOCK
         if reason:
             found[reason] = found.get(reason, 0) + 1
         records[i] = record
