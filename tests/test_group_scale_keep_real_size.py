@@ -626,11 +626,28 @@ class JwcadSampleTests151s3(unittest.TestCase):
                 self.assertEqual(len(cad.entities), len(sample.entities))
                 for ours, theirs in zip(cad.entities, sample.entities):
                     self.assertEqual((ours.entity_type, dict(ours.attributes)), (theirs.entity_type, dict(theirs.attributes)))
+                    angled = ours.entity_type == 'TEXT' and theirs.geometry['angle'] != 0
                     for key, value in theirs.geometry.items():
-                        if ours.entity_type == 'TEXT' and isinstance(value, float):
+                        # 幅つきで比べるのは、最後の桁が違うと分かっている所だけ：文字サイズ変更ありの文字の値と、
+                        # 角度のある文字の位置・角度。チェックなしの角度 0 の文字と、文字の大きさ・字間は完全に一致する。
+                        loose = ours.entity_type == 'TEXT' and isinstance(value, float) and (
+                            text_size or (angled and key in ('start_x', 'start_y', 'end_x', 'end_y', 'angle')))
+                        if loose:
                             self.assertAlmostEqual(ours.geometry[key], value, delta=self.TOLERANCE, msg=key)
                         else:
                             self.assertEqual(ours.geometry[key], value, msg=key)
+                # ブロックの定義（中の文字を含む）は変えない。Jw_cad の見本でも変わっていない。
+                self.assertEqual([(d.number, [(e.entity_type, dict(e.attributes), dict(e.geometry)) for e in d.entities])
+                                  for d in cad.block_definitions],
+                                 [(d.number, [(e.entity_type, dict(e.attributes), dict(e.geometry)) for e in d.entities])
+                                  for d in sample.block_definitions])
+
+    def test_samples_have_angled_and_vertical_texts(self):
+        w0 = CadDocument.open(FIXTURES / 's3-w0.jww')
+        texts = [e for e in w0.entities if e.entity_type == 'TEXT' and e.attributes['layer_group'] == 3]
+        self.assertEqual(len(texts), 43)
+        self.assertEqual({e.geometry['angle'] for e in texts}, {0.0, 30.0, 90.0})
+        self.assertIn((32, 90.0), {(e.attributes['flag'], e.geometry['angle']) for e in texts})
 
     def test_text_size_changes_only_with_the_check(self):
         w0 = CadDocument.open(FIXTURES / 's3-w0.jww')
