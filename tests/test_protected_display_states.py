@@ -299,11 +299,13 @@ class ProtectedDisplayStateTests(TempDirTestCase):
         self.assertFalse((self.folder / 'common2.jww').exists())
 
     def test_layer_tidy_sample_settings(self):
-        # #138: layer_tidy passes no allow_protected; a "/" group takes the sample state, an "x" group is listed
+        # #138 then #146: layer_tidy passes no allow_protected. Since #146 the editing API refuses to move an
+        # element onto a protected group ("/" or "x"), so both elements are left alone (edit_refused) and the
+        # settings of their destinations are not touched; there is nothing to change, so no plan is written.
         from jwwkit import layer_tidy
         sample = CadDocument.open(G0)
-        sample.set_entity_attributes(0, layer_group=1, layer=0)
-        sample.set_entity_attributes(1, layer_group=2, layer=0)
+        sample.set_entity_attributes(0, layer_group=1, layer=0, allow_protected=True)
+        sample.set_entity_attributes(1, layer_group=2, layer=0, allow_protected=True)
         sample.set_group_state(1, 'hidden')
         sample.set_group_state(2, 'hidden', allow_protected=True)
         sample_path = self.saved(sample, 'tidy_sample.jww')
@@ -311,17 +313,14 @@ class ProtectedDisplayStateTests(TempDirTestCase):
         target.set_entity_attributes(0, layer_group=5, layer=0)
         target.set_entity_attributes(1, layer_group=6, layer=0)
         target_path = self.saved(target, 'tidy_target.jww')
-        settings = layer_tidy.analyze(sample_path, target_path, group_settings='sample')['review']['settings']
-        self.assertEqual(settings['changes'], [dict(op='set_group_state', layer_group=1, state=0)])
-        self.assertEqual([(r['op'], r['layer_group']) for r in settings['refused']], [('set_group_state', 2)])
-        receipt = layer_tidy.write_plan(sample_path, target_path, self.folder / 'tidy_out.jww',
-                                        self.folder / 'tidy_plan.json', group_settings='sample')
-        execute_plan(receipt['plan']['path'], approved_sha256=receipt['plan']['sha256'])
-        out = CadDocument.open(self.folder / 'tidy_out.jww')
-        self.assertEqual([out.get_group_state(g)['state'] for g in (1, 2)], ['hidden', 'editable'])
-        self.assertEqual([out.header['layer_groups'][g]['protect'] for g in (1, 2)], [1, 2])
-        self.assertEqual([(e.attributes['layer_group'], e.attributes['layer']) for e in out.entities[:2]],
-                         [(1, 0), (2, 0)])
+        review = layer_tidy.analyze(sample_path, target_path, group_settings='sample')['review']
+        self.assertEqual(review['counts']['left_alone'], {'edit_refused': 2})
+        self.assertEqual([(r['index'], r['slot']) for r in review['left_alone']], [(0, [5, 0]), (1, [6, 0])])
+        self.assertEqual(review['settings'], dict(differences=[], changes=[], refused=[]))
+        with self.assertRaisesRegex(ValueError, 'Nothing to change'):
+            layer_tidy.write_plan(sample_path, target_path, self.folder / 'tidy_out.jww',
+                                  self.folder / 'tidy_plan.json', group_settings='sample')
+        self.assertFalse((self.folder / 'tidy_out.jww').exists())
 
     def test_three_ways_refuse_alike(self):
         single = self.refusal(lambda: self.one_by_one(CadDocument.open(G0), False))

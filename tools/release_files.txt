@@ -77,6 +77,7 @@ src/jwwkit/model/line.py
 src/jwwkit/model/point.py
 src/jwwkit/model/preflight.py
 src/jwwkit/model/preset_rigid.py
+src/jwwkit/model/protection_guard.py
 src/jwwkit/model/query.py
 src/jwwkit/model/query_fields.py
 src/jwwkit/model/query_regex_worker.py

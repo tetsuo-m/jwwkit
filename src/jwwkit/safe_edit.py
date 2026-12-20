@@ -148,6 +148,14 @@ def _resource_targets(cad,actions):
             elif isinstance(value,list):
                 for i,item in enumerate(value):names(item,path+'['+str(i)+']')
         names(kw)
+        if kw.get('allow_protected') is True and op not in _GROUP_OPS:
+            # #146: an entity edit may change protected groups/layers; show their marks (same form as #138).
+            groups=cad.header['layer_groups']
+            item=_json(dict(action_index=action_index,kind='allow_protected',allow_protected=True,
+                protection_at_plan_start=[dict(layer_group=g,protect=groups[g]['protect'],
+                    layers={l:groups[g]['layers'][l]['protect'] for l in range(16) if groups[g]['layers'][l]['protect']})
+                    for g in range(16) if groups[g]['protect'] or any(x['protect'] for x in groups[g]['layers'])]))
+            item['sha256']=_hash(item);rows.append(item)
         if named:
             item=_json(dict(action_index=action_index,kind='sxf_attribute_definitions',resolved_names=named))
             item['sha256']=_hash(item);rows.append(item)
@@ -411,6 +419,10 @@ def _apply_edit_actions(cad,plan,*,import_results=None,operation_results=None):
             pending.append((op,kw))  # write_plan allows no alias ('as') on these actions; one with 'as' goes one by one
             continue
         flush()
+        before_objects=tuple(cad.entities)
+        # #146: an action may change entities on a protected group/layer only with allow_protected=True.
+        from jwwkit.model.protection_guard import any_protection,check_change
+        protection_header=copy.deepcopy(cad.header) if any_protection(cad.header) and kw.get('allow_protected') is not True else None
         if op=='import_group':
             imported=invoke('import_group',**kw)
             if import_results is not None:import_results.append(dict(action_index=action_index,receipt=imported))
@@ -462,6 +474,7 @@ def _apply_edit_actions(cad,plan,*,import_results=None,operation_results=None):
                 if op=='align_two_points':
                     _require(result['passed'],'Alignment tolerance refused during execution')
                     alignment_results.append(dict(action_index=action_index,alignment=result))
+        if protection_header is not None:check_change(protection_header,before_objects,cad.entities)
         # Existing aliases may refer to transformed frozen models. Rebind them
         # through index positions only while this operation cannot shift indices.
         if op not in ('delete_entities','delete_entity','replace_entities_with_block','delete_image','replace_image'):

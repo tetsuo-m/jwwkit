@@ -1040,12 +1040,12 @@ text_endpoint(start, content, *, size_x=2.5, size_y=2.5, spacing=0.0, angle=0.0,
 ### `CadDocument.add_line`
 
 ```python
-CadDocument.add_line(start, end, *, layer_group=0, units='paper', **attributes)
+CadDocument.add_line(start, end, *, layer_group=0, units='paper', allow_protected=False, **attributes)
 ```
 
 直線を追加し、追加モデルを返す。
 
-対応範囲・拒否条件：有限2次元位置と確認済み保存属性。CadDocumentの位置/半径はunits、JwwDocumentは紙面mm。TEXTの幅/高さ/間隔は紙面mm・角度は度、円弧/傾きはrad。層/群0～15、候補全保存欄の直列化/読戻し一致を追加前検査。未定義色/線種、不正整数欄、保存不能な符号化は追加前拒否。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。有限2次元位置と確認済み保存属性。CadDocumentの位置/半径はunits、JwwDocumentは紙面mm。TEXTの幅/高さ/間隔は紙面mm・角度は度、円弧/傾きはrad。層/群0～15、候補全保存欄の直列化/読戻し一致を追加前検査。未定義色/線種、不正整数欄、保存不能な符号化は追加前拒否。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L288)。
 
@@ -1056,12 +1056,12 @@ cad.add_line((0, 0), (1000, 0), units='real', layer=2)
 ### `CadDocument.add_text`
 
 ```python
-CadDocument.add_text(start, end=None, content=None, *, layer_group=0, units='paper', **attributes)
+CadDocument.add_text(start, end=None, content=None, *, layer_group=0, units='paper', allow_protected=False, **attributes)
 ```
 
 文字を追加する。end省略時は限定した規則で終点を計算する。
 
-対応範囲・拒否条件：有限2次元位置と確認済み保存属性。CadDocumentの位置/半径はunits、JwwDocumentは紙面mm。TEXTの幅/高さ/間隔は紙面mm・角度は度、円弧/傾きはrad。層/群0～15、候補全保存欄の直列化/読戻し一致を追加前検査。未定義色/線種、不正整数欄、保存不能な符号化は追加前拒否。 end省略時は確認済みフォント/alignment、幅欄・flag0等の自動計算条件に限定。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。有限2次元位置と確認済み保存属性。CadDocumentの位置/半径はunits、JwwDocumentは紙面mm。TEXTの幅/高さ/間隔は紙面mm・角度は度、円弧/傾きはrad。層/群0～15、候補全保存欄の直列化/読戻し一致を追加前検査。未定義色/線種、不正整数欄、保存不能な符号化は追加前拒否。 end省略時は確認済みフォント/alignment、幅欄・flag0等の自動計算条件に限定。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L302)。
 
@@ -1072,48 +1072,48 @@ cad.add_text((0, 0), content='ABC', size_x=3, size_y=3)
 ### `CadDocument.add_circle`
 
 ```python
-CadDocument.add_circle(center, radius, *, layer_group=0, units='paper', flatness=1.0, tilt_angle=0.0, **attributes)
+CadDocument.add_circle(center, radius, *, layer_group=0, units='paper', flatness=1.0, tilt_angle=0.0, allow_protected=False, **attributes)
 ```
 
 全周円または楕円を追加する。
 
-対応範囲・拒否条件：有限2次元位置と確認済み保存属性。CadDocumentの位置/半径はunits、JwwDocumentは紙面mm。TEXTの幅/高さ/間隔は紙面mm・角度は度、円弧/傾きはrad。層/群0～15、候補全保存欄の直列化/読戻し一致を追加前検査。未定義色/線種、不正整数欄、保存不能な符号化は追加前拒否。 扁平率は有限正数。全周専用なのでstart_angle/arc_angle/is_full_circleの上書きを拒否。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。有限2次元位置と確認済み保存属性。CadDocumentの位置/半径はunits、JwwDocumentは紙面mm。TEXTの幅/高さ/間隔は紙面mm・角度は度、円弧/傾きはrad。層/群0～15、候補全保存欄の直列化/読戻し一致を追加前検査。未定義色/線種、不正整数欄、保存不能な符号化は追加前拒否。 扁平率は有限正数。全周専用なのでstart_angle/arc_angle/is_full_circleの上書きを拒否。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L344)。
 
 ### `CadDocument.add_point`
 
 ```python
-CadDocument.add_point(position, *, layer_group=0, units='paper', **attributes)
+CadDocument.add_point(position, *, layer_group=0, units='paper', allow_protected=False, **attributes)
 ```
 
 通常点またはコード点の保存モデルを追加する。
 
-対応範囲・拒否条件：有限2次元位置と確認済み保存属性。CadDocumentの位置/半径はunits、JwwDocumentは紙面mm。TEXTの幅/高さ/間隔は紙面mm・角度は度、円弧/傾きはrad。層/群0～15、候補全保存欄の直列化/読戻し一致を追加前検査。未定義色/線種、不正整数欄、保存不能な符号化は追加前拒否。 普通点は角度/倍率が保存されないため非ゼロ拒否。コードはuint32。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。有限2次元位置と確認済み保存属性。CadDocumentの位置/半径はunits、JwwDocumentは紙面mm。TEXTの幅/高さ/間隔は紙面mm・角度は度、円弧/傾きはrad。層/群0～15、候補全保存欄の直列化/読戻し一致を追加前検査。未定義色/線種、不正整数欄、保存不能な符号化は追加前拒否。 普通点は角度/倍率が保存されないため非ゼロ拒否。コードはuint32。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L364)。
 
 ### `CadDocument.add_solid`
 
 ```python
-CadDocument.add_solid(points, *, rgb=None, layer_group=0, units='paper', **attributes)
+CadDocument.add_solid(points, *, rgb=None, layer_group=0, units='paper', allow_protected=False, **attributes)
 ```
 
 4つの保存頂点スロットからソリッドを追加する。
 
-対応範囲・拒否条件：有限2次元頂点4個。外周順1,3,2,4。色1～10、RGBは色10の0～255整数3個のみ。不正組合せを拒否。 作図見本SXF102/104/110/112のstyle1/31・flag0、ネイティブ移動対照の102/104/110/112のstyle1・flag2に限定。新規SXF省略線種は作成見本の31、既存値は変更しない。CadDocumentはpoints/rgb/units引数、JwwDocumentはSolidモデル。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。有限2次元頂点4個。外周順1,3,2,4。色1～10、RGBは色10の0～255整数3個のみ。不正組合せを拒否。 作図見本SXF102/104/110/112のstyle1/31・flag0、ネイティブ移動対照の102/104/110/112のstyle1・flag2に限定。新規SXF省略線種は作成見本の31、既存値は変更しない。CadDocumentはpoints/rgb/units引数、JwwDocumentはSolidモデル。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L376)。
 
 ### `CadDocument.add_circle_solid`
 
 ```python
-CadDocument.add_circle_solid(center, radius, *, solid_mode=100.0, flatness=1.0, tilt_angle=0.0, start_angle=0.0, arc_angle=2 * math.pi, rgb=None, inner_radius=None, layer_group=0, units='paper', **attributes)
+CadDocument.add_circle_solid(center, radius, *, solid_mode=100.0, flatness=1.0, tilt_angle=0.0, start_angle=0.0, arc_angle=2 * math.pi, rgb=None, inner_radius=None, layer_group=0, units='paper', allow_protected=False, **attributes)
 ```
 
 円/楕円の全円・弓形ソリッドを追加する。塗り種別と保存属性を保持する。
 
-対応範囲・拒否条件：標準色ではpen_style101、solid_mode5(弓形)/100(全円)、flag0/2048。有限正半径/扁平率、正の掃引は2π以下、全円は2πと開始角0。位置/半径はpaper/real、角度rad。追加属性はLineモデルと同じcolor/width/layer/group/flagでlinetype指定不可。色1～10、10の場合だけrgb整数0～0xffffffを指定。未観測モード/円周、退化、未知フラグ、不正属性は追加前に拒否。 実測したSXF107全円/104正掃引弓形はflag0/2、114負掃引弓形もflag0/2。SXF楕円は未観測で拒否。inner_radiusを指定するとSXF107・flag0/2・真円全周の円環105（内半径が正かつ外半径未満）。座標/内外半径はunits、回転はrad。円環の非等方変形・楕円/部分円環/未観測色フラグを拒否。円環の内半径は、Jw_cadのDXF出力では失われる。JWW全属性一致と無編集native対照を条件に、この欠落だけ承認済み。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。標準色ではpen_style101、solid_mode5(弓形)/100(全円)、flag0/2048。有限正半径/扁平率、正の掃引は2π以下、全円は2πと開始角0。位置/半径はpaper/real、角度rad。追加属性はLineモデルと同じcolor/width/layer/group/flagでlinetype指定不可。色1～10、10の場合だけrgb整数0～0xffffffを指定。未観測モード/円周、退化、未知フラグ、不正属性は追加前に拒否。 実測したSXF107全円/104正掃引弓形はflag0/2、114負掃引弓形もflag0/2。SXF楕円は未観測で拒否。inner_radiusを指定するとSXF107・flag0/2・真円全周の円環105（内半径が正かつ外半径未満）。座標/内外半径はunits、回転はrad。円環の非等方変形・楕円/部分円環/未観測色フラグを拒否。円環の内半径は、Jw_cadのDXF出力では失われる。JWW全属性一致と無編集native対照を条件に、この欠落だけ承認済み。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L388)。
 
@@ -1124,12 +1124,12 @@ cad.add_circle_solid((0, 0), 3, solid_mode=100., color=7)
 ### `CadDocument.add_arc`
 
 ```python
-CadDocument.add_arc(center, radius, start_angle, arc_angle, *, layer_group=0, units='paper', **attributes)
+CadDocument.add_arc(center, radius, start_angle, arc_angle, *, layer_group=0, units='paper', allow_protected=False, **attributes)
 ```
 
 共有円レコードを使って円弧を追加する。
 
-対応範囲・拒否条件：有限2次元位置と確認済み保存属性。CadDocumentの位置/半径はunits、JwwDocumentは紙面mm。TEXTの幅/高さ/間隔は紙面mm・角度は度、円弧/傾きはrad。層/群0～15、候補全保存欄の直列化/読戻し一致を追加前検査。未定義色/線種、不正整数欄、保存不能な符号化は追加前拒否。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。有限2次元位置と確認済み保存属性。CadDocumentの位置/半径はunits、JwwDocumentは紙面mm。TEXTの幅/高さ/間隔は紙面mm・角度は度、円弧/傾きはrad。層/群0～15、候補全保存欄の直列化/読戻し一致を追加前検査。未定義色/線種、不正整数欄、保存不能な符号化は追加前拒否。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L528)。
 
@@ -1322,36 +1322,36 @@ Dimension(line: Line, text: Text, aux_lines: list=field(default_factory=lambda: 
 ### `CadDocument.delete_entity`
 
 ```python
-CadDocument.delete_entity(index)
+CadDocument.delete_entity(index, *, allow_protected=False)
 ```
 
 指定公開番号の要素1個を削除する。定義は自動削除しない。
 
-対応範囲・拒否条件：公開番号を指定し、不正番号/bool/一括番号重複を拒否。削除は形状変換をしないため未知型も選択自体は可能。空の一括選択は何もしない。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。公開番号を指定し、不正番号/bool/一括番号重複を拒否。削除は形状変換をしないため未知型も選択自体は可能。空の一括選択は何もしない。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L137)。
 
 ### `CadDocument.delete_entities`
 
 ```python
-CadDocument.delete_entities(indices)
+CadDocument.delete_entities(indices, *, allow_protected=False)
 ```
 
 指定公開番号の要素群を一括削除する。定義は自動削除しない。
 
-対応範囲・拒否条件：公開番号を指定し、不正番号/bool/一括番号重複を拒否。削除は形状変換をしないため未知型も選択自体は可能。空の一括選択は何もしない。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。公開番号を指定し、不正番号/bool/一括番号重複を拒否。削除は形状変換をしないため未知型も選択自体は可能。空の一括選択は何もしない。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L143)。
 
 ### `CadDocument.move_entities`
 
 ```python
-CadDocument.move_entities(indices, delta, *, units='paper')
+CadDocument.move_entities(indices, delta, *, units='paper', allow_protected=False)
 ```
 
 選択要素群を全件検証後に一体として平行移動する。
 
-対応範囲・拒否条件：既知9種類。円ソリッドの標準色は101・mode5/100・flag0/2048、SXFはadd_circle_solid記載の観測プロフィールと105真円円環に限定。移動は中心だけ変更し他欄を保持。不正番号/bool/一括重複、未知形状/未観測円ソリッドを拒否。SXFの形0の寸法図形で、補助線・補助点の全部に0でない座標があるもの（Archicadの書き出しをJw_cadで保存し直したものなど）は、Jw_cad 10.03.6と同じく補助も寸法線と同じだけ動かす。一部だけに座標があるものは拒否する（#73）。寸法の値の文字は変えない（Jw_cadは動かすと、その環境の寸法の設定で値を計算し直し、文字の位置・向きも置き直すことがある）。移動量は有限値、unitsはpaper/real。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。既知9種類。円ソリッドの標準色は101・mode5/100・flag0/2048、SXFはadd_circle_solid記載の観測プロフィールと105真円円環に限定。移動は中心だけ変更し他欄を保持。不正番号/bool/一括重複、未知形状/未観測円ソリッドを拒否。SXFの形0の寸法図形で、補助線・補助点の全部に0でない座標があるもの（Archicadの書き出しをJw_cadで保存し直したものなど）は、Jw_cad 10.03.6と同じく補助も寸法線と同じだけ動かす。一部だけに座標があるものは拒否する（#73）。寸法の値の文字は変えない（Jw_cadは動かすと、その環境の寸法の設定で値を計算し直し、文字の位置・向きも置き直すことがある）。移動量は有限値、unitsはpaper/real。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L149)。
 
@@ -1362,24 +1362,24 @@ cad.move_entities([0, 1], (100, 0), units='real')
 ### `CadDocument.move_entity`
 
 ```python
-CadDocument.move_entity(index, delta, *, units='paper')
+CadDocument.move_entity(index, delta, *, units='paper', allow_protected=False)
 ```
 
 要素1個の関連保存座標を一体として平行移動する。
 
-対応範囲・拒否条件：既知9種類。円ソリッドの標準色は101・mode5/100・flag0/2048、SXFはadd_circle_solid記載の観測プロフィールと105真円円環に限定。移動は中心だけ変更し他欄を保持。不正番号/bool/一括重複、未知形状/未観測円ソリッドを拒否。SXFの形0の寸法図形で、補助線・補助点の全部に0でない座標があるもの（Archicadの書き出しをJw_cadで保存し直したものなど）は、Jw_cad 10.03.6と同じく補助も寸法線と同じだけ動かす。一部だけに座標があるものは拒否する（#73）。寸法の値の文字は変えない（Jw_cadは動かすと、その環境の寸法の設定で値を計算し直し、文字の位置・向きも置き直すことがある）。移動量は有限値、unitsはpaper/real。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。既知9種類。円ソリッドの標準色は101・mode5/100・flag0/2048、SXFはadd_circle_solid記載の観測プロフィールと105真円円環に限定。移動は中心だけ変更し他欄を保持。不正番号/bool/一括重複、未知形状/未観測円ソリッドを拒否。SXFの形0の寸法図形で、補助線・補助点の全部に0でない座標があるもの（Archicadの書き出しをJw_cadで保存し直したものなど）は、Jw_cad 10.03.6と同じく補助も寸法線と同じだけ動かす。一部だけに座標があるものは拒否する（#73）。寸法の値の文字は変えない（Jw_cadは動かすと、その環境の寸法の設定で値を計算し直し、文字の位置・向きも置き直すことがある）。移動量は有限値、unitsはpaper/real。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L155)。
 
 ### `CadDocument.set_entity_attributes`
 
 ```python
-CadDocument.set_entity_attributes(index, *, color=None, linetype=None, width=None, layer=None, layer_group=None, preserve='paper')
+CadDocument.set_entity_attributes(index, *, color=None, linetype=None, width=None, layer=None, layer_group=None, preserve='paper', allow_protected=False)
 ```
 
 色・線種・幅・レイヤ・層群を変更し、紙面または実寸の保持を指定する。
 
-対応範囲・拒否条件：補助線・補助点に座標がある寸法図形（SXFの形0）の、群の変更で実寸を保つ縮尺の換算（preserve='real'で縮尺の違う群へ）は拒否する（#73）。Archicadの書き出しをJw_cadで保存し直した寸法図形は、見本で確かめた形（文字種の欄10000など。usage_guide）だけ、群・層の変更で外側の群・層だけを変え、外側の線種0を残す。この形で色・線種・線幅を一緒に変えるものは拒否する（#69）。Archicadの書き出しの設定によっては、寸法は寸法図形にならない。色は標準保存欄0～9/定義済みSXF、RGBソリッドだけ10、線種は標準1～9/定義済みSXF。v700の図面の線・円・弧（図面の直下）は、ランダム線・倍長線の11～19も（#68。ブロックの中・寸法・ソリッド・v600、ひな形への写しは拒否。群の取り込みはsettings_policyの決まりに従う。ハッチは受け付け）。完全一致SXF名も可、未定義/予約/無名未確認欄は拒否。幅0～65535、層/群0～15。円ソリッドの標準色は101・mode5/100・flag0/2048、SXFはadd_circle_solid記載の観測プロフィールと105真円円環に限定。線種欄は原本の101/105から変更不可、RGB保存形式の切替えを拒否。異縮尺realは中心/外半径/円環内半径を換算し他欄を保持。TEXT/POINT/BLOCKの線種、TEXT/DIMENSIONの幅、文字種付き寸法の色変更と下記の形以外の群・層の変更、文字種付き文字/コード点の異縮尺実寸保持を拒否。v700/文字種1/等縮尺/群だけの指定/既知flag0または2/mode0で補助線と点がゼロのプレースホルダー/内包線と文字の所属が元群と一致、に限り外側群のみ変更して内包全属性とflagを保持する限定対応（承認済み計画の実行・全属性/DXF/PDF受入れ済み）。この限定対応では、異縮尺・色/線種/幅/レイヤとの同時変更は拒否し、この形の層の変更も拒否する。文字種1～10の寸法の群・層の変更は、Jw_cadの寸法図形で確かめた形（v700、SXFの形0、外側の印8192か8194（8194はJw_cadで一度移した寸法）、寸法線8192・文字16400・補助0の印、補助線と点の座標がゼロ、中の部品が全部同じ1つの群・層、外側・中の部品・行き先の群が等縮尺）に限り、Jw_cadと同じく外側の群・層だけを変え、中の部品の群・層・印は変えない（Issue #62、VERIFICATION.mdの17）。Jw_cadが移すときに足す印2は書かない（ある印は残す）。外側の印がほかの値の形、補助線・点に座標がある形、中の印が違う形などは拒否。文字種0の寸法は今までどおり中の部品の群・層も変える（Jw_cadは文字種0も外側だけを移すので、図面はJw_cadと違う。表示は同じ。根拠の見本は、文字の欄を書き換えた入力をJw_cadで開いて保存したもので、Jw_cadの画面だけでは作っていない）。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。補助線・補助点に座標がある寸法図形（SXFの形0）の、群の変更で実寸を保つ縮尺の換算（preserve='real'で縮尺の違う群へ）は拒否する（#73）。Archicadの書き出しをJw_cadで保存し直した寸法図形は、見本で確かめた形（文字種の欄10000など。usage_guide）だけ、群・層の変更で外側の群・層だけを変え、外側の線種0を残す。この形で色・線種・線幅を一緒に変えるものは拒否する（#69）。Archicadの書き出しの設定によっては、寸法は寸法図形にならない。色は標準保存欄0～9/定義済みSXF、RGBソリッドだけ10、線種は標準1～9/定義済みSXF。v700の図面の線・円・弧（図面の直下）は、ランダム線・倍長線の11～19も（#68。ブロックの中・寸法・ソリッド・v600、ひな形への写しは拒否。群の取り込みはsettings_policyの決まりに従う。ハッチは受け付け）。完全一致SXF名も可、未定義/予約/無名未確認欄は拒否。幅0～65535、層/群0～15。円ソリッドの標準色は101・mode5/100・flag0/2048、SXFはadd_circle_solid記載の観測プロフィールと105真円円環に限定。線種欄は原本の101/105から変更不可、RGB保存形式の切替えを拒否。異縮尺realは中心/外半径/円環内半径を換算し他欄を保持。TEXT/POINT/BLOCKの線種、TEXT/DIMENSIONの幅、文字種付き寸法の色変更と下記の形以外の群・層の変更、文字種付き文字/コード点の異縮尺実寸保持を拒否。v700/文字種1/等縮尺/群だけの指定/既知flag0または2/mode0で補助線と点がゼロのプレースホルダー/内包線と文字の所属が元群と一致、に限り外側群のみ変更して内包全属性とflagを保持する限定対応（承認済み計画の実行・全属性/DXF/PDF受入れ済み）。この限定対応では、異縮尺・色/線種/幅/レイヤとの同時変更は拒否し、この形の層の変更も拒否する。文字種1～10の寸法の群・層の変更は、Jw_cadの寸法図形で確かめた形（v700、SXFの形0、外側の印8192か8194（8194はJw_cadで一度移した寸法）、寸法線8192・文字16400・補助0の印、補助線と点の座標がゼロ、中の部品が全部同じ1つの群・層、外側・中の部品・行き先の群が等縮尺）に限り、Jw_cadと同じく外側の群・層だけを変え、中の部品の群・層・印は変えない（Issue #62、VERIFICATION.mdの17）。Jw_cadが移すときに足す印2は書かない（ある印は残す）。外側の印がほかの値の形、補助線・点に座標がある形、中の印が違う形などは拒否。文字種0の寸法は今までどおり中の部品の群・層も変える（Jw_cadは文字種0も外側だけを移すので、図面はJw_cadと違う。表示は同じ。根拠の見本は、文字の欄を書き換えた入力をJw_cadで開いて保存したもので、Jw_cadの画面だけでは作っていない）。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L199)。
 
@@ -1390,12 +1390,12 @@ cad.set_entity_attributes(0, layer_group=1, preserve='real')
 ### `CadDocument.set_text`
 
 ```python
-CadDocument.set_text(index: int, content: str, *, recalculate_end: bool=False)
+CadDocument.set_text(index: int, content: str, *, recalculate_end: bool=False, allow_protected=False)
 ```
 
 文字本文を変更する。CadDocumentでは指定時だけ終点も再計算する。
 
-対応範囲・拒否条件：負/bool/範囲外番号、非TEXT/非文字列、保存不能な符号化/不対サロゲートを変更前拒否。終点自動計算は確認済みフォント、alignment1～9、幅欄/flag0のみ。空/制御文字、不正幅/間隔を拒否。候補全保存欄をメモリ往復で検証。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。負/bool/範囲外番号、非TEXT/非文字列、保存不能な符号化/不対サロゲートを変更前拒否。終点自動計算は確認済みフォント、alignment1～9、幅欄/flag0のみ。空/制御文字、不正幅/間隔を拒否。候補全保存欄をメモリ往復で検証。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L222)。
 
@@ -1406,12 +1406,12 @@ cad.set_text(0, '変更文字', recalculate_end=True)
 ### `CadDocument.recalculate_text_endpoint`
 
 ```python
-CadDocument.recalculate_text_endpoint(index: int)
+CadDocument.recalculate_text_endpoint(index: int, *, allow_protected=False)
 ```
 
 始点・本文・属性を保ち、限定した字幅規則でTEXT終点を更新する。
 
-対応範囲・拒否条件：負/bool/範囲外番号、非TEXT/非文字列、保存不能な符号化/不対サロゲートを変更前拒否。終点自動計算は確認済みフォント、alignment1～9、幅欄/flag0のみ。空/制御文字、不正幅/間隔を拒否。候補全保存欄をメモリ往復で検証。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。負/bool/範囲外番号、非TEXT/非文字列、保存不能な符号化/不対サロゲートを変更前拒否。終点自動計算は確認済みフォント、alignment1～9、幅欄/flag0のみ。空/制御文字、不正幅/間隔を拒否。候補全保存欄をメモリ往復で検証。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L240)。
 
@@ -1490,12 +1490,12 @@ CadDocument.set_group_name(layer_group, name)
 ### `CadDocument.set_dimension_text`
 
 ```python
-CadDocument.set_dimension_text(index: int, content: str)
+CadDocument.set_dimension_text(index: int, content: str, *, allow_protected=False)
 ```
 
 寸法内包文字の表示本文だけ変更する。測定値や位置の自動計算はしない。
 
-対応範囲・拒否条件：寸法自動計算/自動関連付けはしない。新規寸法はSXF0、Line/Text、補助線2本/補助点4個の確認済み構造。set_dimension_textは既存DIMENSIONと文字列のみ。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。寸法自動計算/自動関連付けはしない。新規寸法はSXF0、Line/Text、補助線2本/補助点4個の確認済み構造。set_dimension_textは既存DIMENSIONと文字列のみ。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L546)。
 
@@ -1660,12 +1660,12 @@ edit_result.execute_plan_result(plan_path, *, approved_sha256, limit=100, mode='
 ### `CadDocument.transform_entities`
 
 ```python
-CadDocument.transform_entities(indices, **options)
+CadDocument.transform_entities(indices, *, allow_protected=False, **options)
 ```
 
 基準点まわりに縦横倍率→回転→移動を行い、属性と非対象を保持する。
 
-対応範囲・拒否条件：既知9種類の表現可能な変換のみ。円ソリッドは101・モード5/100・フラグ0/2048に限定し、特異変換と未検証の塗りを拒否。空/重複/不正選択、非有限値、ゼロ倍率、文字グリフ反転、制御文字、未観測文字種/flag、文字種付き文字/寸法の拡縮・反転、コード点線形変換、参照/文字のせん断を拒否。変換角度はrad、unitsはpaper/real。剛体回転の対照で確認した文字種2/3/4/5と観測flag、mode0文字種3/flag8192寸法は倍率1の剛体移動/回転に限定対応し、角度以外の文字様式を保持する。mode0の補助欄は、座標が全部0（符号付きゼロを含む）なら保存値を変換せず保持する。補助線・補助点の全部に0でない座標がある寸法図形は（#73。寸法図形の反転は、文字の扱いの決まりで今までどおり拒否する）、Jw_cad 10.03.6と同じく、補助を移動の量（translation。基準点が動いた分）だけ動かし、回転・倍率・反転は当てない。補助の一部だけに座標があるものは拒否する。寸法の値の文字は変えない（Jw_cadは動かすと、その環境の寸法の設定で値を計算し直し、文字の位置・向きも置き直すことがある）。全円の開始角も剛体変換では保持。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。既知9種類の表現可能な変換のみ。円ソリッドは101・モード5/100・フラグ0/2048に限定し、特異変換と未検証の塗りを拒否。空/重複/不正選択、非有限値、ゼロ倍率、文字グリフ反転、制御文字、未観測文字種/flag、文字種付き文字/寸法の拡縮・反転、コード点線形変換、参照/文字のせん断を拒否。変換角度はrad、unitsはpaper/real。剛体回転の対照で確認した文字種2/3/4/5と観測flag、mode0文字種3/flag8192寸法は倍率1の剛体移動/回転に限定対応し、角度以外の文字様式を保持する。mode0の補助欄は、座標が全部0（符号付きゼロを含む）なら保存値を変換せず保持する。補助線・補助点の全部に0でない座標がある寸法図形は（#73。寸法図形の反転は、文字の扱いの決まりで今までどおり拒否する）、Jw_cad 10.03.6と同じく、補助を移動の量（translation。基準点が動いた分）だけ動かし、回転・倍率・反転は当てない。補助の一部だけに座標があるものは拒否する。寸法の値の文字は変えない（Jw_cadは動かすと、その環境の寸法の設定で値を計算し直し、文字の位置・向きも置き直すことがある）。全円の開始角も剛体変換では保持。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L161)。
 
@@ -1674,12 +1674,12 @@ CadDocument.transform_entities(indices, **options)
 ### `CadDocument.copy_entities`
 
 ```python
-CadDocument.copy_entities(indices, delta=(0, 0), *, units='paper')
+CadDocument.copy_entities(indices, delta=(0, 0), *, units='paper', allow_protected=False)
 ```
 
 選択要素の独立コピーを末尾へ追加し、delta分移動する。
 
-対応範囲・拒否条件：既知9種類。円ソリッドの検証済み全円/弓形も対象。空/重複/不正選択、未対応型、非有限移動を拒否。SXFの形0の寸法図形で、補助線・補助点の全部に0でない座標があるもの（Archicadの書き出しをJw_cadで保存し直したものなど）は、Jw_cad 10.03.6と同じく補助も寸法線と同じだけ動かす。一部だけに座標があるものは拒否する（#73）。寸法の値の文字は変えない（Jw_cadは動かすと、その環境の寸法の設定で値を計算し直し、文字の位置・向きも置き直すことがある）。元要素は保持し、定義は複写せず再利用する。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。既知9種類。円ソリッドの検証済み全円/弓形も対象。空/重複/不正選択、未対応型、非有限移動を拒否。SXFの形0の寸法図形で、補助線・補助点の全部に0でない座標があるもの（Archicadの書き出しをJw_cadで保存し直したものなど）は、Jw_cad 10.03.6と同じく補助も寸法線と同じだけ動かす。一部だけに座標があるものは拒否する（#73）。寸法の値の文字は変えない（Jw_cadは動かすと、その環境の寸法の設定で値を計算し直し、文字の位置・向きも置き直すことがある）。元要素は保持し、定義は複写せず再利用する。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L167)。
 
@@ -1690,24 +1690,24 @@ cad.copy_entities([0, 1], (100, 0), units='real')
 ### `CadDocument.align_two_points`
 
 ```python
-CadDocument.align_two_points(indices, source_points, target_points, *, distance_tolerance, angle_tolerance, angle_units='rad', allow_scale=False)
+CadDocument.align_two_points(indices, source_points, target_points, *, distance_tolerance, angle_tolerance, angle_units='rad', allow_scale=False, allow_protected=False)
 ```
 
 実寸2点対から移動・回転を求め、許容値内の場合だけ原子的に適用する。
 
-対応範囲・拒否条件：補助線・補助点に座標がある寸法図形（SXFの形0）は、補助を1点目が動いた分だけ動かし、回転・倍率は当てない（#73）。Jw_cadの「移動」で、基点を1点目、移動先を合わせる先の1点目にして、回転角・倍率を入れた操作と同じ形。距離許容mmと角度許容は必須。angle_units=rad/deg、結果は両単位と基線端部の角度許容変位mm。角度許容は対応点対の向きの差の上限。既定は倍率1、allow_scale=Trueだけ一様倍率補正。実寸専用。重複点・非有限値・許容超過・表現不能要素を拒否。補正有効でも元の距離差の許容判定を省略しない。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。補助線・補助点に座標がある寸法図形（SXFの形0）は、補助を1点目が動いた分だけ動かし、回転・倍率は当てない（#73）。Jw_cadの「移動」で、基点を1点目、移動先を合わせる先の1点目にして、回転角・倍率を入れた操作と同じ形。距離許容mmと角度許容は必須。angle_units=rad/deg、結果は両単位と基線端部の角度許容変位mm。角度許容は対応点対の向きの差の上限。既定は倍率1、allow_scale=Trueだけ一様倍率補正。実寸専用。重複点・非有限値・許容超過・表現不能要素を拒否。補正有効でも元の距離差の許容判定を省略しない。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L172)。
 
 ### `CadDocument.rotate_entities`
 
 ```python
-CadDocument.rotate_entities(indices, angle, **options)
+CadDocument.rotate_entities(indices, angle, *, allow_protected=False, **options)
 ```
 
 基準点まわりに選択要素を回転する。copy=Trueで複写する。
 
-対応範囲・拒否条件：既知9種類の表現可能な変換のみ。円ソリッドは101・モード5/100・フラグ0/2048に限定し、特異変換と未検証の塗りを拒否。空/重複/不正選択、非有限値、ゼロ倍率、文字グリフ反転、制御文字、未観測文字種/flag、文字種付き文字/寸法の拡縮・反転、コード点線形変換、参照/文字のせん断を拒否。変換角度はrad、unitsはpaper/real。剛体回転の対照で確認した文字種2/3/4/5と観測flag、mode0文字種3/flag8192寸法は倍率1の剛体移動/回転に限定対応し、角度以外の文字様式を保持する。mode0の補助欄は、座標が全部0（符号付きゼロを含む）なら保存値を変換せず保持する。補助線・補助点の全部に0でない座標がある寸法図形は（#73。寸法図形の反転は、文字の扱いの決まりで今までどおり拒否する）、Jw_cad 10.03.6と同じく、補助を移動の量（translation。基準点が動いた分）だけ動かし、回転・倍率・反転は当てない。補助の一部だけに座標があるものは拒否する。寸法の値の文字は変えない（Jw_cadは動かすと、その環境の寸法の設定で値を計算し直し、文字の位置・向きも置き直すことがある）。全円の開始角も剛体変換では保持。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。既知9種類の表現可能な変換のみ。円ソリッドは101・モード5/100・フラグ0/2048に限定し、特異変換と未検証の塗りを拒否。空/重複/不正選択、非有限値、ゼロ倍率、文字グリフ反転、制御文字、未観測文字種/flag、文字種付き文字/寸法の拡縮・反転、コード点線形変換、参照/文字のせん断を拒否。変換角度はrad、unitsはpaper/real。剛体回転の対照で確認した文字種2/3/4/5と観測flag、mode0文字種3/flag8192寸法は倍率1の剛体移動/回転に限定対応し、角度以外の文字様式を保持する。mode0の補助欄は、座標が全部0（符号付きゼロを含む）なら保存値を変換せず保持する。補助線・補助点の全部に0でない座標がある寸法図形は（#73。寸法図形の反転は、文字の扱いの決まりで今までどおり拒否する）、Jw_cad 10.03.6と同じく、補助を移動の量（translation。基準点が動いた分）だけ動かし、回転・倍率・反転は当てない。補助の一部だけに座標があるものは拒否する。寸法の値の文字は変えない（Jw_cadは動かすと、その環境の寸法の設定で値を計算し直し、文字の位置・向きも置き直すことがある）。全円の開始角も剛体変換では保持。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L184)。
 
@@ -1720,12 +1720,12 @@ cad.rotate_entities([0, 1], 0.5, copy=True)
 ### `CadDocument.reflect_entities`
 
 ```python
-CadDocument.reflect_entities(indices, **options)
+CadDocument.reflect_entities(indices, *, allow_protected=False, **options)
 ```
 
 axis_pointを通るaxis_angle方向の軸で要素を反転する。
 
-対応範囲・拒否条件：既知9種類の表現可能な変換のみ。円ソリッドは101・モード5/100・フラグ0/2048に限定し、特異変換と未検証の塗りを拒否。空/重複/不正選択、非有限値、ゼロ倍率、文字グリフ反転、制御文字、未観測文字種/flag、文字種付き文字/寸法の拡縮・反転、コード点線形変換、参照/文字のせん断を拒否。変換角度はrad、unitsはpaper/real。剛体回転の対照で確認した文字種2/3/4/5と観測flag、mode0文字種3/flag8192寸法は倍率1の剛体移動/回転に限定対応し、角度以外の文字様式を保持する。mode0の補助欄は、座標が全部0（符号付きゼロを含む）なら保存値を変換せず保持する。補助線・補助点の全部に0でない座標がある寸法図形は（#73。寸法図形の反転は、文字の扱いの決まりで今までどおり拒否する）、Jw_cad 10.03.6と同じく、補助を移動の量（translation。基準点が動いた分）だけ動かし、回転・倍率・反転は当てない。補助の一部だけに座標があるものは拒否する。寸法の値の文字は変えない（Jw_cadは動かすと、その環境の寸法の設定で値を計算し直し、文字の位置・向きも置き直すことがある）。全円の開始角も剛体変換では保持。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。既知9種類の表現可能な変換のみ。円ソリッドは101・モード5/100・フラグ0/2048に限定し、特異変換と未検証の塗りを拒否。空/重複/不正選択、非有限値、ゼロ倍率、文字グリフ反転、制御文字、未観測文字種/flag、文字種付き文字/寸法の拡縮・反転、コード点線形変換、参照/文字のせん断を拒否。変換角度はrad、unitsはpaper/real。剛体回転の対照で確認した文字種2/3/4/5と観測flag、mode0文字種3/flag8192寸法は倍率1の剛体移動/回転に限定対応し、角度以外の文字様式を保持する。mode0の補助欄は、座標が全部0（符号付きゼロを含む）なら保存値を変換せず保持する。補助線・補助点の全部に0でない座標がある寸法図形は（#73。寸法図形の反転は、文字の扱いの決まりで今までどおり拒否する）、Jw_cad 10.03.6と同じく、補助を移動の量（translation。基準点が動いた分）だけ動かし、回転・倍率・反転は当てない。補助の一部だけに座標があるものは拒否する。寸法の値の文字は変えない（Jw_cadは動かすと、その環境の寸法の設定で値を計算し直し、文字の位置・向きも置き直すことがある）。全円の開始角も剛体変換では保持。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L189)。
 
@@ -1734,12 +1734,12 @@ axis_pointを通るaxis_angle方向の軸で要素を反転する。
 ### `CadDocument.scale_entities`
 
 ```python
-CadDocument.scale_entities(indices, scale_x, scale_y=None, **options)
+CadDocument.scale_entities(indices, scale_x, scale_y=None, *, allow_protected=False, **options)
 ```
 
 基準点まわりに拡大縮小する。scale_y省略時は等方倍率。
 
-対応範囲・拒否条件：既知9種類の表現可能な変換のみ。円ソリッドは101・モード5/100・フラグ0/2048に限定し、特異変換と未検証の塗りを拒否。空/重複/不正選択、非有限値、ゼロ倍率、文字グリフ反転、制御文字、未観測文字種/flag、文字種付き文字/寸法の拡縮・反転、コード点線形変換、参照/文字のせん断を拒否。変換角度はrad、unitsはpaper/real。剛体回転の対照で確認した文字種2/3/4/5と観測flag、mode0文字種3/flag8192寸法は倍率1の剛体移動/回転に限定対応し、角度以外の文字様式を保持する。mode0の補助欄は、座標が全部0（符号付きゼロを含む）なら保存値を変換せず保持する。補助線・補助点の全部に0でない座標がある寸法図形は（#73。寸法図形の反転は、文字の扱いの決まりで今までどおり拒否する）、Jw_cad 10.03.6と同じく、補助を移動の量（translation。基準点が動いた分）だけ動かし、回転・倍率・反転は当てない。補助の一部だけに座標があるものは拒否する。寸法の値の文字は変えない（Jw_cadは動かすと、その環境の寸法の設定で値を計算し直し、文字の位置・向きも置き直すことがある）。全円の開始角も剛体変換では保持。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。既知9種類の表現可能な変換のみ。円ソリッドは101・モード5/100・フラグ0/2048に限定し、特異変換と未検証の塗りを拒否。空/重複/不正選択、非有限値、ゼロ倍率、文字グリフ反転、制御文字、未観測文字種/flag、文字種付き文字/寸法の拡縮・反転、コード点線形変換、参照/文字のせん断を拒否。変換角度はrad、unitsはpaper/real。剛体回転の対照で確認した文字種2/3/4/5と観測flag、mode0文字種3/flag8192寸法は倍率1の剛体移動/回転に限定対応し、角度以外の文字様式を保持する。mode0の補助欄は、座標が全部0（符号付きゼロを含む）なら保存値を変換せず保持する。補助線・補助点の全部に0でない座標がある寸法図形は（#73。寸法図形の反転は、文字の扱いの決まりで今までどおり拒否する）、Jw_cad 10.03.6と同じく、補助を移動の量（translation。基準点が動いた分）だけ動かし、回転・倍率・反転は当てない。補助の一部だけに座標があるものは拒否する。寸法の値の文字は変えない（Jw_cadは動かすと、その環境の寸法の設定で値を計算し直し、文字の位置・向きも置き直すことがある）。全円の開始角も剛体変換では保持。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L194)。
 
@@ -1748,12 +1748,12 @@ CadDocument.scale_entities(indices, scale_x, scale_y=None, **options)
 ### `CadDocument.import_group`
 
 ```python
-CadDocument.import_group(path, source_group, target_group, *, sync_scale=False, sync_group_name=True, sync_layer_names=True, block_renames=None, settings_policy='strict')
+CadDocument.import_group(path, source_group, target_group, *, sync_scale=False, sync_group_name=True, sync_layer_names=True, block_renames=None, settings_policy='strict', allow_protected=False)
 ```
 
 別JWWの指定群を依存/全属性検証後に取り込む。
 
-対応範囲・拒否条件：取り込む群の直下のランダム線・倍長線（線種の番号11～19）の線・円・弧は、ほかの線種と同じくsettings_policyの決まりに従って取り込む。新しく作る定義の中の11～19は拒否し、先に前からある同じ定義を使い回すときは子を確かめない（#68）。補助線・補助点に座標がある寸法図形（SXFの形0）を、縮尺の違う群へ座標を換算して取り込むときは拒否する（#73）。同版のみ。取込み元か取込み先が、v600でクラスの版700（今のJw_cadのv6形式）の図面なら、変更前に拒否する（Ver.7.00形式に保存し直せば取り込める）。settings_policyはstrictが既定で全体設定差を拒否。明示destinationだけ同一性比較を外し、先の全体設定生バイト（未確定3バイト含む）を保持、源の要素属性番号は維持し見え方は先に従う。未定義色/線種番号は両方で事前拒否。計画には両設定ハッシュ/差を明記。sync_scale/sync_group_name/sync_layer_namesは独立bool。同名定義は番号以外の全内容一致だけ再利用、明示block_renames可。画像/新規入れ子/優先参照群変更/未知構造は全体拒否。文字種付き寸法はv700/mode0/補助線2点4のゼロ座標/同縮尺だけ。文字種1は根flag0,2で外側群だけ変更。文字種3は実測した属性の組み合わせ（根/線flag8192、文字flag16400/幅67/線種2、MSゴシック有限角（剛体回転の照合を含む）、宣言文字種3のサイズ/色一致、既定の観測ペン/補助属性）だけ、外側と文字の群を変更し、線/補助の群・全flagを保持。元/先の元縮尺が異なる場合はsync_scaleでも拒否。未観測の文字種/フラグ/様式・非ゼロ補助・定義内寸法・保持内包群設定の不一致は拒否。座標は原点位置を保持。文字種1は実図面で照合済み、文字種3はネイティブ21件対照と承認済みAPI1205件取込みのJWW全属性/DXF全数値/PDF受入れ合格。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。取り込む群の直下のランダム線・倍長線（線種の番号11～19）の線・円・弧は、ほかの線種と同じくsettings_policyの決まりに従って取り込む。新しく作る定義の中の11～19は拒否し、先に前からある同じ定義を使い回すときは子を確かめない（#68）。補助線・補助点に座標がある寸法図形（SXFの形0）を、縮尺の違う群へ座標を換算して取り込むときは拒否する（#73）。同版のみ。取込み元か取込み先が、v600でクラスの版700（今のJw_cadのv6形式）の図面なら、変更前に拒否する（Ver.7.00形式に保存し直せば取り込める）。settings_policyはstrictが既定で全体設定差を拒否。明示destinationだけ同一性比較を外し、先の全体設定生バイト（未確定3バイト含む）を保持、源の要素属性番号は維持し見え方は先に従う。未定義色/線種番号は両方で事前拒否。計画には両設定ハッシュ/差を明記。sync_scale/sync_group_name/sync_layer_namesは独立bool。同名定義は番号以外の全内容一致だけ再利用、明示block_renames可。画像/新規入れ子/優先参照群変更/未知構造は全体拒否。文字種付き寸法はv700/mode0/補助線2点4のゼロ座標/同縮尺だけ。文字種1は根flag0,2で外側群だけ変更。文字種3は実測した属性の組み合わせ（根/線flag8192、文字flag16400/幅67/線種2、MSゴシック有限角（剛体回転の照合を含む）、宣言文字種3のサイズ/色一致、既定の観測ペン/補助属性）だけ、外側と文字の群を変更し、線/補助の群・全flagを保持。元/先の元縮尺が異なる場合はsync_scaleでも拒否。未観測の文字種/フラグ/様式・非ゼロ補助・定義内寸法・保持内包群設定の不一致は拒否。座標は原点位置を保持。文字種1は実図面で照合済み、文字種3はネイティブ21件対照と承認済みAPI1205件取込みのJWW全属性/DXF全数値/PDF受入れ合格。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L626)。
 
@@ -1790,12 +1790,12 @@ definition = cad.add_block_definition('記号A', [Line((0, 0), (10, 0))], compou
 ### `CadDocument.place_block`
 
 ```python
-CadDocument.place_block(def_number, position, *, layer_group=0, units='paper', **attributes)
+CadDocument.place_block(def_number, position, *, layer_group=0, units='paper', allow_protected=False, **attributes)
 ```
 
 既存定義への参照を位置・回転・縦横倍率付きで配置する。
 
-対応範囲・拒否条件：位置は指定単位（JwwDocumentは紙面）、回転rad、倍率無次元。不存在番号・不正保存値は両入口で追加前拒否。確認済み参照style0/1/2/3/64/65/66/67は優先等の専用欄で、SXF線種にしない。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。位置は指定単位（JwwDocumentは紙面）、回転rad、倍率無次元。不存在番号・不正保存値は両入口で追加前拒否。確認済み参照style0/1/2/3/64/65/66/67は優先等の専用欄で、SXF線種にしない。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L562)。
 
@@ -1818,12 +1818,12 @@ CadDocument.block_reference_counts()
 ### `CadDocument.replace_entities_with_block`
 
 ```python
-CadDocument.replace_entities_with_block(indices, name, **options)
+CadDocument.replace_entities_with_block(indices, name, *, allow_protected=False, **options)
 ```
 
 選択要素を定義＋参照へ原子的に置換し、同名定義は形状・属性一致時だけ再利用する。
 
-対応範囲・拒否条件：正倍率、基準点/回転、混在属性、優先切替を扱う。空/重複選択、入れ子/制御・せん断文字、未観測bit2組合せ、同名複数定義/形状属性不一致を変更前に拒否。match_toleranceは0～1e-6紙面mm。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。正倍率、基準点/回転、混在属性、優先切替を扱う。空/重複選択、入れ子/制御・せん断文字、未観測bit2組合せ、同名複数定義/形状属性不一致を変更前に拒否。match_toleranceは0～1e-6紙面mm。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L583)。
 
@@ -1848,12 +1848,12 @@ CadDocument.get_block_layer_priority(index: int)
 ### `CadDocument.set_block_layer_priority`
 
 ```python
-CadDocument.set_block_layer_priority(index: int, enabled: bool)
+CadDocument.set_block_layer_priority(index: int, enabled: bool, *, allow_protected=False)
 ```
 
 確認済み参照の優先ビット0x40だけ切り替え、定義と他属性を保持する。
 
-対応範囲・拒否条件：BLOCK・pen_style0/1/2/3/64/65/66/67・幅0・flag0のみ。未知属性は拒否。enabledはbool。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。BLOCK・pen_style0/1/2/3/64/65/66/67・幅0・flag0のみ。未知属性は拒否。enabledはbool。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L600)。
 
@@ -2056,36 +2056,36 @@ CadDocument.embedded_images
 ### `CadDocument.add_image`
 
 ```python
-CadDocument.add_image(path, position, width, *, height=None, angle=0, transparent_color=(255, 255, 255), name=None, layer_group=0, layer=0, units='paper')
+CadDocument.add_image(path, position, width, *, height=None, angle=0, transparent_color=(255, 255, 255), name=None, layer_group=0, layer=0, units='paper', allow_protected=False)
 ```
 
 v700の図面に画像のファイルを同梱して入れる（#57）。画像を指す文字（`^@BM%temp%名前,幅,高さ,0,0,1,角度,R,G,B`）を1つ足して返し、保存のときに画像を末尾の最後に足す。positionは見えている画像の左下（unitsは位置だけに当てる）、幅・高さは紙面mm、角度は度、transparent_colorは透過色の赤・緑・青。
 
-対応範囲・拒否条件：v700だけ（v600・今のJw_cadのv6形式・古い版・rebro_schema0・include_metadata=Trueは拒否）。画像を指す文字に、透過色の欄がない形（名前の後の欄が6個。手元の図面に多い。どのJw_cadが書いた形かは分からない）が1つでもある図面は拒否する（Jw_cad 10.03.6の9個の形と混ざった図面は確かめていないため）。幅は必須（正の数）。高さを省くと画素の縦横の比から決める。数はJw_cadと同じく有効数字6けたで書き、指数の形になる値は拒否。角度は0以上360未満。名前は、Jw_cadの画像同梱の「相対パス」で図面と同じフォルダの画像を入れた形（BMPは`<名前>_bmp.bmp`、ほかは`<名前>.<拡張子>`）で、ファイルの場所は図面に入れない。name=で名前を指定できる（同じ決まりを当てる）。名前はCP932で書ける文字（外字の領域を除く）で、`\ / : * ? " < > | , ^ .`・制御文字・両端の空白は拒否。拡張子は`.bmp .jpg .png .gif .tif`（小文字）だけ。画像は読取りと同じ検査を当て、本体の形がJw_cadの見本で確かめた形でなければ拒否（24ビットのBMPか普通のJPEGに保存し直す案内つき）。形式の終わりの後ろの余りなどの注意（notes）は受け入れる。同じ中身（SHA256）の画像がすでにあれば、新しく入れずにその名前を指す（共有）。同じ名前（大文字小文字を区別しない）で中身が違えば拒否。画像は変換せず元のバイトのまま入れ、EXIFの向き（1以外）・位置の情報（GPSの欄）は計画の結果に注意を出すだけ（値は読まない）。gzipの見出しはJw_cadと同じ値（時刻0・XFL 0・OS 10・名前なし）だが、圧縮の本体はJw_cadと同じバイトにはならない（ほどいた中身は同じ）。トリミング（欄3〜5は0,0,1だけ）と文字の印flagの2は書かない。透過色で透けて表示されることと、印刷での画像の出方は確かめていない（VERIFICATION.mdの16）。import_groupとは一緒に使えない（どちらの順でも拒否）。画像の個数（256枚）と合計の大きさ（512MB）の上限は、入れるときに確かめる。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。v700だけ（v600・今のJw_cadのv6形式・古い版・rebro_schema0・include_metadata=Trueは拒否）。画像を指す文字に、透過色の欄がない形（名前の後の欄が6個。手元の図面に多い。どのJw_cadが書いた形かは分からない）が1つでもある図面は拒否する（Jw_cad 10.03.6の9個の形と混ざった図面は確かめていないため）。幅は必須（正の数）。高さを省くと画素の縦横の比から決める。数はJw_cadと同じく有効数字6けたで書き、指数の形になる値は拒否。角度は0以上360未満。名前は、Jw_cadの画像同梱の「相対パス」で図面と同じフォルダの画像を入れた形（BMPは`<名前>_bmp.bmp`、ほかは`<名前>.<拡張子>`）で、ファイルの場所は図面に入れない。name=で名前を指定できる（同じ決まりを当てる）。名前はCP932で書ける文字（外字の領域を除く）で、`\ / : * ? " < > | , ^ .`・制御文字・両端の空白は拒否。拡張子は`.bmp .jpg .png .gif .tif`（小文字）だけ。画像は読取りと同じ検査を当て、本体の形がJw_cadの見本で確かめた形でなければ拒否（24ビットのBMPか普通のJPEGに保存し直す案内つき）。形式の終わりの後ろの余りなどの注意（notes）は受け入れる。同じ中身（SHA256）の画像がすでにあれば、新しく入れずにその名前を指す（共有）。同じ名前（大文字小文字を区別しない）で中身が違えば拒否。画像は変換せず元のバイトのまま入れ、EXIFの向き（1以外）・位置の情報（GPSの欄）は計画の結果に注意を出すだけ（値は読まない）。gzipの見出しはJw_cadと同じ値（時刻0・XFL 0・OS 10・名前なし）だが、圧縮の本体はJw_cadと同じバイトにはならない（ほどいた中身は同じ）。トリミング（欄3〜5は0,0,1だけ）と文字の印flagの2は書かない。透過色で透けて表示されることと、印刷での画像の出方は確かめていない（VERIFICATION.mdの16）。import_groupとは一緒に使えない（どちらの順でも拒否）。画像の個数（256枚）と合計の大きさ（512MB）の上限は、入れるときに確かめる。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L655)。
 
 ### `CadDocument.delete_image`
 
 ```python
-CadDocument.delete_image(index)
+CadDocument.delete_image(index, *, allow_protected=False)
 ```
 
 画像を指す文字を消す（#57）。保存のとき、どの文字（図面・ブロック定義・寸法の文字）からも指されなくなった画像を末尾から外す（Jw_cadで保存し直したときと同じ）。
 
-対応範囲・拒否条件：v700だけ。同梱の画像を指す`^@BM%temp%`の文字でなければ拒否。欄が9個（Jw_cad 10.03.6）の形と、6個（透過色の欄がない形）を受け付け、ほかの欄の数は拒否する（消すのに使うのは名前だけ。6個の形そのものをJw_cadで消して保存した見本はない）。トリミング済みやflag 2の画像も消せる。delete_entityで画像の文字を消したときは、今までどおり画像を末尾に残す（外すのはdelete_imageだけ）。共有の画像は、delete_imageとdelete_entityの順番によらず、保存のときにどの文字からも指されていなければ外す。原本にもともとあった、どの文字からも指されない画像は残す。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。v700だけ。同梱の画像を指す`^@BM%temp%`の文字でなければ拒否。欄が9個（Jw_cad 10.03.6）の形と、6個（透過色の欄がない形）を受け付け、ほかの欄の数は拒否する（消すのに使うのは名前だけ。6個の形そのものをJw_cadで消して保存した見本はない）。トリミング済みやflag 2の画像も消せる。delete_entityで画像の文字を消したときは、今までどおり画像を末尾に残す（外すのはdelete_imageだけ）。共有の画像は、delete_imageとdelete_entityの順番によらず、保存のときにどの文字からも指されていなければ外す。原本にもともとあった、どの文字からも指されない画像は残す。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L667)。
 
 ### `CadDocument.replace_image`
 
 ```python
-CadDocument.replace_image(index, path, *, name=None, keep_height=False)
+CadDocument.replace_image(index, path, *, name=None, keep_height=False, allow_protected=False)
 ```
 
 画像を入れ替える（#57）。Jw_cadの結果と同じく、元の文字を消して新しい文字を本文の最後に足し、古い画像は指されなくなれば末尾から外し、新しい画像を末尾の最後に足す。位置・幅・角度・透過色・層・線色・グループは元の文字のまま（線種・文字の大きさ・書体は、Jw_cadが画像の文字に書く値）。高さは新しい画像の縦横の比から決め直す（keep_height=Trueなら元の高さ）。
 
-対応範囲・拒否条件：add_imageと同じ名前・画像の検査と、delete_imageと同じ文字の検査。透過色の欄がない形（欄6個）の画像を指す文字が1つでもある図面は拒否。元の画像がトリミング済み（欄3〜5が0,0,1でない）か、文字の印flagが0でなければ拒否。角度が0以上360未満でなければ拒否。
+対応範囲・拒否条件：保護「／」「×」の群・層の要素を変える・足す・消す・その群・層へ移す編集は、allow_protected=Trueのときだけ通す（保護の印は変えない。#146）。add_imageと同じ名前・画像の検査と、delete_imageと同じ文字の検査。透過色の欄がない形（欄6個）の画像を指す文字が1つでもある図面は拒否。元の画像がトリミング済み（欄3〜5が0,0,1でない）か、文字の印flagが0でなければ拒否。角度が0以上360未満でなければ拒否。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L672)。
 
