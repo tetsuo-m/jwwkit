@@ -733,13 +733,19 @@ class JwcadSampleTests151s4(unittest.TestCase):
         d5, w0 = CadDocument.open(FIXTURES / 'd5.jww'), self.open()
         self.assertEqual([(e.entity_type, dict(e.attributes), dict(e.geometry)) for e in w0.entities],
                          [(e.entity_type, dict(e.attributes), dict(e.geometry)) for e in d5.entities])
+        self.assertEqual(len(w0.entities), 81)
 
-    def compare(self, cad, sample, skip=lambda e: False):
+    def compare(self, cad, sample, group, skip=lambda e: False):
+        self.assertEqual(cad.get_group_scale(group), sample.get_group_scale(group))
         ours = [e for e in cad.entities if not skip(e)]
         theirs = [e for e in sample.entities if not skip(e)]
         self.assertEqual(len(ours), len(theirs))
         for o, t in zip(ours, theirs):
             self.assertEqual((o.entity_type, dict(o.attributes)), (t.entity_type, dict(t.attributes)))
+            self.assertEqual(set(o.geometry), set(t.geometry))
+            if o.attributes['layer_group'] != group:
+                self.assertEqual(dict(o.geometry), dict(t.geometry))  # 変えていない群は、最後の桁まで同じ
+                continue
             for key, value in t.geometry.items():
                 if o.entity_type == 'TEXT' and isinstance(value, float):
                     self.assertAlmostEqual(o.geometry[key], value, delta=self.TOLERANCE, msg=key)
@@ -757,8 +763,10 @@ class JwcadSampleTests151s4(unittest.TestCase):
                 cad.entities = tuple(e for e in cad.entities if not temporary(e))
                 cad.set_group_scale(7, scale, keep_real_size=True)
                 sample = self.open(name)
-                self.assertEqual(cad.get_group_scale(7), sample.get_group_scale(7))
-                self.compare(cad, sample, skip=temporary)
+                self.compare(cad, sample, 7, skip=temporary)
+                # Jw_cad は仮点を動かさなかった（決まりにはしていない。151-s5 で確かめる）。
+                self.assertEqual([dict(e.geometry) for e in sample.entities if temporary(e)],
+                                 [dict(e.geometry) for e in self.open().entities if temporary(e)])
                 flat = [e for e in sample.entities if e.attributes['layer_group'] == 7 and e.entity_type in ('ARC', 'CIRCLE')]
                 self.assertEqual(sorted(e.geometry['flatness'] for e in flat), [0.5, 0.6])
 
@@ -767,7 +775,7 @@ class JwcadSampleTests151s4(unittest.TestCase):
             with self.subTest(name=name):
                 cad = self.open()
                 cad.set_group_scale(group, 30, keep_real_size=True, scale_text_size=True, **options)
-                self.compare(cad, self.open(name))
+                self.compare(cad, self.open(name), group)
 
     def test_jwcad_normalized_angles_above_180(self):
         sample = self.open('s4-x3n30')
@@ -780,11 +788,29 @@ class JwcadSampleTests151s4(unittest.TestCase):
         for group, words in ((5, '寸法図形'), (7, '仮点')):
             with self.subTest(group=group):
                 cad = self.open()
-                entities = cad.entities
+                entities, header = cad.entities, json.dumps(cad.header, default=str)
                 with self.assertRaises(ValueError) as caught:
                     cad.set_group_scale(group, 100, keep_real_size=True)
                 self.assertIn(words, str(caught.exception))
                 self.assertIs(cad.entities, entities)
+                self.assertEqual(json.dumps(cad.header, default=str), header)
+
+    def test_jwcad_dimension_observations(self):
+        # 拒否のままにした寸法図形の、見本で見えたこと（決まりにはしていない。151-s5 で確かめる）。
+        w0 = [e for e in self.open().entities if e.entity_type == 'DIMENSION'][0].geometry
+        for name, scale, text_size in (('s4-k5', 100, False), ('s4-k5n30', 30, False), ('s4-k5xn30', 30, True)):
+            with self.subTest(name=name):
+                f = 50 / scale
+                d = [e for e in self.open(name).entities if e.entity_type == 'DIMENSION'][0].geometry
+                for key in ('start_x', 'start_y', 'end_x', 'end_y'):
+                    self.assertAlmostEqual(d['line'][key], w0['line'][key] * f, delta=self.TOLERANCE)
+                text, line = d['text'], d['line']
+                self.assertEqual(text['content'], w0['text']['content'])
+                self.assertAlmostEqual(text['start_y'] - line['start_y'], w0['text']['start_y'] - w0['line']['start_y'],
+                                       delta=self.TOLERANCE)  # 文字は、寸法線から元と同じ紙面の間あき
+                self.assertAlmostEqual((text['start_x'] + text['end_x']) / 2, (line['start_x'] + line['end_x']) / 2,
+                                       delta=self.TOLERANCE)  # 横は寸法線のまん中
+                self.assertAlmostEqual(text['size_x'], w0['text']['size_x'] * (f if text_size else 1), delta=self.TOLERANCE)
 
 
 if __name__ == '__main__':
