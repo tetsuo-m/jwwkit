@@ -23,7 +23,8 @@ Jw_cad 10.03.6 の見本（1/50 から 1/100・1/30・1/20）で確かめた決�
   そのまま、沿った成分は文字サイズ変更のときだけ f 倍にして、換算した寸法線のまん中から置き直す。角度と文字列は変えない。
   文字サイズ変更のときは、大きさと字間も f 倍にし、文字種を 0 にする。Jw_cad と最後の桁が違うことがある
   （位置は最大 1e-13、角度は最大 4e-13 度ほど）。寸法の外の補助の線・点は、ふつうの線・点として f 倍になる。
-  SXF の印があるもの、中の補助の欄が 0 でないもの、値の文字が画像・@ の字形・文字種 0〜10 のほか・始点と終点が同じものは拒否する。
+  SXF の印があるもの、中の補助の欄が 0 でないもの、値の文字がふつうの文字なら拒否する形のもの、値の文字の角度が
+  寸法線の向き（逆向きも含む）と合わないもの、寸法線の長さが 0 のものは拒否する。
 - 仮点（#151、151-s4・151-s5）：動かさない。点マーカサイズ変更のときは、見本で確かめていないので、仮点のある群を拒否する。
 確かめていない形（角度のある縦書き、画像など）が群に 1 つでもあれば、何も変えずに拒否する。
 群か、その中の層に保護（「／」「×」）があるときも拒否する。
@@ -137,11 +138,15 @@ def dimension_refusal(record):
         return 'SXF の印のある寸法図形'
     if not all(zero_record(item) for item in (*record['aux_lines'], *record['aux_points'])):
         return '中の補助の欄が 0 でない寸法図形'
-    text = record['text']
-    if (text['content'].startswith('^@') or text['font_name'].startswith('@')
-            or type(text['text_type']) is not int or not 0 <= text['text_type'] <= 10
-            or (text['start_x'], text['start_y']) == (text['end_x'], text['end_y'])):
-        return '値の文字が見本と違う形の寸法図形（画像・@ の字形・文字種 0〜10 のほか・始点と終点が同じ）'
+    text, line = record['text'], record['line']
+    if text_refusal(text):
+        # ふつうの文字と同じ確かめ（画像・印・@ の字形・縦書き・使える字・文字種・角度の範囲と向き・始点と終点が同じ）。
+        return '値の文字が見本と違う形の寸法図形（ふつうの文字なら拒否する形）'
+    direction = math.degrees(math.atan2(line['end_y'] - line['start_y'], line['end_x'] - line['start_x']))
+    if (line['start_x'], line['start_y']) == (line['end_x'], line['end_y']) or not abs(
+            (direction - text['angle'] + 90) % 180 - 90) <= 1e-6:
+        # 見本の値の文字は、どれも寸法線と同じ向き（または逆向き）だった。
+        return '値の文字の角度が寸法線の向きと合わない寸法図形'
     return None
 
 

@@ -241,7 +241,15 @@ class JwcadSampleTests(unittest.TestCase):
                                 (dict(aux_points=[aux_point, *dimension['aux_points'][1:]]), '中の補助の欄が 0 でない寸法図形'),
                                 (dict(text={**dimension['text'], 'content': '^@BMa.bmp'}), '値の文字が見本と違う形の寸法図形'),
                                 (dict(text={**dimension['text'], 'font_name': '@ＭＳ ゴシック'}), '値の文字が見本と違う形の寸法図形'),
-                                (dict(text={**dimension['text'], 'text_type': 11}), '値の文字が見本と違う形の寸法図形')]:
+                                (dict(text={**dimension['text'], 'text_type': 11}), '値の文字が見本と違う形の寸法図形'),
+                                (dict(text={**dimension['text'], 'end_x': dimension['text']['start_x'],
+                                            'end_y': dimension['text']['start_y']}), '値の文字が見本と違う形の寸法図形'),
+                                (dict(text={**dimension['text'], 'base': {**dimension['text']['base'], 'flag': 1}}),
+                                 '値の文字が見本と違う形の寸法図形'),
+                                (dict(text={**dimension['text'], 'angle': float('nan')}), '値の文字が見本と違う形の寸法図形'),
+                                (dict(text={**dimension['text'], 'content': 'A\nB'}), '値の文字が見本と違う形の寸法図形'),
+                                (dict(line={**dimension['line'], 'end_y': dimension['line']['end_y'] + 10}),
+                                 '値の文字の角度が寸法線の向きと合わない寸法図形')]:
             with self.subTest(words=words, geometry=list(geometry)):
                 self.assertRefused(*self.changed('DIMENSION', **geometry), words)
         for geometry, words in [(dict(content='^@BMa.bmp'), '^@ で始まる文字'),
