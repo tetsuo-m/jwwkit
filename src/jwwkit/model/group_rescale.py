@@ -7,6 +7,7 @@ Jw_cad 10.03.6 の見本（1/50 から 1/100・1/30・1/20）で確かめた決�
 - 点マーカー（点の scale）：scale_point_markers=True のときだけ f を掛ける（画面の「点マーカサイズ変更」）。
 - 文字サイズ変更（scale_text_size=True、画面の「文字サイズ変更」）：文字の始点・終点・幅・高さ・字間に f を掛け、
   文字種を 0 にする。角度のある文字は、角度を換算した後の始点から終点への向きで計算し直す（#151、151-s3）。
+  中に文字を持つブロック（入れ子の中も含む）を置いたものがある群は、文字サイズ変更のときだけ拒否する（見本で確かめていない）。
   Jw_cad と最後の桁が違うことがある（151-s3 の 1/30 で、位置は最大 6e-14、大きさは最大 3e-14 ほど、角度は最大 2e-13 度ほど）。
 - 文字（角度 0）：大きさ・文字種・字間は変えず、文字の中心（横は始点と終点のまん中、縦は始点から高さの半分）に
   f を掛けた所へ動かす。半角のかなを含む文字も同じ（#151、151-s1b）。
@@ -119,6 +120,22 @@ def definition_refusal(definition, definitions, seen=(), known=None):
     return refused
 
 
+def definition_has_text(definition, definitions, seen=()):
+    """ブロックの定義が、中に（入れ子の中も含めて）文字を持つか。定義のないものと、たどり直しは持つとみなす。"""
+    if definition is None or definition.number in seen:
+        return True
+    for child in definition.entities:
+        if child.entity_type == 'TEXT':
+            return True
+        if child.entity_type == 'BLOCK' and definition_has_text(definitions.get(child.geometry['def_number']), definitions,
+                                                                (*seen, definition.number)):
+            return True
+    return False
+
+
+TEXT_SIZE_BLOCK = '文字サイズ変更で、中に文字を持つブロック（見本で確かめていない）'
+
+
 def refusal(record, definitions, known=None):
     """確かめていない形なら、その理由を返す。受け付ける形なら None。"""
     kind = record['type']
@@ -216,6 +233,10 @@ def rescale_group(document, index, old_scale, new_scale, scale_point_markers, sc
     for i in targets:
         record = entity_record(entities[i])
         reason = refusal(record, definitions, known)
+        if not reason and scale_text_size and record['type'] == 'BLOCK' and definition_has_text(
+                definitions.get(record['def_number']), definitions):
+            # Jw_cad が文字サイズ変更で定義の中の文字を変えるかは、まだ見本で確かめていない（#151、指揮役の指示）。
+            reason = TEXT_SIZE_BLOCK
         if reason:
             found[reason] = found.get(reason, 0) + 1
         records[i] = record

@@ -667,6 +667,38 @@ class JwcadSampleTests151s3(unittest.TestCase):
                         self.assertEqual((after['text_type'], after['size_x'], after['size_y'], after['spacing']),
                                          (before['text_type'], before['size_x'], before['size_y'], before['spacing']))
 
+    def test_text_size_refuses_blocks_with_text(self):
+        # 文字サイズ変更で、Jw_cad が定義の中の文字を変えるかは確かめていない。中に文字を持つブロックがある群は拒否する。
+        cad = CadDocument.open(FIXTURES / 'v0.jww')
+        entities, header = cad.entities, json.dumps(cad.header, default=str)
+        with self.assertRaises(ValueError) as caught:
+            cad.set_group_scale(4, 100, keep_real_size=True, scale_text_size=True)
+        self.assertIn(group_rescale.TEXT_SIZE_BLOCK + ' 3 個', str(caught.exception))
+        self.assertIs(cad.entities, entities)
+        self.assertEqual(json.dumps(cad.header, default=str), header)
+        cad.set_group_scale(4, 100, keep_real_size=True)  # チェックなしなら、今までどおり受け付ける
+        self.assertEqual(cad.get_group_scale(4), 100)
+
+    def test_text_size_refuses_text_inside_nested_block(self):
+        cad = CadDocument.open(FIXTURES / 'v0.jww')
+        numbers = {d.number: d for d in cad.block_definitions}
+        with_text = [n for n, d in numbers.items() if [c.entity_type for c in d.entities] == ['TEXT']][0]
+        outer = [d for d in cad.block_definitions if any(c.entity_type == 'BLOCK' for c in d.entities)][0]
+        children = [replace(c, geometry={**c.geometry, 'def_number': with_text}) if c.entity_type == 'BLOCK' else c
+                    for c in outer.entities]
+        cad.block_definitions = tuple(replace(d, entities=tuple(children)) if d is outer else d for d in cad.block_definitions)
+        keep = [e for e in cad.entities if not (e.entity_type == 'BLOCK' and e.attributes['layer_group'] == 4
+                                                and e.geometry['def_number'] != outer.number)]
+        cad.entities = tuple(keep)
+        with self.assertRaises(ValueError) as caught:
+            cad.set_group_scale(4, 100, keep_real_size=True, scale_text_size=True)
+        self.assertIn(group_rescale.TEXT_SIZE_BLOCK + ' 1 個', str(caught.exception))
+
+    def test_text_size_accepts_blocks_without_text(self):
+        cad = CadDocument.open(FIXTURES / 's3-w0.jww')
+        cad.set_group_scale(4, 100, keep_real_size=True, scale_text_size=True)
+        self.assertEqual(cad.get_group_scale(4), 100)
+
     def test_scale_text_size_needs_keep_real_size(self):
         cad = CadDocument.open(FIXTURES / 's3-w0.jww')
         with self.assertRaises(ValueError):
