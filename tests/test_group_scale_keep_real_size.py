@@ -648,6 +648,8 @@ class JwcadSampleTests151s3(unittest.TestCase):
         self.assertEqual(len(texts), 43)
         self.assertEqual({e.geometry['angle'] for e in texts}, {0.0, 30.0, 90.0})
         self.assertIn((32, 90.0), {(e.attributes['flag'], e.geometry['angle']) for e in texts})
+        pairs = {(e.attributes['flag'], e.geometry['angle']) for e in texts}
+        self.assertLessEqual({(17424, 0.0), (17424, 30.0), (18448, 0.0), (18448, 30.0), (32, 0.0)}, pairs)
 
     def test_text_size_changes_only_with_the_check(self):
         w0 = CadDocument.open(FIXTURES / 's3-w0.jww')
