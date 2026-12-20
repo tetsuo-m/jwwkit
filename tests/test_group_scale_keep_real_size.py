@@ -247,6 +247,8 @@ class JwcadSampleTests(unittest.TestCase):
                                 (dict(text={**dimension['text'], 'base': {**dimension['text']['base'], 'flag': 1}}),
                                  '値の文字が見本と違う形の寸法図形'),
                                 (dict(text={**dimension['text'], 'angle': float('nan')}), '値の文字が見本と違う形の寸法図形'),
+                                (dict(text={**dimension['text'], 'base': {**dimension['text']['base'], 'flag': 32}}),
+                                 '値の文字が見本と違う形の寸法図形'),
                                 (dict(text={**dimension['text'], 'content': 'A\nB'}), '値の文字が見本と違う形の寸法図形'),
                                 (dict(line={**dimension['line'], 'end_y': dimension['line']['end_y'] + 10}),
                                  '値の文字の角度が寸法線の向きと合わない寸法図形')]:
