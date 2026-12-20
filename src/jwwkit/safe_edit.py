@@ -488,7 +488,7 @@ def _keep_real_size_change(plan,before,row):
     if old['type']!=new['type'] or old['attributes']!=new['attributes'] or old['attributes']['layer_group']!=g:return False
     factor=group_row['before']['scale']/scale_value(kw['scale'])
     record=dict(old['geometry_paper_mm'],type=old['type'],base=old['attributes'])
-    expected=rescaled(record,factor,kw.get('scale_point_markers') is True);del expected['type'],expected['base']
+    expected=rescaled(record,factor,kw.get('scale_point_markers') is True,kw.get('scale_text_size') is True);del expected['type'],expected['base']
     return _json(expected)==new['geometry_paper_mm']
 
 def execute_plan(plan_path,*,approved_sha256):

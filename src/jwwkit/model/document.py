@@ -252,22 +252,25 @@ class CadDocument:
         return scale_value(self.header['layer_groups'][group_index(layer_group)]['scale'])
 
     def set_group_scale(self, layer_group: int, scale: float, *, keep_real_size: bool = False,
-                        scale_point_markers: bool = False) -> None:
+                        scale_point_markers: bool = False, scale_text_size: bool = False) -> None:
         """縮尺分母を設定する。
 
         既定（keep_real_size=False）は、Jw_cad の「図寸固定」と同じで、既存要素の紙面位置は変えず、実寸は変わる。
         keep_real_size=True は「実寸固定」と同じで、その群の要素の紙面の値に「元の分母 / 新しい分母」を掛け、
         実寸を保つ（#142）。scale_point_markers=True は画面の「点マーカサイズ変更」のチェックにあたり、
-        keep_real_size=True のときだけ使える。文字の大きさは変えない（「文字サイズ変更」は未対応）。
+        keep_real_size=True のときだけ使える。scale_text_size=True は「文字サイズ変更」のチェックにあたり、文字の大きさ・字間も
+        換算して文字種を 0 にする（keep_real_size=True のときだけ使える。#151）。既定では文字の大きさは変えない。
         寸法図形・角度のある文字・画像・だ円の弧など、見本で確かめていない要素が群にあれば、何も変えずに拒否する。
         新しい縮尺が今の縮尺と同じときは、要素を変えない（拒否もしない）。
         """
         self._require_editable()
         from jwwkit.writer.header import group_index, scale_value, scale_offsets
-        if type(keep_real_size) is not bool or type(scale_point_markers) is not bool:
-            raise TypeError('keep_real_size と scale_point_markers は True か False で指定してください')
+        if any(type(v) is not bool for v in (keep_real_size, scale_point_markers, scale_text_size)):
+            raise TypeError('keep_real_size・scale_point_markers・scale_text_size は True か False で指定してください')
         if scale_point_markers and not keep_real_size:
             raise ValueError('scale_point_markers=True は、keep_real_size=True のときだけ使えます')
+        if scale_text_size and not keep_real_size:
+            raise ValueError('scale_text_size=True は、keep_real_size=True のときだけ使えます')
         index = group_index(layer_group)
         value = scale_value(scale)
         scale_offsets(self._source_bytes, self._source_header['layer_groups'])
@@ -275,7 +278,7 @@ class CadDocument:
             # 同じ縮尺のときは要素に触らない（文字の中心の計算で、最後の桁が変わらないように）
             from jwwkit.model.group_rescale import rescale_group
             self.entities = rescale_group(self, index, scale_value(self.header['layer_groups'][index]['scale']), value,
-                                          scale_point_markers)
+                                          scale_point_markers, scale_text_size)
         self.header['layer_groups'][index]['scale'] = value
         self._group_scale_edits[index] = value
 

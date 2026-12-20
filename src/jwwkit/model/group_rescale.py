@@ -5,6 +5,9 @@ Jw_cad 10.03.6 の見本（1/50 から 1/100・1/30・1/20）で確かめた決�
 - 線・円・だ円・円弧・点・ソリッド・円のソリッド・ハッチの線：位置と半径に f を掛ける。
 - ブロックを置いたもの：置いた位置と、その倍率に f を掛ける。ブロックの定義は変えない。
 - 点マーカー（点の scale）：scale_point_markers=True のときだけ f を掛ける（画面の「点マーカサイズ変更」）。
+- 文字サイズ変更（scale_text_size=True、画面の「文字サイズ変更」）：文字の始点・終点・幅・高さ・字間に f を掛け、
+  文字種を 0 にする。角度のある文字は、角度を換算した後の始点から終点への向きで計算し直す（#151、151-s3）。
+  Jw_cad と最後の桁が違うことがある（151-s3 の 1/30 で、位置は最大 6e-14、大きさは最大 3e-14 ほど、角度は最大 1e-13 度ほど）。
 - 文字（角度 0）：大きさ・文字種・字間は変えず、文字の中心（横は始点と終点のまん中、縦は始点から高さの半分）に
   f を掛けた所へ動かす。半角のかなを含む文字も同じ（#151、151-s1b）。
 - 縦書きの文字（要素の印 flag の 32 の位。角度 0 と、印 32 のちょうど 90°）：高さの代わりに幅 size_x を使って、同じように動かす（#151）。
@@ -34,9 +37,9 @@ POINT_KEYS = {
 # 見本（b0、151-s1b）で確かめたブロックの定義の中身の種類。
 DEFINITION_TYPES = frozenset(('LINE', 'ARC', 'CIRCLE', 'SOLID', 'TEXT', 'POINT', 'BLOCK'))
 VERTICAL_FLAG = 32
-# 見本で確かめた文字の要素の印（#151。151-s1b の 0・32 と、151-s2 の合成の図面で確かめた値）。
+# 見本で確かめた文字の要素の印（#151。151-s1b の 0・32 と、151-s2・151-s3 の合成の図面で確かめた値）。
 # どの操作で付く印かは確かめていない。Jw_cad が縮尺の変更でその印の文字をどう動かすかだけを確かめた。
-TEXT_FLAGS = frozenset((0, VERTICAL_FLAG, 2, 34, 2048, 2050, 2080, 16384, 16386, 16400, 16402, 16432))
+TEXT_FLAGS = frozenset((0, VERTICAL_FLAG, 2, 34, 2048, 2050, 2080, 16384, 16386, 16400, 16402, 16432, 17424, 18448))
 
 
 def half_width_kana(character):
@@ -138,11 +141,19 @@ def refusal(record, definitions, known=None):
     return None
 
 
-def rescaled(record, factor, scale_point_markers):
+def rescaled(record, factor, scale_point_markers, scale_text_size=False):
     """換算した写しを返す（受け取った記録は変えない）。"""
     record = copy.deepcopy(record)
     kind = record['type']
-    if kind == 'TEXT' and record['angle'] != 0:
+    if kind == 'TEXT' and scale_text_size:
+        # 文字サイズ変更：枠ごと f 倍する（151-s3。中心を f 倍して、f 倍した枠を戻すのと同じ）。
+        for key in ('start_x', 'start_y', 'end_x', 'end_y', 'size_x', 'size_y', 'spacing'):
+            record[key] *= factor
+        record['text_type'] = 0
+        if record['angle'] != 0:
+            record['angle'] = math.degrees(math.atan2(record['end_y'] - record['start_y'],
+                                                      record['end_x'] - record['start_x']))
+    elif kind == 'TEXT' and record['angle'] != 0:
         # 回転した枠の中心を f 倍し、そこから枠を戻す。151-s1b で、ほかの順より多く最後の桁まで合った順。
         dx, dy = record['end_x'] - record['start_x'], record['end_y'] - record['start_y']
         length = math.hypot(dx, dy)
@@ -187,7 +198,7 @@ def refuse(index, listed):
                      f'何も変えませんでした：{listed}。Jw_cad で変えるか、keep_real_size=False（図寸固定）を使ってください')
 
 
-def rescale_group(document, index, old_scale, new_scale, scale_point_markers):
+def rescale_group(document, index, old_scale, new_scale, scale_point_markers, scale_text_size=False):
     """群 index の要素を、実寸を保つように換算した並びを返す（文書はまだ変えない）。"""
     from .editing import checked
     group = document.header['layer_groups'][index]
@@ -212,7 +223,7 @@ def rescale_group(document, index, old_scale, new_scale, scale_point_markers):
         refuse(index, '、'.join(f'{reason} {count} 個' for reason, count in found.items()))
     for i in targets:
         try:
-            entities[i] = checked(document, entities[i], rescaled(records[i], factor, scale_point_markers))
+            entities[i] = checked(document, entities[i], rescaled(records[i], factor, scale_point_markers, scale_text_size))
         except ValueError as exc:
             raise ValueError(f'keep_real_size: 換算した要素が、jwwkit の要素の確かめを通りませんでした（群 {index:X}、'
                              f'要素番号 {i}）。何も変えませんでした：{exc}') from exc
