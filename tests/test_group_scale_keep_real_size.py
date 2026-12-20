@@ -247,7 +247,7 @@ class JwcadSampleTests(unittest.TestCase):
         self.assertRefused(*self.changed('CIRCLE_SOLID', flatness=0.5), '円のソリッド')
 
     def test_refuses_block_whose_definition_holds_unverified_kinds(self):
-        for kind, geometry in (('DIMENSION', {}), ('CIRCLE_SOLID', {}), ('CIRCLE', {'flatness': 0.5}),
+        for kind, geometry in (('DIMENSION', {}), ('CIRCLE_SOLID', {}), ('CIRCLE', {'flatness': 0.5}), ('ARC', {'flatness': 0.5}),
                                ('POINT', {'is_temporary': True})):
             with self.subTest(kind=kind):
                 cad = self.open()
@@ -667,6 +667,18 @@ class JwcadSampleTests151s3(unittest.TestCase):
         definitions = [(d.number, [dict(e.geometry) for e in d.entities]) for d in cad.block_definitions]
         cad.set_group_scale(4, 100, keep_real_size=True, scale_text_size=True)
         self.assertEqual(cad.get_group_scale(4), 100)
+        self.assertEqual([(d.number, [dict(e.geometry) for e in d.entities]) for d in cad.block_definitions], definitions)
+
+    def test_text_size_keeps_nested_block_definitions_with_text(self):
+        cad = CadDocument.open(FIXTURES / 'v0.jww')
+        numbers = {d.number: d for d in cad.block_definitions}
+        with_text = [n for n, d in numbers.items() if [c.entity_type for c in d.entities] == ['TEXT']][0]
+        outer = [d for d in cad.block_definitions if any(c.entity_type == 'BLOCK' for c in d.entities)][0]
+        children = [replace(c, geometry={**c.geometry, 'def_number': with_text}) if c.entity_type == 'BLOCK' else c
+                    for c in outer.entities]
+        cad.block_definitions = tuple(replace(d, entities=tuple(children)) if d is outer else d for d in cad.block_definitions)
+        definitions = [(d.number, [dict(e.geometry) for e in d.entities]) for d in cad.block_definitions]
+        cad.set_group_scale(4, 100, keep_real_size=True, scale_text_size=True)
         self.assertEqual([(d.number, [dict(e.geometry) for e in d.entities]) for d in cad.block_definitions], definitions)
 
     def test_text_size_accepts_blocks_without_text(self):
