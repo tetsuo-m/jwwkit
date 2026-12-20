@@ -18,7 +18,17 @@ Jw_cad 10.03.6 の見本（1/50 から 1/100・1/30・1/20）で確かめた決�
   （151-s1b で位置は最大 3e-14 ほど、角度も最後の桁）。
 - ブロックの定義の中身は、線・円弧・円（だ円でないもの）・ソリッド・文字・点（仮点でないもの）・入れ子のブロック
   （中身も同じ範囲）を受け付ける（#151、151-s1b）。
-確かめていない形（寸法図形、仮点、角度のある縦書き、画像など）が群に 1 つでもあれば、何も変えずに拒否する。
+- 寸法図形（#151、151-s4・151-s5。横・縦・30° の斜め・値が下側・補助線の長さが違うもの）：寸法線の端に f を掛ける。
+  値の文字は、寸法線のまん中からの位置を、文字の向きに沿った成分と直角な成分に分け、直角な成分（寸法線との間あき）は
+  そのまま、沿った成分は文字サイズ変更のときだけ f 倍にして、換算した寸法線のまん中から置き直す。角度と文字列は変えない。
+  文字サイズ変更のときは、大きさと字間も f 倍にし、文字種を 0 にする。Jw_cad と最後の桁が違うことがある
+  （位置は最大 1e-13、角度は最大 4e-13 度ほど）。寸法の外の補助の線・点は、ふつうの線・点として f 倍になる。
+  SXF の印があるもの、中の補助の欄が 0 でないもの、値の文字がふつうの文字なら拒否する形か縦書きか要素の印が 16400 の
+  ほかのもの、値の文字の角度が寸法線の向き（逆向きも含む）と合わないものか -180° より大きく 180° 以下のほかのもの、
+  値の文字の中心が寸法線のまん中からずれたもの（文字の向きに沿って 1e-6 より大きく）、寸法線の長さが 0 のもの、
+  文字サイズ変更のときに値の文字の字間が 0 でないもの（見本の字間は 0 だけ）は拒否する。
+- 仮点（#151、151-s4・151-s5）：動かさない。点マーカサイズ変更のときは、見本で確かめていないので、仮点のある群を拒否する。
+確かめていない形（角度のある縦書き、画像など）が群に 1 つでもあれば、何も変えずに拒否する。
 群か、その中の層に保護（「／」「×」）があるときも拒否する。
 """
 import copy
@@ -41,6 +51,8 @@ DEFINITION_TYPES = frozenset(('LINE', 'ARC', 'CIRCLE', 'SOLID', 'TEXT', 'POINT',
 VERTICAL_FLAG = 32
 # 見本で確かめた文字の要素の印（#151。151-s1b の 0・32 と、151-s2・151-s3 の合成の図面で確かめた値）。
 # どの操作で付く印かは確かめていない。Jw_cad が縮尺の変更でその印の文字をどう動かすかだけを確かめた。
+# 見本（142-s3・151-s4・151-s5）の寸法図形の値の文字の要素の印。
+DIMENSION_TEXT_FLAGS = frozenset((16400,))
 TEXT_FLAGS = frozenset((0, VERTICAL_FLAG, 2, 34, 2048, 2050, 2080, 16384, 16386, 16400, 16402, 16432, 17424, 18448))
 
 
@@ -121,18 +133,53 @@ def definition_refusal(definition, definitions, seen=(), known=None):
     return refused
 
 
-def refusal(record, definitions, known=None):
+def zero_record(record):
+    return all(value in (0, False) for key, value in record.items() if key not in ('type', 'base'))
+
+
+def dimension_refusal(record, scale_text_size=False):
+    if scale_text_size and record['text']['spacing'] != 0:
+        # 見本の値の文字の字間は 0 だけだったので、文字サイズ変更での字間の換算は確かめていない。
+        return '文字サイズ変更のときの、値の文字の字間が 0 でない寸法図形'
+    if record['sxf_mode'] != 0:
+        return 'SXF の印のある寸法図形'
+    if not all(zero_record(item) for item in (*record['aux_lines'], *record['aux_points'])):
+        return '中の補助の欄が 0 でない寸法図形'
+    text, line = record['text'], record['line']
+    if text_refusal(text) or vertical(text) or text['base']['flag'] not in DIMENSION_TEXT_FLAGS:
+        # ふつうの文字と同じ確かめ（画像・印・@ の字形・縦書き・使える字・文字種・角度の範囲と向き・始点と終点が同じ）。
+        # 縦書きの値の文字は、見本にないので拒否する。
+        return '値の文字が見本と違う形の寸法図形（ふつうの文字なら拒否する形・縦書き）'
+    direction = math.degrees(math.atan2(line['end_y'] - line['start_y'], line['end_x'] - line['start_x']))
+    if (line['start_x'], line['start_y']) == (line['end_x'], line['end_y']):
+        return '寸法線の長さが 0 の寸法図形'
+    if not abs(
+            (direction - text['angle'] + 90) % 180 - 90) <= 1e-6:
+        # 見本の値の文字は、どれも寸法線と同じ向き（または逆向き）だった。
+        return '値の文字の角度が寸法線の向きと合わない寸法図形'
+    if not -180 < text['angle'] <= 180:
+        return '値の文字の角度が -180° より大きく 180° 以下のほかの寸法図形'
+    angle = math.radians(text['angle'])
+    middle_x, middle_y = (line['start_x'] + line['end_x']) / 2, (line['start_y'] + line['end_y']) / 2
+    center_x, center_y = (text['start_x'] + text['end_x']) / 2, (text['start_y'] + text['end_y']) / 2
+    if abs((center_x - middle_x) * math.cos(angle) + (center_y - middle_y) * math.sin(angle)) > 1e-6:
+        # 見本の値の文字は、どれも寸法線のまん中にあった。ずらしたものの動きは確かめていない。
+        return '値の文字が寸法線のまん中からずれた寸法図形'
+    return None
+
+
+def refusal(record, definitions, known=None, scale_point_markers=False, scale_text_size=False):
     """確かめていない形なら、その理由を返す。受け付ける形なら None。"""
     kind = record['type']
     if kind == 'DIMENSION':
-        return '寸法図形'
+        return dimension_refusal(record, scale_text_size)
     if kind == 'TEXT':
         return text_refusal(record)
     if kind == 'BLOCK':
         if definition_refusal(definitions.get(record['def_number']), definitions, known=known):
             return '見本で確かめていない要素（寸法図形・円のソリッド・だ円・仮点・画像や縦書きの文字など）を中に持つか、中身のないブロック'
-    if kind == 'POINT' and record['is_temporary']:
-        return '仮点'
+    if kind == 'POINT' and record['is_temporary'] and scale_point_markers:
+        return '点マーカサイズ変更のときの仮点（見本で確かめていない）'
     if kind == 'CIRCLE_SOLID' and (record['base']['pen_style'] != 101 or record['flatness'] != 1
                                    or record['arc_angle'] != 2 * math.pi):
         return '円のソリッドのうち、まるい円の全体のほかの形'
@@ -169,6 +216,10 @@ def rescaled(record, factor, scale_point_markers, scale_text_size=False):
         record['end_y'] = center_y * factor + (half_y - up_y)
         record['angle'] = math.degrees(math.atan2(record['end_y'] - record['start_y'],
                                                   record['end_x'] - record['start_x']))
+    elif kind == 'DIMENSION':
+        rescale_dimension(record, factor, scale_text_size)
+    elif kind == 'POINT' and record['is_temporary']:
+        pass  # 仮点は動かさない（151-s4・151-s5）
     elif kind == 'TEXT':
         half_width = (record['end_x'] - record['start_x']) / 2
         half_height = (record['size_x'] if vertical(record) else record['size_y']) / 2
@@ -193,6 +244,29 @@ def rescaled(record, factor, scale_point_markers, scale_text_size=False):
     return record
 
 
+def rescale_dimension(record, factor, scale_text_size):
+    line, text = record['line'], record['text']
+    middle_x, middle_y = (line['start_x'] + line['end_x']) / 2, (line['start_y'] + line['end_y']) / 2
+    for key in ('start_x', 'start_y', 'end_x', 'end_y'):
+        line[key] *= factor
+    new_x, new_y = (line['start_x'] + line['end_x']) / 2, (line['start_y'] + line['end_y']) / 2
+    angle = math.radians(text['angle'])
+    cos, sin = math.cos(angle), math.sin(angle)
+    along_factor = factor if scale_text_size else 1
+    for end in ('start', 'end'):
+        dx, dy = text[end + '_x'] - middle_x, text[end + '_y'] - middle_y
+        along, across = (dx * cos + dy * sin) * along_factor, -dx * sin + dy * cos
+        text[end + '_x'] = new_x + along * cos - across * sin
+        text[end + '_y'] = new_y + along * sin + across * cos
+    if scale_text_size:
+        for key in ('size_x', 'size_y', 'spacing'):
+            text[key] *= factor
+        text['text_type'] = 0
+    for part in (line, text):
+        if any(isinstance(v, float) and not math.isfinite(v) for v in part.values()):
+            raise ValueError('換算後の値が有限ではありません')
+
+
 def refuse(index, listed):
     raise ValueError(f'群 {index:X} は、実寸を保つ縮尺の変更を Jw_cad の見本で確かめていない形のため、'
                      f'何も変えませんでした：{listed}。Jw_cad で変えるか、keep_real_size=False（図寸固定）を使ってください')
@@ -215,7 +289,7 @@ def rescale_group(document, index, old_scale, new_scale, scale_point_markers, sc
     known = {}
     for i in targets:
         record = entity_record(entities[i])
-        reason = refusal(record, definitions, known)
+        reason = refusal(record, definitions, known, scale_point_markers, scale_text_size)
         if reason:
             found[reason] = found.get(reason, 0) + 1
         records[i] = record

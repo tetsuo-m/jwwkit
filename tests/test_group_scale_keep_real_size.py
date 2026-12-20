@@ -3,7 +3,7 @@
 決まりは Jw_cad 10.03.6 の見本（1/50 から 1/100・1/30・1/20）で、最後の桁まで確かめたもの。
 倍率は「元の分母 / 新しい分母」を先に計算して、そのまま掛ける。
 """
-import json, math, tempfile, unittest
+import copy, json, math, tempfile, unittest
 from dataclasses import replace
 from pathlib import Path
 
@@ -230,7 +230,41 @@ class JwcadSampleTests(unittest.TestCase):
         return cad, entities[index].attributes['layer_group']
 
     def test_refusals(self):
-        self.assertRefused(self.open(), 5, '寸法図形 1 個')
+        # 寸法図形は #151（151-s4・151-s5）から受け付ける。見本と違う形の寸法図形だけを拒否する。
+        cad = self.open()
+        index = [i for i, e in enumerate(cad.entities) if e.entity_type == 'DIMENSION'][0]
+        dimension = cad.entities[index].geometry
+        aux_line = {**dimension['aux_lines'][0], 'end_x': 1.0}
+        aux_point = {**dimension['aux_points'][0], 'code': 1}
+        for geometry, words in [(dict(sxf_mode=1), 'SXF の印のある寸法図形'),
+                                (dict(aux_lines=[aux_line, dimension['aux_lines'][1]]), '中の補助の欄が 0 でない寸法図形'),
+                                (dict(aux_points=[aux_point, *dimension['aux_points'][1:]]), '中の補助の欄が 0 でない寸法図形'),
+                                (dict(text={**dimension['text'], 'content': '^@BMa.bmp'}), '値の文字が見本と違う形の寸法図形'),
+                                (dict(text={**dimension['text'], 'font_name': '@ＭＳ ゴシック'}), '値の文字が見本と違う形の寸法図形'),
+                                (dict(text={**dimension['text'], 'text_type': 11}), '値の文字が見本と違う形の寸法図形'),
+                                (dict(text={**dimension['text'], 'end_x': dimension['text']['start_x'],
+                                            'end_y': dimension['text']['start_y']}), '値の文字が見本と違う形の寸法図形'),
+                                (dict(text={**dimension['text'], 'base': {**dimension['text']['base'], 'flag': 1}}),
+                                 '値の文字が見本と違う形の寸法図形'),
+                                (dict(text={**dimension['text'], 'angle': float('nan')}), '値の文字が見本と違う形の寸法図形'),
+                                (dict(text={**dimension['text'], 'base': {**dimension['text']['base'], 'flag': 32}}),
+                                 '値の文字が見本と違う形の寸法図形'),
+                                (dict(text={**dimension['text'], 'content': 'A\nB'}), '値の文字が見本と違う形の寸法図形'),
+                                (dict(line={**dimension['line'], 'end_y': dimension['line']['end_y'] + 10}),
+                                 '値の文字の角度が寸法線の向きと合わない寸法図形'),
+                                (dict(line={**dimension['line'], 'end_x': dimension['line']['start_x'],
+                                            'end_y': dimension['line']['start_y']}),
+                                 '寸法線の長さが 0 の寸法図形'),
+                                (dict(text={**dimension['text'], 'base': {**dimension['text']['base'], 'flag': 0}}),
+                                 '値の文字が見本と違う形の寸法図形'),
+                                (dict(text={**dimension['text'], 'start_x': dimension['text']['start_x'] + 5,
+                                            'end_x': dimension['text']['end_x'] + 5}),
+                                 '値の文字が寸法線のまん中からずれた寸法図形'),
+                                (dict(text={**dimension['text'], 'start_x': dimension['text']['end_x'],
+                                            'end_x': dimension['text']['start_x'], 'angle': -180.0}),
+                                 '値の文字の角度が -180° より大きく 180° 以下のほかの寸法図形')]:
+            with self.subTest(words=words, geometry=list(geometry)):
+                self.assertRefused(*self.changed('DIMENSION', **geometry), words)
         for geometry, words in [(dict(content='^@BMa.bmp'), '^@ で始まる文字'),
                                 (dict(font_name='@ＭＳ ゴシック'), '字形の名前が @ で始まる文字'),
                                 (dict(content=''), '中身が空の文字'),
@@ -243,7 +277,18 @@ class JwcadSampleTests(unittest.TestCase):
                                 (dict(angle=float('inf')), '角度が -360° より大きく 360° より小さいほかの文字')]:
             with self.subTest(words=words):
                 self.assertRefused(*self.changed('TEXT', **geometry), words)
-        self.assertRefused(*self.changed('POINT', is_temporary=True), '仮点')
+        # 仮点は動かさない（#151）。点マーカサイズ変更のときだけ、見本で確かめていないので拒否する。
+        cad, group = self.changed('POINT', is_temporary=True)
+        entities, header = cad.entities, json.dumps(cad.header, default=str)
+        with self.assertRaises(ValueError) as caught:
+            cad.set_group_scale(group, 100, keep_real_size=True, scale_point_markers=True)
+        self.assertIn('点マーカサイズ変更のときの仮点', str(caught.exception))
+        self.assertIs(cad.entities, entities)
+        self.assertEqual(json.dumps(cad.header, default=str), header)
+        cad.set_group_scale(group, 100, keep_real_size=True)
+        point = [e for e in cad.entities if e.entity_type == 'POINT' and e.geometry['is_temporary']][0]
+        self.assertEqual(dict(point.geometry), dict([e for e in entities if e.entity_type == 'POINT'
+                                                     and e.geometry['is_temporary']][0].geometry))
         self.assertRefused(*self.changed('CIRCLE_SOLID', flatness=0.5), '円のソリッド')
 
     def test_refuses_block_whose_definition_holds_unverified_kinds(self):
@@ -783,20 +828,27 @@ class JwcadSampleTests151s4(unittest.TestCase):
                         if e.entity_type == 'TEXT' and e.geometry['content'] in ('角330', '角200'))
         self.assertEqual(angles, [-160.0, -30.0])
 
-    def test_dimensions_and_temporary_points_stay_refused(self):
-        # 寸法図形の文字は Jw_cad が寸法線から置き直し、仮点は動かなかった。決まりが決まるまで拒否のまま（#151）。
-        for group, words in ((5, '寸法図形'), (7, '仮点')):
-            with self.subTest(group=group):
+    def test_dimensions_and_temporary_points_match_jwcad(self):
+        # 151-s5 で決まりにした寸法図形と仮点を、151-s4 の見本でも確かめる（寸法図形は最後の桁の差だけ）。
+        for name, group, scale, options in (('s4-k5', 5, 100, {}), ('s4-k5n30', 5, 30, {}),
+                                            ('s4-k5xn30', 5, 30, {'scale_text_size': True}),
+                                            ('s4-e7', 7, 100, {}), ('s4-e7n30', 7, 30, {})):
+            with self.subTest(name=name):
                 cad = self.open()
-                entities, header = cad.entities, json.dumps(cad.header, default=str)
-                with self.assertRaises(ValueError) as caught:
-                    cad.set_group_scale(group, 100, keep_real_size=True)
-                self.assertIn(words, str(caught.exception))
-                self.assertIs(cad.entities, entities)
-                self.assertEqual(json.dumps(cad.header, default=str), header)
+                cad.set_group_scale(group, scale, keep_real_size=True, **options)
+                compare_with_sample(self, cad, self.open(name), group)
+
+    def test_temporary_points_with_point_markers_stay_refused(self):
+        cad = self.open()
+        entities, header = cad.entities, json.dumps(cad.header, default=str)
+        with self.assertRaises(ValueError) as caught:
+            cad.set_group_scale(7, 100, keep_real_size=True, scale_point_markers=True)
+        self.assertIn('点マーカサイズ変更のときの仮点', str(caught.exception))
+        self.assertIs(cad.entities, entities)
+        self.assertEqual(json.dumps(cad.header, default=str), header)
 
     def test_jwcad_dimension_observations(self):
-        # 拒否のままにした寸法図形の、見本で見えたこと（決まりにはしていない。151-s5 で確かめる）。
+        # 151-s4 の見本で見えたこと（151-s5 で、置き直しの決まりにした）。
         w0 = [e for e in self.open().entities if e.entity_type == 'DIMENSION'][0].geometry
         for name, scale, text_size in (('s4-k5', 100, False), ('s4-k5n30', 30, False), ('s4-k5xn30', 30, True)):
             with self.subTest(name=name):
@@ -811,6 +863,119 @@ class JwcadSampleTests151s4(unittest.TestCase):
                 self.assertAlmostEqual((text['start_x'] + text['end_x']) / 2, (line['start_x'] + line['end_x']) / 2,
                                        delta=self.TOLERANCE)  # 横は寸法線のまん中
                 self.assertAlmostEqual(text['size_x'], w0['text']['size_x'] * (f if text_size else 1), delta=self.TOLERANCE)
+
+
+class JwcadSampleTests151s5(unittest.TestCase):
+    """#151（151-s5）：d6 は、s4-w0 に jwwkit で、群 0 に寸法図形の下書きの線 4 本、群 2 に仮点 3 個、群 7 に傾き 45°・
+    扁平率 1.5 のだ円の弧を足した合成の図面。s5-w0 は、Jw_cad 10.03.6 で d6 の群 5 に寸法図形を 4 つ（縦、30° の斜め、
+    補助線の長さが違うもの、値が下側）書き足して保存したもの。s5-k5・s5-k5n30・s5-k5xn30 は群 5、s5-e7・s5-e7n30 は群 7、
+    s5-t2・s5-t2pn30 は群 2 を、実寸固定で変えた見本（k5xn30 は文字サイズ変更あり、t2pn30 は点マーカサイズ変更ありの記録だが、
+    チェックを写しで確かめられなかったので比べない）。"""
+
+    def open(self, name='s5-w0'):
+        return CadDocument.open(FIXTURES / f'{name}.jww')
+
+    def test_jwcad_kept_the_synthetic_values(self):
+        d6, w0 = CadDocument.open(FIXTURES / 'd6.jww'), self.open()
+        key = lambda e: (e.entity_type, dict(e.attributes), dict(e.geometry))
+        self.assertEqual([key(e) for e in w0.entities[:len(d6.entities)]], [key(e) for e in d6.entities])
+        self.assertEqual(len(d6.entities), 89)
+        self.assertEqual(sum(e.entity_type == 'DIMENSION' for e in w0.entities), 5)
+
+    def test_samples_match_jwcad(self):
+        for name, group, scale, options in (('s5-k5', 5, 100, {}), ('s5-k5n30', 5, 30, {}),
+                                            ('s5-k5xn30', 5, 30, {'scale_text_size': True}),
+                                            ('s5-e7', 7, 100, {}), ('s5-e7n30', 7, 30, {}), ('s5-t2', 2, 100, {})):
+            with self.subTest(name=name):
+                cad = self.open()
+                cad.set_group_scale(group, scale, keep_real_size=True, **options)
+                compare_with_sample(self, cad, self.open(name), group)
+
+    def test_jwcad_did_not_move_temporary_points(self):
+        w0 = self.open()
+        for name in ('s5-e7', 's5-e7n30', 's5-t2', 's5-t2pn30'):
+            with self.subTest(name=name):
+                points = lambda doc: [dict(e.geometry) for e in doc.entities
+                                      if e.entity_type == 'POINT' and e.geometry['is_temporary']]
+                self.assertEqual(points(self.open(name)), points(w0))
+                self.assertEqual(len(points(w0)), 5)
+
+    def test_dimension_text_keeps_its_gap(self):
+        # 値の文字と寸法線との間あき（直角な成分）は、0.2 も -3（値が下側）も、縮尺を変えても同じ。
+        def gaps(doc):
+            out = []
+            for e in doc.entities:
+                if e.entity_type == 'DIMENSION':
+                    line, text = e.geometry['line'], e.geometry['text']
+                    middle_x, middle_y = (line['start_x'] + line['end_x']) / 2, (line['start_y'] + line['end_y']) / 2
+                    angle = math.radians(text['angle'])
+                    out.append(-(text['start_x'] - middle_x) * math.sin(angle) + (text['start_y'] - middle_y) * math.cos(angle))
+            return out
+        expected = gaps(self.open())
+        self.assertEqual([round(g, 9) for g in expected], [0.2, 0.2, 0.2, 0.2, -3.0])
+        for name in ('s5-k5', 's5-k5n30', 's5-k5xn30'):
+            with self.subTest(name=name):
+                for ours, theirs in zip(gaps(self.open(name)), expected):
+                    self.assertAlmostEqual(ours, theirs, delta=TOLERANCE_FOR_SAMPLES)
+
+    def test_text_size_refuses_dimension_text_with_spacing(self):
+        # 見本の値の文字の字間は 0 だけだったので、文字サイズ変更のときだけ、字間のある値の文字の寸法図形を拒否する。
+        cad = self.open()
+        index = [i for i, e in enumerate(cad.entities) if e.entity_type == 'DIMENSION'][0]
+        geometry = cad.entities[index].geometry
+        entities = list(cad.entities)
+        entities[index] = replace(entities[index], geometry={**geometry, 'text': {**geometry['text'], 'spacing': 0.5}})
+        cad.entities = tuple(entities)
+        kept, header = cad.entities, json.dumps(cad.header, default=str)
+        with self.assertRaises(ValueError) as caught:
+            cad.set_group_scale(5, 30, keep_real_size=True, scale_text_size=True)
+        self.assertIn('文字サイズ変更のときの、値の文字の字間が 0 でない寸法図形', str(caught.exception))
+        self.assertIs(cad.entities, kept)
+        self.assertEqual(json.dumps(cad.header, default=str), header)
+        cad.set_group_scale(5, 30, keep_real_size=True)  # 文字サイズ変更なしなら、字間は変えないので受け付ける
+        self.assertEqual(cad.get_group_scale(5), 30)
+
+    def test_keeps_the_original_records(self):
+        # 寸法図形は線と文字が入れ子なので、換算の前に取っておいた要素が変わらないことを確かめる。
+        cad = self.open()
+        before = [copy.deepcopy(dict(e.geometry)) for e in cad.entities]
+        kept = cad.entities
+        cad.set_group_scale(5, 30, keep_real_size=True, scale_text_size=True)
+        self.assertEqual([dict(e.geometry) for e in kept], before)
+
+    def test_matches_the_142_sample(self):
+        # #142 の 142-s3 の見本（k142-w0 の群 5 を 1/100 にした k142-r5）とも、最後の桁まで同じ。
+        cad = CadDocument.open(FIXTURES / 'k142-w0.jww')
+        cad.set_group_scale(5, 100, keep_real_size=True)
+        compare_with_sample(self, cad, CadDocument.open(FIXTURES / 'k142-r5.jww'), 5)
+
+
+# 寸法図形の値の文字は、Jw_cad と最後の桁が違うことがある（151-s5 で、位置は最大 1e-13、角度は最大 4.5e-13 度）。
+TOLERANCE_FOR_SAMPLES = 1e-12
+
+
+def compare_with_sample(test, cad, sample, group):
+    """変えた群の寸法図形の値の文字の浮動小数だけは最後の桁の差（TOLERANCE_FOR_SAMPLES）まで、ほかは最後の桁まで比べる。"""
+    test.assertEqual(cad.get_group_scale(group), sample.get_group_scale(group))
+    test.assertEqual(len(cad.entities), len(sample.entities))
+    for o, t in zip(cad.entities, sample.entities):
+        test.assertEqual((o.entity_type, dict(o.attributes)), (t.entity_type, dict(t.attributes)))
+        if o.attributes['layer_group'] != group or o.entity_type != 'DIMENSION':
+            test.assertEqual(dict(o.geometry), dict(t.geometry), msg=o.entity_type)
+            continue
+        ours, theirs = dict(o.geometry), dict(t.geometry)
+        test.assertEqual(set(ours), set(theirs))
+        for key in theirs:
+            if key != 'text':
+                test.assertEqual(ours[key], theirs[key], msg=key)
+        test.assertEqual(set(ours['text']), set(theirs['text']))
+        for key, value in theirs['text'].items():
+            if isinstance(value, float):
+                test.assertAlmostEqual(ours['text'][key], value, delta=TOLERANCE_FOR_SAMPLES, msg=key)
+            else:
+                test.assertEqual(ours['text'][key], value, msg=key)
+    test.assertEqual([(d.number, [dict(e.geometry) for e in d.entities]) for d in cad.block_definitions],
+                     [(d.number, [dict(e.geometry) for e in d.entities]) for d in sample.block_definitions])
 
 
 if __name__ == '__main__':
