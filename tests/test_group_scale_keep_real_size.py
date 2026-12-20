@@ -550,7 +550,7 @@ class JwcadSampleTests151s2(unittest.TestCase):
         self.assertEqual(len({e.geometry['content'] for e in flagged}), 17)
 
     def test_accepted_flags_are_the_checked_ones(self):
-        self.assertEqual(group_rescale.TEXT_FLAGS, self.FLAGS | {0, 32})
+        self.assertEqual(group_rescale.TEXT_FLAGS, self.FLAGS | {0, 32} | JwcadSampleTests151s3.FLAGS)
 
     def test_text_group_matches_jwcad(self):
         for scale, name in ((100, 'w3'), (30, 'w3n30')):
@@ -597,6 +597,138 @@ class JwcadSampleTests151s2(unittest.TestCase):
                 self.assertIn('角度のある縦書きの文字', str(caught.exception))
                 self.assertIs(cad.entities, before)
                 self.assertEqual(cad.get_group_scale(3), 50)
+
+
+class JwcadSampleTests151s3(unittest.TestCase):
+    """#151（151-s3）：d4 は、151-s2 の w0 に jwwkit で群 3 の文字 6 個（要素の印 18448・17424 の角度 0 と 30°、印 0 の 30°、
+    印 32 の角度 0 の縦書き）を足した合成の図面。s3-w0 は、Jw_cad 10.03.6 で d4 をそのまま保存したもの。s3-x3・s3-x3n30 は、
+    その群 3 を「実寸固定」「文字サイズ変更」ありで 1/100・1/30 にした見本。s3-y3・s3-y3n30 は、チェックなしの見本。"""
+
+    FLAGS = {17424, 18448}
+    SAMPLES = (('s3-y3', 100, False), ('s3-y3n30', 30, False), ('s3-x3', 100, True), ('s3-x3n30', 30, True))
+    # Jw_cad と最後の桁が違う値（151-s3 で測った最大：位置 5.7e-14、大きさ 2.7e-14、角度 1.6e-13 度）。
+    TOLERANCE = 1e-12
+
+    def test_jwcad_kept_the_flags_written_by_jwwkit(self):
+        d4, w0 = CadDocument.open(FIXTURES / 'd4.jww'), CadDocument.open(FIXTURES / 's3-w0.jww')
+        self.assertEqual([(e.entity_type, dict(e.attributes), dict(e.geometry)) for e in w0.entities],
+                         [(e.entity_type, dict(e.attributes), dict(e.geometry)) for e in d4.entities])
+        flags = [e.attributes['flag'] for e in w0.entities if e.entity_type == 'TEXT' and e.attributes['flag'] in self.FLAGS]
+        self.assertEqual(sorted(flags), [17424, 17424, 18448, 18448])
+
+    def test_group_matches_jwcad(self):
+        for name, scale, text_size in self.SAMPLES:
+            with self.subTest(name=name):
+                cad = CadDocument.open(FIXTURES / 's3-w0.jww')
+                cad.set_group_scale(3, scale, keep_real_size=True, scale_text_size=text_size)
+                sample = CadDocument.open(FIXTURES / f'{name}.jww')
+                self.assertEqual([cad.get_group_scale(g) for g in range(16)], [sample.get_group_scale(g) for g in range(16)])
+                self.assertEqual(len(cad.entities), len(sample.entities))
+                for ours, theirs in zip(cad.entities, sample.entities):
+                    self.assertEqual((ours.entity_type, dict(ours.attributes)), (theirs.entity_type, dict(theirs.attributes)))
+                    angled = ours.entity_type == 'TEXT' and theirs.geometry['angle'] != 0
+                    for key, value in theirs.geometry.items():
+                        # 幅つきで比べるのは、最後の桁が違うと分かっている所だけ：文字サイズ変更ありの文字の値と、
+                        # 角度のある文字の位置・角度。チェックなしの角度 0 の文字と、文字の大きさ・字間は完全に一致する。
+                        loose = ours.entity_type == 'TEXT' and isinstance(value, float) and (
+                            text_size or (angled and key in ('start_x', 'start_y', 'end_x', 'end_y', 'angle')))
+                        if loose:
+                            self.assertAlmostEqual(ours.geometry[key], value, delta=self.TOLERANCE, msg=key)
+                        else:
+                            self.assertEqual(ours.geometry[key], value, msg=key)
+                # ブロックの定義（中の文字を含む）は変えない。Jw_cad の見本でも変わっていない。
+                self.assertEqual([(d.number, [(e.entity_type, dict(e.attributes), dict(e.geometry)) for e in d.entities])
+                                  for d in cad.block_definitions],
+                                 [(d.number, [(e.entity_type, dict(e.attributes), dict(e.geometry)) for e in d.entities])
+                                  for d in sample.block_definitions])
+
+    def test_samples_have_angled_and_vertical_texts(self):
+        w0 = CadDocument.open(FIXTURES / 's3-w0.jww')
+        texts = [e for e in w0.entities if e.entity_type == 'TEXT' and e.attributes['layer_group'] == 3]
+        self.assertEqual(len(texts), 43)
+        self.assertEqual({e.geometry['angle'] for e in texts}, {0.0, 30.0, 90.0})
+        self.assertIn((32, 90.0), {(e.attributes['flag'], e.geometry['angle']) for e in texts})
+        pairs = {(e.attributes['flag'], e.geometry['angle']) for e in texts}
+        self.assertLessEqual({(17424, 0.0), (17424, 30.0), (18448, 0.0), (18448, 30.0), (32, 0.0)}, pairs)
+
+    def test_text_size_changes_only_with_the_check(self):
+        w0 = CadDocument.open(FIXTURES / 's3-w0.jww')
+        texts = [e.geometry for e in w0.entities if e.entity_type == 'TEXT' and e.attributes['layer_group'] == 3]
+        for name, scale, text_size in self.SAMPLES:
+            with self.subTest(name=name):
+                sample = CadDocument.open(FIXTURES / f'{name}.jww')
+                theirs = [e.geometry for e in sample.entities if e.entity_type == 'TEXT' and e.attributes['layer_group'] == 3]
+                factor = 50 / scale
+                for before, after in zip(texts, theirs):
+                    if text_size:
+                        self.assertEqual(after['text_type'], 0)
+                        self.assertAlmostEqual(after['size_y'], before['size_y'] * factor, delta=self.TOLERANCE)
+                    else:
+                        self.assertEqual((after['text_type'], after['size_x'], after['size_y'], after['spacing']),
+                                         (before['text_type'], before['size_x'], before['size_y'], before['spacing']))
+
+    def test_text_size_refuses_blocks_with_text(self):
+        # 文字サイズ変更で、Jw_cad が定義の中の文字を変えるかは確かめていない。中に文字を持つブロックがある群は拒否する。
+        cad = CadDocument.open(FIXTURES / 'v0.jww')
+        entities, header = cad.entities, json.dumps(cad.header, default=str)
+        with self.assertRaises(ValueError) as caught:
+            cad.set_group_scale(4, 100, keep_real_size=True, scale_text_size=True)
+        self.assertIn(group_rescale.TEXT_SIZE_BLOCK + ' 3 個', str(caught.exception))
+        self.assertIs(cad.entities, entities)
+        self.assertEqual(json.dumps(cad.header, default=str), header)
+        cad.set_group_scale(4, 100, keep_real_size=True)  # チェックなしなら、今までどおり受け付ける
+        self.assertEqual(cad.get_group_scale(4), 100)
+
+    def test_text_size_refuses_text_inside_nested_block(self):
+        cad = CadDocument.open(FIXTURES / 'v0.jww')
+        numbers = {d.number: d for d in cad.block_definitions}
+        with_text = [n for n, d in numbers.items() if [c.entity_type for c in d.entities] == ['TEXT']][0]
+        outer = [d for d in cad.block_definitions if any(c.entity_type == 'BLOCK' for c in d.entities)][0]
+        children = [replace(c, geometry={**c.geometry, 'def_number': with_text}) if c.entity_type == 'BLOCK' else c
+                    for c in outer.entities]
+        cad.block_definitions = tuple(replace(d, entities=tuple(children)) if d is outer else d for d in cad.block_definitions)
+        keep = [e for e in cad.entities if not (e.entity_type == 'BLOCK' and e.attributes['layer_group'] == 4
+                                                and e.geometry['def_number'] != outer.number)]
+        cad.entities = tuple(keep)
+        with self.assertRaises(ValueError) as caught:
+            cad.set_group_scale(4, 100, keep_real_size=True, scale_text_size=True)
+        self.assertIn(group_rescale.TEXT_SIZE_BLOCK + ' 1 個', str(caught.exception))
+
+    def test_text_size_accepts_blocks_without_text(self):
+        cad = CadDocument.open(FIXTURES / 's3-w0.jww')
+        self.assertTrue(any(e.entity_type == 'BLOCK' and e.attributes['layer_group'] == 4 for e in cad.entities))
+        cad.set_group_scale(4, 100, keep_real_size=True, scale_text_size=True)
+        self.assertEqual(cad.get_group_scale(4), 100)
+
+    def test_scale_text_size_needs_keep_real_size(self):
+        cad = CadDocument.open(FIXTURES / 's3-w0.jww')
+        with self.assertRaises(ValueError):
+            cad.set_group_scale(3, 100, scale_text_size=True)
+        with self.assertRaises(TypeError):
+            cad.set_group_scale(3, 100, keep_real_size=True, scale_text_size=1)
+        self.assertEqual(cad.get_group_scale(3), 50)
+
+    def test_saved_and_reopened(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cad = CadDocument.open(FIXTURES / 's3-w0.jww')
+            cad.set_group_scale(3, 30, keep_real_size=True, scale_text_size=True)
+            out = Path(folder) / 'x3n30.jww'
+            cad.save(out)
+            again = CadDocument.open(out)
+            self.assertEqual(again.get_group_scale(3), 30)
+            self.assertEqual([dict(e.geometry) for e in again.entities], [dict(e.geometry) for e in cad.entities])
+
+    def test_plan_execution(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            cad = CadDocument.open(FIXTURES / 's3-w0.jww')
+            actions = [dict(op='set_group_scale', kwargs=dict(layer_group=3, scale=30, keep_real_size=True, scale_text_size=True))]
+            planned = write_plan(cad, [], actions, folder / 'planned.jww', folder / 'plan.json')
+            execute_plan(planned['path'], approved_sha256=planned['sha256'])
+            direct = CadDocument.open(FIXTURES / 's3-w0.jww')
+            direct.set_group_scale(3, 30, keep_real_size=True, scale_text_size=True)
+            self.assertEqual([e.geometry for e in CadDocument.open(folder / 'planned.jww').entities],
+                             [e.geometry for e in direct.entities])
 
 
 if __name__ == '__main__':
