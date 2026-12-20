@@ -142,7 +142,7 @@ def dimension_refusal(record):
     if text_refusal(text) or vertical(text):
         # ふつうの文字と同じ確かめ（画像・印・@ の字形・縦書き・使える字・文字種・角度の範囲と向き・始点と終点が同じ）。
         # 縦書きの値の文字は、見本にないので拒否する。
-        return '値の文字が見本と違う形の寸法図形（ふつうの文字なら拒否する形）'
+        return '値の文字が見本と違う形の寸法図形（ふつうの文字なら拒否する形・縦書き）'
     direction = math.degrees(math.atan2(line['end_y'] - line['start_y'], line['end_x'] - line['start_x']))
     if (line['start_x'], line['start_y']) == (line['end_x'], line['end_y']) or not abs(
             (direction - text['angle'] + 90) % 180 - 90) <= 1e-6:
