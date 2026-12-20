@@ -696,6 +696,7 @@ class JwcadSampleTests151s3(unittest.TestCase):
 
     def test_text_size_accepts_blocks_without_text(self):
         cad = CadDocument.open(FIXTURES / 's3-w0.jww')
+        self.assertTrue(any(e.entity_type == 'BLOCK' and e.attributes['layer_group'] == 4 for e in cad.entities))
         cad.set_group_scale(4, 100, keep_real_size=True, scale_text_size=True)
         self.assertEqual(cad.get_group_scale(4), 100)
 
