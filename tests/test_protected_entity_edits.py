@@ -53,6 +53,14 @@ class ProtectedEntityEditTests(TempDirTestCase):
                 self.assertIs(parameter.kind, parameter.KEYWORD_ONLY)
                 self.assertIs(parameter.default, False)
 
+    def test_every_field_is_either_restored_or_never_edited(self):
+        # A refused edit puts back EDITED_FIELDS; the others hold the source and never change after open.
+        import dataclasses
+        from jwwkit.model.protection_guard import EDITED_FIELDS
+        unchanged = {'source', 'version', 'metadata_settings', 'diagnostics', 'includes_metadata', '_source_bytes',
+                     '_source_records', '_source_header', '_source_metadata_indices', '_readonly_state'}
+        self.assertEqual({f.name for f in dataclasses.fields(CadDocument)}, set(EDITED_FIELDS) | unchanged)
+
     def test_allow_protected_must_be_a_bool(self):
         document = CadDocument.open(G0)
         with self.assertRaises(TypeError):
