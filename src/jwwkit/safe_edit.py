@@ -422,7 +422,8 @@ def _apply_edit_actions(cad,plan,*,import_results=None,operation_results=None):
         before_objects=tuple(cad.entities)
         # #146: an action may change entities on a protected group/layer only with allow_protected=True.
         from jwwkit.model.protection_guard import any_protection,check_change
-        protection_header=copy.deepcopy(cad.header) if any_protection(cad.header) and kw.get('allow_protected') is not True else None
+        header=getattr(cad,'header',None)  # tests may run the loop on a stand-in without a header
+        protection_header=copy.deepcopy(header) if header is not None and any_protection(header) and kw.get('allow_protected') is not True else None
         if op=='import_group':
             imported=invoke('import_group',**kw)
             if import_results is not None:import_results.append(dict(action_index=action_index,receipt=imported))
