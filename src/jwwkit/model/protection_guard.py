@@ -23,19 +23,19 @@ def allow_value(value):
 
 
 def protection_of(header):
-    """Return a function giving the protection of (group, layer), or None when it is free to edit."""
-    groups = header['layer_groups']
+    """Return a function giving the protection of (group, layer), or None when it is free to edit.
 
-    def mark(group, layer):
-        record = groups[group]
-        if record['protect'] not in (0, 1, 2) or record['layers'][layer]['protect'] not in (0, 1, 2):
-            raise ValueError('Unknown protection value on the group/layer')
-        if record['protect']:
-            return f'Group {group:X}', record['protect']
-        if record['layers'][layer]['protect']:
-            return f'Layer {group:X}-{layer:X}', record['layers'][layer]['protect']
-        return None
-    return mark
+    The marks are read once here, so the function keeps the marks of the moment it was made."""
+    table = {}
+    for group, record in enumerate(header['layer_groups']):
+        for layer, item in enumerate(record['layers']):
+            if record['protect'] not in (0, 1, 2) or item['protect'] not in (0, 1, 2):
+                raise ValueError('Unknown protection value on the group/layer')
+            if record['protect']:
+                table[group, layer] = (f'Group {group:X}', record['protect'])
+            elif item['protect']:
+                table[group, layer] = (f'Layer {group:X}-{layer:X}', item['protect'])
+    return lambda group, layer: table.get((group, layer))
 
 
 def any_protection(header):
@@ -63,12 +63,17 @@ def message(where):
             'Pass allow_protected=True to edit entities on protected groups/layers (the marks stay).')
 
 
+# The fields an edit may change. The source snapshot (_source_*, _readonly_state) is never changed by an edit
+# and can be very large, so it is not copied (#146: copying it made each call take seconds on a big drawing).
+EDITED_FIELDS = ('entities', 'block_definitions', 'header', '_group_scale_edits', '_state_edits', '_write_moves',
+                 '_name_edits', '_new_block_records', '_image_edits', '_imported_group')
+
+
 def _snapshot(document):
     state = {}
-    for item in dataclasses.fields(document):
-        value = getattr(document, item.name)
-        state[item.name] = copy.deepcopy(value) if isinstance(value, (dict, list)) else value
-    state['header'] = copy.deepcopy(document.header)
+    for name in EDITED_FIELDS:
+        value = getattr(document, name)
+        state[name] = copy.deepcopy(value) if isinstance(value, (dict, list)) else value
     return state
 
 
@@ -77,10 +82,19 @@ def _restore(document, state):
         setattr(document, name, value)
 
 
-def check_change(header, before_entities, after_entities):
-    """Raise when after_entities differ from before_entities on a protected group/layer (header is the one before)."""
-    mark = protection_of(header)
-    where = refusal(protected_entities(before_entities, mark), protected_entities(after_entities, mark))
+def check_change(mark, before_entities, after_entities):
+    """Raise when after_entities differ from before_entities on a protected group/layer (mark: protection_of before)."""
+    # Only the part between the unchanged ends can differ (the entities are frozen, so an unchanged one is the
+    # same object): compare that part, so a small edit of a big drawing stays quick.
+    start, limit = 0, min(len(before_entities), len(after_entities))
+    while start < limit and before_entities[start] is after_entities[start]:
+        start += 1
+    end = 0
+    while end < limit - start and before_entities[-1 - end] is after_entities[-1 - end]:
+        end += 1
+    before_part = before_entities[start:len(before_entities) - end]
+    after_part = after_entities[start:len(after_entities) - end]
+    where = refusal(protected_entities(before_part, mark), protected_entities(after_part, mark))
     if where is not None:
         raise ValueError(message(where))
 
@@ -102,11 +116,12 @@ def guarded(method):
                 object.__setattr__(self, '_protection_checking', previous)
         if not any_protection(self.header):
             return method(self, *args, **kwargs)
+        mark = protection_of(self.header)
         state = _snapshot(self)
         object.__setattr__(self, '_protection_checking', True)
         try:
             result = method(self, *args, **kwargs)
-            check_change(state['header'], state['entities'], self.entities)
+            check_change(mark, state['entities'], self.entities)
         except BaseException:
             _restore(self, state)
             raise

@@ -134,8 +134,12 @@ class ProtectedEntityEditTests(TempDirTestCase):
         plan = json.loads(Path(receipt['path']).read_text(encoding='utf-8'))
         rows = [r for r in plan['resource_targets'] if r['kind'] == 'allow_protected']
         self.assertEqual(len(rows), 1)
-        self.assertEqual([(r['layer_group'], r['protect'], r['layers']) for r in rows[0]['protection_at_plan_start']],
-                         [(1, 1, {}), (2, 2, {}), (3, 0, {'1': 1}), (4, 0, {'1': 2})])
+        self.assertEqual(rows[0]['op'], 'set_entity_attributes')
+        self.assertEqual(rows[0]['protected_places'],
+                         [dict(layer_group=1, protection_at_plan_start=dict(layer_group=1)),
+                          dict(layer_group=2, protection_at_plan_start=dict(layer_group=2)),
+                          dict(layer_group=3, layer=1, protection_at_plan_start=dict(layer_group=0, layer=1)),
+                          dict(layer_group=4, layer=1, protection_at_plan_start=dict(layer_group=0, layer=2))])
         execute_plan(receipt['path'], approved_sha256=receipt['sha256'])
         saved = CadDocument.open(output)
         self.assertEqual(marks(saved), MARKS)

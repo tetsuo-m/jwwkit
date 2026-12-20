@@ -150,11 +150,15 @@ def _resource_targets(cad,actions):
         names(kw)
         if kw.get('allow_protected') is True and op not in _GROUP_OPS:
             # #146: an entity edit may change protected groups/layers; show their marks (same form as #138).
-            groups=cad.header['layer_groups']
-            item=_json(dict(action_index=action_index,kind='allow_protected',allow_protected=True,
-                protection_at_plan_start=[dict(layer_group=g,protect=groups[g]['protect'],
-                    layers={l:groups[g]['layers'][l]['protect'] for l in range(16) if groups[g]['layers'][l]['protect']})
-                    for g in range(16) if groups[g]['protect'] or any(x['protect'] for x in groups[g]['layers'])]))
+            # Every protected group/layer of the drawing (the edit may reach any of them), each in the #138 form:
+            # layer_group (and layer) give the place, protection_at_plan_start its marks.
+            groups=cad.header['layer_groups'];places=[]
+            for g in range(16):
+                if groups[g]['protect']:places.append(dict(layer_group=g,protection_at_plan_start=dict(layer_group=groups[g]['protect'])))
+                for l in range(16):
+                    if groups[g]['layers'][l]['protect']:
+                        places.append(dict(layer_group=g,layer=l,protection_at_plan_start=dict(layer_group=groups[g]['protect'],layer=groups[g]['layers'][l]['protect'])))
+            item=_json(dict(action_index=action_index,kind='allow_protected',op=op,allow_protected=True,protected_places=places))
             item['sha256']=_hash(item);rows.append(item)
         if named:
             item=_json(dict(action_index=action_index,kind='sxf_attribute_definitions',resolved_names=named))
@@ -421,9 +425,9 @@ def _apply_edit_actions(cad,plan,*,import_results=None,operation_results=None):
         flush()
         before_objects=tuple(cad.entities)
         # #146: an action may change entities on a protected group/layer only with allow_protected=True.
-        from jwwkit.model.protection_guard import any_protection,check_change
+        from jwwkit.model.protection_guard import any_protection,check_change,protection_of
         header=getattr(cad,'header',None)  # tests may run the loop on a stand-in without a header
-        protection_header=copy.deepcopy(header) if header is not None and any_protection(header) and kw.get('allow_protected') is not True else None
+        protection_mark=protection_of(header) if header is not None and any_protection(header) and kw.get('allow_protected') is not True else None
         if op=='import_group':
             imported=invoke('import_group',**kw)
             if import_results is not None:import_results.append(dict(action_index=action_index,receipt=imported))
@@ -475,7 +479,7 @@ def _apply_edit_actions(cad,plan,*,import_results=None,operation_results=None):
                 if op=='align_two_points':
                     _require(result['passed'],'Alignment tolerance refused during execution')
                     alignment_results.append(dict(action_index=action_index,alignment=result))
-        if protection_header is not None:check_change(protection_header,before_objects,cad.entities)
+        if protection_mark is not None:check_change(protection_mark,before_objects,cad.entities)
         # Existing aliases may refer to transformed frozen models. Rebind them
         # through index positions only while this operation cannot shift indices.
         if op not in ('delete_entities','delete_entity','replace_entities_with_block','delete_image','replace_image'):

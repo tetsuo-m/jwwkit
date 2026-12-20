@@ -16,7 +16,7 @@
   - 保護のある群・層の要素を変える・消す編集と、保護のある群・層に要素を足す・移す編集は、`allow_protected=True` を渡したときだけ通します（例：`cad.move_entity(i, (5, 0), allow_protected=True)`）。保護の印そのものは変えません。
   - 対象は、要素を変える公開の操作の全部です（`add_*`、`move_*`、`rotate_entities` など、`delete_*`、`set_entity_attributes`、`set_text`、`place_block`、`import_group`、画像の操作など）。拒否したときは何も変えず、どの群・層の、どの印で止めたかを文に書きます。
   - 計画（`write_plan`・`execute_plan`）でも同じです。`allow_protected=True` を渡した動作は、計画の `resource_targets` に、計画を作った時の保護の印を出します（#138 の表示状態と同じ形）。
-  - 層の整理（`layer_tidy`）は `allow_protected` を渡さないので、保護のある群・層へ移す要素は「編集の API が拒否した要素」として残します。
+  - 層の整理（`layer_tidy`）と線記号を描く操作は、`allow_protected` を渡す道がありません。そのため、保護のある群・層には移せず（層の整理では「編集の API が拒否した要素」として残り、その群・層の設定も写しません）、描けません。
 
 ### 説明文
 
