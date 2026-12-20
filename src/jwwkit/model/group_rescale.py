@@ -25,7 +25,8 @@ Jw_cad 10.03.6 の見本（1/50 から 1/100・1/30・1/20）で確かめた決�
   （位置は最大 1e-13、角度は最大 4e-13 度ほど）。寸法の外の補助の線・点は、ふつうの線・点として f 倍になる。
   SXF の印があるもの、中の補助の欄が 0 でないもの、値の文字がふつうの文字なら拒否する形か縦書きか要素の印が 16400 の
   ほかのもの、値の文字の角度が寸法線の向き（逆向きも含む）と合わないものか -180° より大きく 180° 以下のほかのもの、
-  値の文字の中心が寸法線のまん中からずれたもの（文字の向きに沿って 1e-6 より大きく）、寸法線の長さが 0 のものは拒否する。
+  値の文字の中心が寸法線のまん中からずれたもの（文字の向きに沿って 1e-6 より大きく）、寸法線の長さが 0 のもの、
+  文字サイズ変更のときに値の文字の字間が 0 でないもの（見本の字間は 0 だけ）は拒否する。
 - 仮点（#151、151-s4・151-s5）：動かさない。点マーカサイズ変更のときは、見本で確かめていないので、仮点のある群を拒否する。
 確かめていない形（角度のある縦書き、画像など）が群に 1 つでもあれば、何も変えずに拒否する。
 群か、その中の層に保護（「／」「×」）があるときも拒否する。
@@ -136,7 +137,10 @@ def zero_record(record):
     return all(value in (0, False) for key, value in record.items() if key not in ('type', 'base'))
 
 
-def dimension_refusal(record):
+def dimension_refusal(record, scale_text_size=False):
+    if scale_text_size and record['text']['spacing'] != 0:
+        # 見本の値の文字の字間は 0 だけだったので、文字サイズ変更での字間の換算は確かめていない。
+        return '文字サイズ変更のときの、値の文字の字間が 0 でない寸法図形'
     if record['sxf_mode'] != 0:
         return 'SXF の印のある寸法図形'
     if not all(zero_record(item) for item in (*record['aux_lines'], *record['aux_points'])):
@@ -147,7 +151,9 @@ def dimension_refusal(record):
         # 縦書きの値の文字は、見本にないので拒否する。
         return '値の文字が見本と違う形の寸法図形（ふつうの文字なら拒否する形・縦書き）'
     direction = math.degrees(math.atan2(line['end_y'] - line['start_y'], line['end_x'] - line['start_x']))
-    if (line['start_x'], line['start_y']) == (line['end_x'], line['end_y']) or not abs(
+    if (line['start_x'], line['start_y']) == (line['end_x'], line['end_y']):
+        return '寸法線の長さが 0 の寸法図形'
+    if not abs(
             (direction - text['angle'] + 90) % 180 - 90) <= 1e-6:
         # 見本の値の文字は、どれも寸法線と同じ向き（または逆向き）だった。
         return '値の文字の角度が寸法線の向きと合わない寸法図形'
@@ -162,11 +168,11 @@ def dimension_refusal(record):
     return None
 
 
-def refusal(record, definitions, known=None, scale_point_markers=False):
+def refusal(record, definitions, known=None, scale_point_markers=False, scale_text_size=False):
     """確かめていない形なら、その理由を返す。受け付ける形なら None。"""
     kind = record['type']
     if kind == 'DIMENSION':
-        return dimension_refusal(record)
+        return dimension_refusal(record, scale_text_size)
     if kind == 'TEXT':
         return text_refusal(record)
     if kind == 'BLOCK':
@@ -283,7 +289,7 @@ def rescale_group(document, index, old_scale, new_scale, scale_point_markers, sc
     known = {}
     for i in targets:
         record = entity_record(entities[i])
-        reason = refusal(record, definitions, known, scale_point_markers)
+        reason = refusal(record, definitions, known, scale_point_markers, scale_text_size)
         if reason:
             found[reason] = found.get(reason, 0) + 1
         records[i] = record

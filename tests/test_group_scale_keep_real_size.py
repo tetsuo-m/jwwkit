@@ -254,7 +254,7 @@ class JwcadSampleTests(unittest.TestCase):
                                  '値の文字の角度が寸法線の向きと合わない寸法図形'),
                                 (dict(line={**dimension['line'], 'end_x': dimension['line']['start_x'],
                                             'end_y': dimension['line']['start_y']}),
-                                 '値の文字の角度が寸法線の向きと合わない寸法図形'),
+                                 '寸法線の長さが 0 の寸法図形'),
                                 (dict(text={**dimension['text'], 'base': {**dimension['text']['base'], 'flag': 0}}),
                                  '値の文字が見本と違う形の寸法図形'),
                                 (dict(text={**dimension['text'], 'start_x': dimension['text']['start_x'] + 5,
@@ -917,6 +917,23 @@ class JwcadSampleTests151s5(unittest.TestCase):
             with self.subTest(name=name):
                 for ours, theirs in zip(gaps(self.open(name)), expected):
                     self.assertAlmostEqual(ours, theirs, delta=TOLERANCE_FOR_SAMPLES)
+
+    def test_text_size_refuses_dimension_text_with_spacing(self):
+        # 見本の値の文字の字間は 0 だけだったので、文字サイズ変更のときだけ、字間のある値の文字の寸法図形を拒否する。
+        cad = self.open()
+        index = [i for i, e in enumerate(cad.entities) if e.entity_type == 'DIMENSION'][0]
+        geometry = cad.entities[index].geometry
+        entities = list(cad.entities)
+        entities[index] = replace(entities[index], geometry={**geometry, 'text': {**geometry['text'], 'spacing': 0.5}})
+        cad.entities = tuple(entities)
+        kept, header = cad.entities, json.dumps(cad.header, default=str)
+        with self.assertRaises(ValueError) as caught:
+            cad.set_group_scale(5, 30, keep_real_size=True, scale_text_size=True)
+        self.assertIn('文字サイズ変更のときの、値の文字の字間が 0 でない寸法図形', str(caught.exception))
+        self.assertIs(cad.entities, kept)
+        self.assertEqual(json.dumps(cad.header, default=str), header)
+        cad.set_group_scale(5, 30, keep_real_size=True)  # 文字サイズ変更なしなら、字間は変えないので受け付ける
+        self.assertEqual(cad.get_group_scale(5), 30)
 
     def test_keeps_the_original_records(self):
         # 寸法図形は線と文字が入れ子なので、換算の前に取っておいた要素が変わらないことを確かめる。
