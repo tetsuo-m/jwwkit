@@ -278,13 +278,13 @@ class CadDocument:
             raise ValueError('scale_text_size=True は、keep_real_size=True のときだけ使えます')
         from jwwkit.model.protection_guard import allow_value, protection_of
         allow_protected = allow_value(allow_protected)
-        protection_of(self.header)  # 知らない保護の値は、allow_protected=True でも拒否する
         index = group_index(layer_group)
         value = scale_value(scale)
         scale_offsets(self._source_bytes, self._source_header['layer_groups'])
         if keep_real_size and value != scale_value(self.header['layer_groups'][index]['scale']):
             # 同じ縮尺のときは要素に触らない（文字の中心の計算で、最後の桁が変わらないように）
             from jwwkit.model.group_rescale import rescale_group
+            protection_of(self.header)  # 要素を変えるときは、知らない保護の値を allow_protected=True でも拒否する
             self.entities = rescale_group(self, index, scale_value(self.header['layer_groups'][index]['scale']), value,
                                           scale_point_markers, scale_text_size, allow_protected)
         self.header['layer_groups'][index]['scale'] = value

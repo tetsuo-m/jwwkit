@@ -90,6 +90,22 @@ class ProtectedGroupScaleTests(TempDirTestCase):
         self.assertUnchanged(document, lambda: document.set_group_scale(3, 100, keep_real_size=True, allow_protected=True),
                              ValueError, 'Unknown protection value')
 
+    def test_paper_fixed_and_same_scale_do_not_look_at_protection(self):
+        # keep_real_size=False changes no entity, and the same scale changes nothing, so protection is not checked.
+        for group in (1, 2, 3, 4):
+            with self.subTest(group=group):
+                document = CadDocument.open(P0)
+                entities = document.entities
+                document.set_group_scale(group, 50, keep_real_size=True)
+                document.set_group_scale(group, 100)
+                self.assertIs(document.entities, entities)
+                self.assertEqual(document.get_group_scale(group), 100)
+                self.assertEqual(marks(document), MARKS)
+        document = CadDocument.open(P0)
+        document.header['layer_groups'][3]['layers'][1]['protect'] = 3
+        document.set_group_scale(3, 100)
+        self.assertEqual(document.get_group_scale(3), 100)
+
     def plan(self, kwargs, name):
         source = self.folder / f'{name}.source.jww'
         source.write_bytes(P0.read_bytes())
@@ -101,6 +117,11 @@ class ProtectedGroupScaleTests(TempDirTestCase):
             self.plan(dict(layer_group=3, scale=100, keep_real_size=True), 'refused')
         self.assertFalse((self.folder / 'refused.plan.json').exists())
         self.assertFalse((self.folder / 'refused.jww').exists())
+
+    def test_a_plan_refuses_a_protected_group_even_with_allow_protected(self):
+        with self.assertRaisesRegex(ValueError, 'allow_protected=True でも変えません'):
+            self.plan(dict(layer_group=2, scale=100, keep_real_size=True, allow_protected=True), 'group')
+        self.assertFalse((self.folder / 'group.plan.json').exists())
 
     def test_a_plan_with_allow_protected_shows_the_marks_and_matches_jw_cad(self):
         receipt, output = self.plan(dict(layer_group=3, scale=100, keep_real_size=True, allow_protected=True), 'allowed')
