@@ -60,12 +60,11 @@ def refusal(before, after):
     """Name a protected group/layer whose entities differ, or None when nothing protected changed."""
     if before == after:
         return None
-    gone, added = list(before), []
-    for item in after:
-        if item in gone:
-            gone.remove(item)
-        else:
-            added.append(item)
+    from collections import Counter
+    left = Counter(before)
+    left.subtract(after)
+    added = [item for item in after if left[item] < 0]
+    gone = [item for item in before if left[item] > 0]
     if added or gone:
         return (added or gone)[0][0]
     return before[0][0]  # the same entities in another order
