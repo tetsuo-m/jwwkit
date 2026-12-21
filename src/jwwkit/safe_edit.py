@@ -431,7 +431,7 @@ def _apply_edit_actions(cad,plan,*,import_results=None,operation_results=None):
         from jwwkit.model.protection_guard import any_protection,check_change,protection_of
         header=getattr(cad,'header',None)  # tests may run the loop on a stand-in without a header
         from jwwkit.model.document import PROTECTION_GUARDED_METHODS
-        allowed=(op in PROTECTION_GUARDED_METHODS or op=='set_group_scale') and kw.get('allow_protected') is True
+        allowed=(op in PROTECTION_GUARDED_METHODS or (op=='set_group_scale' and kw.get('keep_real_size') is True)) and kw.get('allow_protected') is True
         protection_mark=protection_of(header) if header is not None and any_protection(header) and not allowed else None
         if op=='import_group':
             imported=invoke('import_group',**kw)

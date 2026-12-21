@@ -265,8 +265,11 @@ class CadDocument:
         点マーカサイズ変更のときの仮点・SXF の印のある寸法図形・角度のある縦書きの文字（印 32 の 90° のほか）・画像など、
         見本で確かめていない要素が群にあれば、何も変えずに拒否する。
         新しい縮尺が今の縮尺と同じときは、要素を変えない（拒否もしない）。
-        keep_real_size=True で、保護（「／」「×」）のある群は、allow_protected=True でも拒否する（Jw_cad も変えさせない）。
-        保護のある層を持つ群は、allow_protected=True のときだけ、保護のある層の要素も換算する（146-p1 の見本。#146）。
+        保護（「／」「×」）のある群の縮尺は、Jw_cad では変えられない（146-p1 の見本。#146）。図寸固定はふだん拒否し、
+        allow_protected=True のときだけ縮尺の値を変える。実寸固定は、allow_protected=True でも拒否する。
+        保護のある層を持つ群の実寸固定は、ふだんは群の全体を何も変えずに拒否し、allow_protected=True のときだけ、
+        保護のある層の要素も換算する（文字サイズ変更・点マーカサイズ変更とは、見本がないので一緒に使えない）。
+        縮尺が変わるときは、保護の欄が 0・1・2 のほかの図面を、allow_protected=True でも拒否する。
         """
         self._require_editable()
         from jwwkit.writer.header import group_index, scale_value, scale_offsets
@@ -281,10 +284,18 @@ class CadDocument:
         index = group_index(layer_group)
         value = scale_value(scale)
         scale_offsets(self._source_bytes, self._source_header['layer_groups'])
-        if keep_real_size and value != scale_value(self.header['layer_groups'][index]['scale']):
+        changes = value != scale_value(self.header['layer_groups'][index]['scale'])
+        if changes:
+            # 縮尺が変わるときは、知らない保護の値を allow_protected=True でも拒否する
+            protection_of(self.header)
+            if self.header['layer_groups'][index]['protect'] and not keep_real_size and not allow_protected:
+                # 146-p1 の見本：Jw_cad は、保護のある群の縮尺の欄を灰色にして、変えさせない。
+                raise ValueError(f'群 {index:X} は保護（「／」「×」）のある群のため、縮尺を変えませんでした。Jw_cad では、'
+                                 '保護のある群の縮尺は変えられません（#146）。図寸固定で縮尺の値だけを変えてよいときは、'
+                                 'allow_protected=True を指定してください')
+        if keep_real_size and changes:
             # 同じ縮尺のときは要素に触らない（文字の中心の計算で、最後の桁が変わらないように）
             from jwwkit.model.group_rescale import rescale_group
-            protection_of(self.header)  # 要素を変えるときは、知らない保護の値を allow_protected=True でも拒否する
             self.entities = rescale_group(self, index, scale_value(self.header['layer_groups'][index]['scale']), value,
                                           scale_point_markers, scale_text_size, allow_protected)
         self.header['layer_groups'][index]['scale'] = value

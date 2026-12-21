@@ -280,12 +280,16 @@ def rescale_group(document, index, old_scale, new_scale, scale_point_markers, sc
     if group['protect']:
         # 146-p1 の見本：Jw_cad は、保護のある群の縮尺の欄を灰色にして、変えさせない。
         raise ValueError(f'群 {index:X} は保護（「／」「×」）のある群のため、何も変えませんでした。Jw_cad では、保護のある群の縮尺は'
-                         '変えられません（#146）。allow_protected=True でも変えません。keep_real_size=False（図寸固定）は、要素を変えません')
+                         '変えられません（#146）。実寸固定は、allow_protected=True でも変えません')
     protected = [f'層 {layer:X}' for layer, item in enumerate(group['layers']) if item['protect']]
     if protected and not allow_protected:
         # 146-p1 の見本：Jw_cad は、保護のある層の要素も、保護のない層と同じ決まりで換算する。
         raise ValueError(f'群 {index:X} には保護（「／」「×」）のある層（' + '、'.join(protected) + '）があるため、何も変えませんでした。'
                          '実寸を保つ縮尺の変更は、保護のある層の要素も動かします。変えてよいときは allow_protected=True を指定してください（#146）')
+    if protected and (scale_point_markers or scale_text_size):
+        # 146-p1 の見本は、文字サイズ変更・点マーカサイズ変更のどちらもなしだけ。
+        raise ValueError(f'群 {index:X} には保護（「／」「×」）のある層（' + '、'.join(protected) + '）があるため、何も変えませんでした。'
+                         '保護のある層を持つ群で、文字サイズ変更・点マーカサイズ変更を一緒に使う形は、Jw_cad の見本で確かめていません（#146）')
     factor = old_scale / new_scale
     entities = list(document.entities)
     definitions = {d.number: d for d in document.block_definitions}
