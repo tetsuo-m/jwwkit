@@ -185,6 +185,9 @@ def _resource_targets(cad,actions):
                 row['affected_entities']=[dict(index=i,source_index=e.source_index,record=entity_view(e)) for i,e in enumerate(cad.entities) if e.attributes['layer_group']==g]
                 referenced={e.geometry['def_number'] for e in cad.entities if e.entity_type=='BLOCK' and e.attributes['layer_group']==g}
                 row['referenced_definitions']=[d for d in before['definitions'] if d['number'] in referenced]
+                if kw.get('allow_protected') is True:   # #146: protected layers of this group may change; show their marks (#138 form)
+                    group=cad.header['layer_groups'][g];row['allow_protected']=True
+                    row['protection_at_plan_start']=dict(layer_group=group['protect'],layers=[item['protect'] for item in group['layers']])
                 row['coordinate_effect']=('Real mm stay fixed: paper geometry of this group is multiplied by old/new scale (#142).'
                     if kw.get('keep_real_size') else 'Paper geometry stays fixed; real mm change with this group scale.')
         elif op=='import_group':
@@ -428,7 +431,7 @@ def _apply_edit_actions(cad,plan,*,import_results=None,operation_results=None):
         from jwwkit.model.protection_guard import any_protection,check_change,protection_of
         header=getattr(cad,'header',None)  # tests may run the loop on a stand-in without a header
         from jwwkit.model.document import PROTECTION_GUARDED_METHODS
-        allowed=op in PROTECTION_GUARDED_METHODS and kw.get('allow_protected') is True
+        allowed=(op in PROTECTION_GUARDED_METHODS or op=='set_group_scale') and kw.get('allow_protected') is True
         protection_mark=protection_of(header) if header is not None and any_protection(header) and not allowed else None
         if op=='import_group':
             imported=invoke('import_group',**kw)

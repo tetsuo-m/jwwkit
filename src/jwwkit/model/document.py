@@ -252,7 +252,8 @@ class CadDocument:
         return scale_value(self.header['layer_groups'][group_index(layer_group)]['scale'])
 
     def set_group_scale(self, layer_group: int, scale: float, *, keep_real_size: bool = False,
-                        scale_point_markers: bool = False, scale_text_size: bool = False) -> None:
+                        scale_point_markers: bool = False, scale_text_size: bool = False,
+                        allow_protected: bool = False) -> None:
         """縮尺分母を設定する。
 
         既定（keep_real_size=False）は、Jw_cad の「図寸固定」と同じで、既存要素の紙面位置は変えず、実寸は変わる。
@@ -264,6 +265,8 @@ class CadDocument:
         点マーカサイズ変更のときの仮点・SXF の印のある寸法図形・角度のある縦書きの文字（印 32 の 90° のほか）・画像など、
         見本で確かめていない要素が群にあれば、何も変えずに拒否する。
         新しい縮尺が今の縮尺と同じときは、要素を変えない（拒否もしない）。
+        keep_real_size=True で、保護（「／」「×」）のある群は、allow_protected=True でも拒否する（Jw_cad も変えさせない）。
+        保護のある層を持つ群は、allow_protected=True のときだけ、保護のある層の要素も換算する（146-p1 の見本。#146）。
         """
         self._require_editable()
         from jwwkit.writer.header import group_index, scale_value, scale_offsets
@@ -273,6 +276,9 @@ class CadDocument:
             raise ValueError('scale_point_markers=True は、keep_real_size=True のときだけ使えます')
         if scale_text_size and not keep_real_size:
             raise ValueError('scale_text_size=True は、keep_real_size=True のときだけ使えます')
+        from jwwkit.model.protection_guard import allow_value, protection_of
+        allow_protected = allow_value(allow_protected)
+        protection_of(self.header)  # 知らない保護の値は、allow_protected=True でも拒否する
         index = group_index(layer_group)
         value = scale_value(scale)
         scale_offsets(self._source_bytes, self._source_header['layer_groups'])
@@ -280,7 +286,7 @@ class CadDocument:
             # 同じ縮尺のときは要素に触らない（文字の中心の計算で、最後の桁が変わらないように）
             from jwwkit.model.group_rescale import rescale_group
             self.entities = rescale_group(self, index, scale_value(self.header['layer_groups'][index]['scale']), value,
-                                          scale_point_markers, scale_text_size)
+                                          scale_point_markers, scale_text_size, allow_protected)
         self.header['layer_groups'][index]['scale'] = value
         self._group_scale_edits[index] = value
 
