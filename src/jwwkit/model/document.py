@@ -701,3 +701,16 @@ class CadDocument:
         """書込みの群と、その群の書込みの層を移す（v700、Jw_cad 10.03.6 と同じ決まり）。移す先は状態3、元は2（編集可能）になる。Jw_cadの設定の文字6件も移す先へ移す。決まりどおりでない図面・保護・v700以外は拒否。"""
         from jwwkit.model.write_target import set_write_target
         return set_write_target(self, layer_group, layer)
+
+
+# Entity edits refuse protected groups/layers unless allow_protected=True (#146, stage 1).
+from jwwkit.model.protection_guard import guarded as _guarded
+PROTECTION_GUARDED_METHODS = (
+    'delete_entity', 'delete_entities', 'move_entities', 'move_entity', 'transform_entities', 'copy_entities',
+    'align_two_points', 'rotate_entities', 'reflect_entities', 'scale_entities', 'set_entity_attributes',
+    'set_text', 'recalculate_text_endpoint', 'add_line', 'add_text', 'add_circle', 'add_point', 'add_solid',
+    'add_circle_solid', 'add_arc', 'set_dimension_text', 'place_block', 'replace_entities_with_block',
+    'import_group', 'add_image', 'delete_image', 'replace_image', 'set_block_layer_priority')
+for _name in PROTECTION_GUARDED_METHODS:
+    setattr(CadDocument, _name, _guarded(getattr(CadDocument, _name)))
+del _name
