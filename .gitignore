@@ -63,6 +63,8 @@ dist/
 !/tests/fixtures/sxf_linetypes/sxf_random_enko_gun2_sou1.jww
 # Synthetic drawing (made with jwwkit) and its Jw_cad 10.03.6 group-scale samples, saved in the sandbox and by the owner (Issue #142).
 !/tests/fixtures/group_scale_real/*.jww
+# Synthetic drawing p0 (made with jwwkit) and its Jw_cad 10.03.6 samples q3, q4 with protected layers (Issue #146, 146-p1).
+!/tests/fixtures/protected_scale/*.jww
 *.[jJ][wW][sS]
 *.[jJ][wW][cC]
 *.[jJ][wW][kK]
