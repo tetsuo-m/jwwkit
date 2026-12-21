@@ -9,7 +9,6 @@ method is covered the same way (moving an entity onto a protected layer adds one
 removes one). On refusal the document is put back exactly as it was before the call.
 """
 import copy
-import dataclasses
 import functools
 import inspect
 
@@ -43,18 +42,33 @@ def any_protection(header):
 
 
 def protected_entities(entities, mark):
-    return [(mark(e.attributes['layer_group'], e.attributes['layer']), e) for e in entities
-            if mark(e.attributes['layer_group'], e.attributes['layer'])]
+    """(place, saved form) of the entities on protected groups/layers.
+
+    A dimension is judged by its own (outer) group and layer, the ones its attributes hold; the group and layer
+    of its inner parts are not looked at (Jw_cad's own rule for them is not known yet)."""
+    from jwwkit.writer.preserved import entity_record
+    found = []
+    for entity in entities:
+        where = mark(entity.attributes['layer_group'], entity.attributes['layer'])
+        if where:
+            # The saved form tells 0.0 from -0.0 and 1 from 1.0, which == on the model would not.
+            found.append((where, repr(entity_record(entity))))
+    return found
 
 
 def refusal(before, after):
-    """Name the first protected group/layer whose entities differ, or None when nothing protected changed."""
-    for (where_b, eb), (where_a, ea) in zip(before, after):
-        if (where_b, eb) != (where_a, ea):
-            return where_b
-    if len(before) != len(after):
-        return (before[len(after)] if len(before) > len(after) else after[len(before)])[0]
-    return None
+    """Name a protected group/layer whose entities differ, or None when nothing protected changed."""
+    if before == after:
+        return None
+    gone, added = list(before), []
+    for item in after:
+        if item in gone:
+            gone.remove(item)
+        else:
+            added.append(item)
+    if added or gone:
+        return (added or gone)[0][0]
+    return before[0][0]  # the same entities in another order
 
 
 def message(where):
@@ -69,17 +83,29 @@ EDITED_FIELDS = ('entities', 'block_definitions', 'header', '_group_scale_edits'
                  '_name_edits', '_new_block_records', '_image_edits', '_imported_group')
 
 
+SNAPSHOT_TYPES = (tuple, dict, list, bool, int, float, str, type(None))
+
+
 def _snapshot(document):
+    """Keep each edited field and a copy of its contents (dicts and lists are copied, the rest is immutable)."""
     state = {}
     for name in EDITED_FIELDS:
         value = getattr(document, name)
-        state[name] = copy.deepcopy(value) if isinstance(value, (dict, list)) else value
+        if not isinstance(value, SNAPSHOT_TYPES):
+            raise TypeError(f'Cannot keep the field {name} of type {type(value).__name__} to put it back')
+        state[name] = (value, copy.deepcopy(value) if isinstance(value, (dict, list)) else value)
     return state
 
 
 def _restore(document, state):
-    for name, value in state.items():
-        setattr(document, name, value)
+    """Put every field back, keeping the same dict/list objects (filled again with the kept contents)."""
+    for name, (original, kept) in state.items():
+        if isinstance(original, dict):
+            original.clear()
+            original.update(kept)
+        elif isinstance(original, list):
+            original[:] = kept
+        setattr(document, name, original)
 
 
 def check_change(mark, before_entities, after_entities):
@@ -104,6 +130,7 @@ def guarded(method):
     @functools.wraps(method)
     def wrapper(self, *args, allow_protected=False, **kwargs):
         allow_protected = allow_value(allow_protected)
+        protection_of(self.header)  # an unknown protection value is refused, also with allow_protected=True
         if allow_protected or getattr(self, '_protection_checking', False):
             # An outer guarded call checks (or allowed) the whole edit.
             if not allow_protected:
@@ -121,7 +148,7 @@ def guarded(method):
         object.__setattr__(self, '_protection_checking', True)
         try:
             result = method(self, *args, **kwargs)
-            check_change(mark, state['entities'], self.entities)
+            check_change(mark, state['entities'][0], self.entities)
         except BaseException:
             _restore(self, state)
             raise

@@ -61,6 +61,41 @@ class ProtectedEntityEditTests(TempDirTestCase):
                      '_source_records', '_source_header', '_source_metadata_indices', '_readonly_state'}
         self.assertEqual({f.name for f in dataclasses.fields(CadDocument)}, set(EDITED_FIELDS) | unchanged)
 
+    # Public CadDocument methods that are not guarded, and why (#146). A new public method must be put in one list.
+    NOT_GUARDED = {
+        'reads only': ('audit_group_unchanged', 'block_reference_counts', 'convert_point', 'find_entities',
+                       'get_block_layer_priority', 'get_group_name', 'get_group_scale', 'get_group_state',
+                       'get_layer_name', 'get_layer_state', 'get_sxf_color', 'get_sxf_colors', 'get_sxf_linetype',
+                       'get_sxf_linetypes', 'get_text_preset', 'line_points', 'open', 'pen_settings', 'save',
+                       'search_entities', 'snapshot_group', 'summary', 'write_summary'),
+        'adds a definition only (no entity, no group/layer)': ('add_block_definition',),
+        'changes no entity (names, display states, write target: #138 rules)': (
+            'set_display_states', 'set_group_name', 'set_group_state', 'set_layer_name', 'set_layer_state',
+            'set_write_target'),
+        'refuses protected groups and layers itself (#142)': ('set_group_scale',),
+    }
+
+    def test_every_public_method_is_guarded_or_listed(self):
+        public = {n for n in dir(CadDocument) if not n.startswith('_') and callable(getattr(CadDocument, n))}
+        listed = {n for names in self.NOT_GUARDED.values() for n in names}
+        self.assertFalse(listed & set(PROTECTION_GUARDED_METHODS))
+        self.assertEqual(public, listed | set(PROTECTION_GUARDED_METHODS))
+
+    def test_group_scale_refuses_a_protected_layer_of_a_free_group(self):
+        document = CadDocument.open(G0)
+        before = document.entities
+        with self.assertRaisesRegex(ValueError, '層 1'):
+            document.set_group_scale(3, 100, keep_real_size=True)
+        self.assertIs(document.entities, before)
+        self.assertEqual(document.get_group_scale(3), CadDocument.open(G0).get_group_scale(3))
+
+    def test_unknown_protection_value_is_refused_also_with_allow_protected(self):
+        document = CadDocument.open(G0)
+        document.header['layer_groups'][5]['protect'] = 3
+        for allow in (False, True):
+            with self.subTest(allow=allow), self.assertRaisesRegex(ValueError, 'Unknown protection value'):
+                document.add_line((0, 0), (1, 0), allow_protected=allow)
+
     def test_allow_protected_must_be_a_bool(self):
         document = CadDocument.open(G0)
         with self.assertRaises(TypeError):
@@ -152,6 +187,78 @@ class ProtectedEntityEditTests(TempDirTestCase):
         saved = CadDocument.open(output)
         self.assertEqual(marks(saved), MARKS)
         self.assertEqual((saved.entities[0].attributes['layer_group'], saved.entities[0].attributes['layer']), (2, 0))
+
+
+class RefusedEditLeavesTheBytesTests(TempDirTestCase):
+    """A refused edit leaves nothing behind: saving afterwards gives the same bytes as saving without it (#146)."""
+
+    def base(self):
+        from jwwkit.model.line import Line
+        from test_embedded_images import raw_image
+        self.bmp = self.folder / 'a.bmp'
+        self.bmp.write_bytes(raw_image('p3_irekae', 1))
+        document = CadDocument.open(G0)
+        document.add_text((0, 0), None, 'AB', layer_group=2, layer=0, allow_protected=True)       # 8: text on "x"
+        document.add_line((0, 0), (10, 0), layer_group=4, layer=1, allow_protected=True)          # 9: line on 4-1
+        document.add_image(self.bmp, (20, 20), 50, layer_group=2, layer=0, allow_protected=True)  # 10: image on "x"
+        definition = document.add_block_definition('P', [Line((0, 0), (1, 0))])
+        document.place_block(definition.number, (5, 5), layer_group=1, layer=0, allow_protected=True)  # 11
+        path = self.folder / 'base.jww'
+        document.save(path)
+        self.definition = definition.number
+        return path
+
+    def test_refused_edits_leave_the_same_bytes(self):
+        path = self.base()
+        plain = self.folder / 'plain.jww'
+        CadDocument.open(path).save(plain)
+        source = self.folder / 'source.jww'
+        source.write_bytes(G0.read_bytes())
+        images = lambda d: [i for i, e in enumerate(d.entities) if e.entity_type == 'TEXT'
+                            and e.geometry['content'].startswith('^@BM')]
+        cases = {
+            'add_line': lambda d: d.add_line((0, 0), (1, 1), layer_group=2, layer=0),
+            'add_text': lambda d: d.add_text((0, 0), None, 'C', layer_group=3, layer=1),
+            'set_text': lambda d: d.set_text(8, 'CD'),
+            'recalculate_text_endpoint': lambda d: d.set_text(8, 'CDE', recalculate_end=True),
+            'move_entities': lambda d: d.move_entities([9], (1, 0)),
+            'copy_entities': lambda d: d.copy_entities([9], (1, 0)),
+            'rotate_entities': lambda d: d.rotate_entities([9], 30),
+            'reflect_entities': lambda d: d.reflect_entities([9], axis_point=(0, 0), axis_angle=90),
+            'scale_entities': lambda d: d.scale_entities([9], 2),
+            'delete_entities': lambda d: d.delete_entities([9]),
+            'set_entity_attributes': lambda d: d.set_entity_attributes(0, layer_group=1, layer=0),
+            'add_image': lambda d: d.add_image(self.bmp, (0, 0), 30, layer_group=2, layer=0),
+            'delete_image': lambda d: d.delete_image(images(d)[0]),
+            'replace_image': lambda d: d.replace_image(images(d)[0], self.bmp, name='b.bmp'),
+            'place_block': lambda d: d.place_block(self.definition, (0, 0), layer_group=2, layer=0),
+            'replace_entities_with_block': lambda d: d.replace_entities_with_block([9], 'Q'),
+            'set_block_layer_priority': lambda d: d.set_block_layer_priority(11, True),
+            'import_group': lambda d: d.import_group(source, 0, 2),
+        }
+        for name, call in cases.items():
+            with self.subTest(name=name):
+                document = CadDocument.open(path)
+                with self.assertRaises(ValueError) as caught:
+                    call(document)
+                self.assertIn('allow_protected=True', str(caught.exception))
+                refused = self.folder / f'{name}.jww'
+                document.save(refused)
+                self.assertEqual(refused.read_bytes(), plain.read_bytes())
+                document.add_line((0, 0), (1, 1))  # the document still takes a normal edit afterwards
+                document.save(self.folder / f'{name}-after.jww')
+
+    def test_a_sign_of_zero_counts_as_a_change(self):
+        # 0.0 == -0.0 on the model, but the saved bytes differ; the check compares the saved form.
+        from dataclasses import replace
+        from jwwkit.model.protection_guard import check_change, protection_of
+        document = CadDocument.open(G0)
+        document.add_line((0, 0), (10, 0), layer_group=2, layer=0, allow_protected=True)
+        line = document.entities[8]
+        flipped = replace(line, geometry={**line.geometry, 'start_y': -0.0})
+        self.assertEqual(flipped, line)
+        with self.assertRaisesRegex(ValueError, 'Group 2 is protected'):
+            check_change(protection_of(document.header), document.entities, document.entities[:8] + (flipped,))
 
 
 if __name__ == '__main__':
