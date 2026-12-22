@@ -505,7 +505,6 @@ class CadDocument:
         """群の保護の印を0（なし）・1（「／」）・2（「×」）にする。保護の欄のほかは変えない（#146）。
 
         印を付ける・外すのにallow_protectedは要らない。書込みの群（状態3）には印を付けない（外すのはよい）。"""
-        self._require_editable()
         from jwwkit.model.display_state import set_protection
         return set_protection(self, layer_group, protection)
 
@@ -513,7 +512,6 @@ class CadDocument:
         """層の保護の印を0（なし）・1（「／」）・2（「×」）にする。保護の欄のほかは変えない（#146）。
 
         印を付ける・外すのにallow_protectedは要らない。書込みの層（状態3）には印を付けない（外すのはよい）。"""
-        self._require_editable()
         from jwwkit.model.display_state import set_protection
         from jwwkit.writer.header import group_index
         return set_protection(self, layer_group, protection, group_index(layer))

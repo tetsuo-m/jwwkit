@@ -153,6 +153,7 @@ def set_protection(document,layer_group,protection,layer=None):
     Setting or taking off a mark needs no allow_protected (the marks are what allow_protected is about).
     A mark is not put on the writing group/layer (state 3): Jw_cad did not make a protected layer the write
     target in 146-h1, and no sample has a mark on the writing group/layer. Taking a mark off one is allowed."""
+    document._require_editable()
     g=group_index(layer_group);l=None if layer is None else group_index(layer)
     value=protection_value(protection)
     staged=_stage(document);group=staged.header['layer_groups'][g]
