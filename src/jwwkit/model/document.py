@@ -54,6 +54,7 @@ class CadDocument:
     _source_metadata_indices: tuple[int, ...] = field(default=(), repr=False, compare=False)
     _group_scale_edits: dict[int, float] = field(default_factory=dict, repr=False, compare=False)
     _state_edits: dict[tuple[int, int | None], int] = field(default_factory=dict, repr=False, compare=False)
+    _protect_edits: dict[tuple[int, int | None], int] = field(default_factory=dict, repr=False, compare=False)  # #146
     _write_moves: tuple[tuple[int, int], ...] = field(default=(), repr=False, compare=False)  # set_write_target (#63), in order
     _name_edits: dict[int, str] = field(default_factory=dict, repr=False, compare=False)
     _new_block_records: dict[int, Mapping[str, Any]] = field(default_factory=dict, repr=False, compare=False)
@@ -499,6 +500,23 @@ class CadDocument:
         self._require_editable()
         from jwwkit.model.display_state import set_state
         return set_state(self,layer_group,state,layer,allow_protected=allow_protected)
+
+    def set_group_protection(self, layer_group, protection):
+        """群の保護の印を0（なし）・1（「／」）・2（「×」）にする。保護の欄のほかは変えない（#146）。
+
+        印を付ける・外すのにallow_protectedは要らない。書込みの群（状態3）には印を付けない（外すのはよい）。"""
+        self._require_editable()
+        from jwwkit.model.display_state import set_protection
+        return set_protection(self, layer_group, protection)
+
+    def set_layer_protection(self, layer_group, layer, protection):
+        """層の保護の印を0（なし）・1（「／」）・2（「×」）にする。保護の欄のほかは変えない（#146）。
+
+        印を付ける・外すのにallow_protectedは要らない。書込みの層（状態3）には印を付けない（外すのはよい）。"""
+        self._require_editable()
+        from jwwkit.model.display_state import set_protection
+        from jwwkit.writer.header import group_index
+        return set_protection(self, layer_group, protection, group_index(layer))
 
     def set_display_states(self, write_target=None, groups=None, layers=None, *, allow_protected=False):
         """書込み先の移動と、群・層の表示状態の変更をまとめて行い、保存と同じ確かめを最後に1回だけ行う（#121）。

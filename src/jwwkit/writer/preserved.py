@@ -281,6 +281,10 @@ def _document_checks(document):
         target=expected_header['layer_groups'][group]
         if layer is not None:target=target['layers'][layer]
         target['state']=state
+    for (group,layer),value in document._protect_edits.items():   # #146
+        target=expected_header['layer_groups'][group]
+        if layer is not None:target=target['layers'][layer]
+        target['protect']=value
     for slot, name in document._name_edits.items():
         if slot < 256:
             expected_header['layer_groups'][slot // 16]['layers'][slot % 16]['name'] = name
@@ -385,6 +389,11 @@ def _document_bytes(document):
             offset=scale_offsets(document._source_bytes[:original['header_end']],document._source_header['layer_groups'])[index]
             patched[offset:offset+8]=scaled[offset:offset+8]
         header=bytes(patched)
+    if document._protect_edits:
+        # #146: the protection fields have fixed places; the offsets come from the checked source header.
+        from jwwkit.writer.header import patch_protections
+        header = patch_protections(header, document._source_bytes[:original['header_end']],
+                                   document._source_header['layer_groups'], document._protect_edits)
     if document._name_edits:
         from jwwkit.writer.header import patch_names
         header = patch_names(header, original['layer_names'], document._name_edits)
@@ -508,7 +517,7 @@ def _readonly_bytes(document):
             or document.entities != expected
             or tuple(e.source_index for e in document.entities) != tuple(e.source_index for e in expected)
             or document.block_definitions != expected_blocks or document._name_edits or document._group_scale_edits
-            or document._state_edits or document._write_moves or document._new_block_records
+            or document._state_edits or document._protect_edits or document._write_moves or document._new_block_records
             or document._image_edits):
         raise ValueError(f'{label} is read-only; edited documents cannot be saved'
                          + (OLD_VERSION_HINT if is_read_only_version(original['version']) else ''))

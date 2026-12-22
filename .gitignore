@@ -65,6 +65,8 @@ dist/
 !/tests/fixtures/group_scale_real/*.jww
 # Synthetic drawing p0 (made with jwwkit) and its Jw_cad 10.3.6.0 samples q3, q4 with protected layers (Issue #146, 146-p1).
 !/tests/fixtures/protected_scale/*.jww
+# Jw_cad 10.3.6.0 samples n1-n5 (146-h1, made by the owner)
+!/tests/fixtures/protection_marks/*.jww
 *.[jJ][wW][sS]
 *.[jJ][wW][cC]
 *.[jJ][wW][kK]
