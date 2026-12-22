@@ -576,12 +576,16 @@ def _execute_plan(plan_path,*,approved_sha256,operation_results=None,execution_c
         for layer,(old_state,new_state) in enumerate(zip(old['layer_states'],new['layer_states'])):
             _require(old_state==new_state or (g,'layer_states',layer) in group_fields,'Unapproved layer state changed')
     # #146: a protection mark may change only where a planned set_group/layer_protection action names it.
-    planned_marks={(group_index(a['kwargs']['layer_group']),group_index(a['kwargs']['layer']) if a['op']=='set_layer_protection' else None)
-                   for a in plan['actions'] if a['op'] in _PROTECTION_OPS}
+    # The value must be the last one the plan asks for that place.
+    planned_marks={}
+    for a in plan['actions']:
+        if a['op'] in _PROTECTION_OPS:
+            place=(group_index(a['kwargs']['layer_group']),group_index(a['kwargs']['layer']) if a['op']=='set_layer_protection' else None)
+            planned_marks[place]=a['kwargs']['protection']
     for g,(old,new) in enumerate(zip(start_header['layer_groups'],cad.header['layer_groups'])):
-        _require(old['protect']==new['protect'] or (g,None) in planned_marks,'Unapproved protection change')
+        _require(new['protect']==planned_marks.get((g,None),old['protect']),'Unapproved protection change')
         for l,(a,b) in enumerate(zip(old['layers'],new['layers'])):
-            _require(a['protect']==b['protect'] or (g,l) in planned_marks,'Unapproved protection change')
+            _require(b['protect']==planned_marks.get((g,l),a['protect']),'Unapproved protection change')
     _require(not cad._image_edits or any(a['op'] in _IMAGE_OPS for a in plan['actions']),'Unapproved embedded image change')
     _require(after['definitions'][:len(before['definitions'])]==before['definitions'],'Existing definition changed')
     if len(after['definitions'])!=len(before['definitions']):

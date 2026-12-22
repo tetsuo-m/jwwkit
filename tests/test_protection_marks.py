@@ -149,6 +149,30 @@ class ProtectionMarkTest(TempDirTestCase):
                     self.assertEqual([(l['state'], l['protect']) for l in a['layers']],
                                      [(l['state'], l['protect']) for l in b['layers']])
 
+    def test_marks_with_other_edits_in_one_save(self):
+        # The protection fields are patched from the source places; state, scale, write target and name edits
+        # in the same save must not move them (names change the header length after the group table).
+        document = CadDocument.open(FOLDER / 'n3.jww')
+        document.set_write_target(5, 0)
+        document.set_group_state(6, 'hidden')
+        document.set_layer_state(7, 2, 'display_only')
+        document.set_group_scale(8, 100)
+        document.set_group_name(9, 'a much longer group name than before')
+        document.set_layer_name(3, 1, 'x' * 40)
+        document.set_group_protection(1, 2)
+        document.set_layer_protection(3, 1, 2)
+        document.set_layer_protection(7, 2, 1)
+        saved = CadDocument.open(self.save(document, 'mixed'))
+        self.assertEqual(marks(saved), [(1, None, 2), (3, 1, 2), (7, 2, 1)])
+        groups = saved.header['layer_groups']
+        self.assertEqual(saved.header['write_layer_group'], 5)
+        self.assertEqual((groups[5]['state'], groups[0]['state'], groups[6]['state'], groups[7]['layers'][2]['state']),
+                         (3, 2, 0, 1))
+        self.assertEqual(saved.get_group_scale(8), 100)
+        self.assertEqual(saved.get_group_name(9), 'a much longer group name than before')
+        self.assertEqual(saved.get_layer_name(3, 1), 'x' * 40)
+        self.assertEqual(saved.entities, CadDocument.open(FOLDER / 'n3.jww').entities)
+
     def test_a_refused_call_leaves_the_document_unchanged(self):
         document = CadDocument.open(P0)
         document.set_group_protection(1, 0)
@@ -177,6 +201,13 @@ class ProtectionMarkPlanTest(TempDirTestCase):
                           (3, 1, dict(layer_group=0, layer=0), 2), (4, 1, dict(layer_group=0, layer=0), 1)])
         execute_plan(receipt['path'], approved_sha256=receipt['sha256'])
         self.assertLessEqual(differences(output, FOLDER / 'n4.jww'), SAVE_BYTES)
+
+    def test_the_audit_compares_the_last_requested_value(self):
+        actions = [dict(op='set_group_protection', kwargs=dict(layer_group=1, protection=2)),
+                   dict(op='set_group_protection', kwargs=dict(layer_group=1, protection=1))]
+        receipt, output = self.plan(actions, 'twice')
+        execute_plan(receipt['path'], approved_sha256=receipt['sha256'])
+        self.assertEqual(marks(CadDocument.open(output)), [(1, None, 1)])
 
     def test_a_plan_refuses_a_bad_value(self):
         with self.assertRaisesRegex(ValueError, 'Protection must be'):
