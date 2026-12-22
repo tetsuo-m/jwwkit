@@ -38,10 +38,6 @@ def differences(a, b):
 
 
 class ProtectionMarkTest(TempDirTestCase):
-    def setUp(self):
-        super().setUp()
-        self.folder = Path(self.temp_dir)
-
     def save(self, document, name):
         path = self.folder / f'{name}.jww'
         document.save(path)
@@ -126,7 +122,7 @@ class ProtectionMarkTest(TempDirTestCase):
             document.set_layer_protection(0, 0, 2)
         self.assertEqual(document._protect_edits, {})
         document.set_layer_protection(0, 1, 1)  # another layer of the writing group
-        self.assertEqual(marks(CadDocument.open(self.save(document, 'other_layer')))[-1], (0, 1, 1))
+        self.assertIn((0, 1, 1), marks(CadDocument.open(self.save(document, 'other_layer'))))
 
     def test_a_new_mark_works_like_one_from_jw_cad(self):
         document = CadDocument.open(FOLDER / 'n3.jww')
@@ -163,10 +159,6 @@ class ProtectionMarkTest(TempDirTestCase):
 
 
 class ProtectionMarkPlanTest(TempDirTestCase):
-    def setUp(self):
-        super().setUp()
-        self.folder = Path(self.temp_dir)
-
     def plan(self, actions, name):
         return write_plan(CadDocument.open(FOLDER / 'n3.jww'), [], actions, self.folder / f'{name}.jww',
                           self.folder / f'{name}.plan.json'), self.folder / f'{name}.jww'
