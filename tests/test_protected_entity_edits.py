@@ -72,6 +72,7 @@ class ProtectedEntityEditTests(TempDirTestCase):
         'changes no entity (names, display states, write target: #138 rules)': (
             'set_display_states', 'set_group_name', 'set_group_state', 'set_layer_name', 'set_layer_state',
             'set_write_target'),
+        'changes only the protection marks, no entity (#146)': ('set_group_protection', 'set_layer_protection'),
         'refuses protected groups and layers itself (#142)': ('set_group_scale',),
     }
 

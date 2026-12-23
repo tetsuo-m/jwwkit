@@ -61,6 +61,20 @@ def patch_states(raw,groups,edits):
     return bytes(result)
 
 
+def patch_protections(header, source_raw, groups, edits):
+    """Write only the protection DWORDs of edits {(group, layer or None): 0/1/2} (#146, sample 146-h1).
+    The places are checked against the source header; the fields keep their places in any patched header."""
+    offsets = scale_offsets(source_raw, groups)
+    result = bytearray(header)
+    for (group, layer), value in edits.items():
+        if type(value) is not int or value not in (0, 1, 2):
+            raise ValueError('Unverified protection edit')
+        start = offsets[group_index(group)] - 8
+        offset = start + 16 if layer is None else start + 20 + 8 * group_index(layer) + 4
+        struct.pack_into('<I', result, offset, value)
+    return bytes(result)
+
+
 def patch_write_fields(raw, source_header, expected):
     """Write the write group, the group/layer states and the group write layers of expected (#63).
     The original bytes must match source_header; nothing else in the header changes."""

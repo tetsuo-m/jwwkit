@@ -30,6 +30,7 @@ def _stage(document):
     """A copy whose header and edit records can change without touching the document (#121)."""
     staged=copy.copy(document);staged.header=copy.deepcopy(document.header)
     staged._state_edits=dict(document._state_edits)
+    staged._protect_edits=dict(document._protect_edits)
     return staged
 
 def _commit(document,staged):
@@ -37,7 +38,7 @@ def _commit(document,staged):
     from jwwkit.writer.preserved import _document_bytes
     _document_bytes(staged)
     document.header=staged.header;document._state_edits=staged._state_edits
-    document._write_moves=staged._write_moves
+    document._write_moves=staged._write_moves;document._protect_edits=staged._protect_edits
 
 # Protection values seen in Jw_cad samples (#138): 1 is "/" (the state can still be changed on the screen),
 # 2 is "x" (Jw_cad changes the state only after the mark is taken off). Taking a mark off, changing the state
@@ -139,3 +140,33 @@ def set_display_states(document,write_target=None,groups=None,layers=None,allow_
             raise TypeError('layers keys must be (layer_group, layer) tuples')
         actions.append(('set_layer_state',dict(layer_group=key[0],layer=key[1],state=state,allow_protected=allow_protected)))
     apply_in_order(document,actions)
+
+def protection_value(value):
+    """The protection mark to set (#146): 0 none, 1 "/", 2 "x"; the only values seen in Jw_cad samples."""
+    if type(value) is not int or value not in PROTECT_VALUES:
+        raise ValueError('Protection must be the integer 0 (none), 1 ("/") or 2 ("x")')
+    return value
+
+def set_protection(document,layer_group,protection,layer=None):
+    """Set the protection mark of a group or layer, changing only that field (#146, sample 146-h1).
+
+    Setting or taking off a mark needs no allow_protected (the marks are what allow_protected is about).
+    A mark is not put on the writing group/layer (state 3, the drawing's write group, or the write layer of any
+    group): Jw_cad did not make a protected layer the write target in 146-h1, and no sample has a mark on the
+    writing group/layer. Taking a mark off one is allowed (only the protection field changes).
+    Versions: as set_group_state (v600 and v700; older versions are read-only)."""
+    document._require_editable()
+    g=group_index(layer_group);l=None if layer is None else group_index(layer)
+    value=protection_value(protection)
+    staged=_stage(document);group=staged.header['layer_groups'][g]
+    record=group if l is None else group['layers'][l]
+    if record['protect'] not in PROTECT_VALUES:
+        raise ValueError(f"Unknown protection value {record['protect']} on the group/layer")
+    if record['protect']==value:return
+    # The writing group/layer: state 3, the drawing's write group, and the write layer of each group (#146).
+    writing=record['state']==3 or (g==staged.header['write_layer_group'] if l is None else l==group['write_layer'])
+    if value and writing:
+        raise ValueError('The writing group/layer cannot be protected: no Jw_cad sample has a mark on it. '
+                         'For the write layer of a group, first move that group\'s writing to another layer')
+    record['protect']=value;staged._protect_edits[g,l]=value
+    _commit(document,staged)

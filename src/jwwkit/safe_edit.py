@@ -8,7 +8,9 @@ _OLD_OPS=frozenset(('set_text','move_entities','set_entity_attributes','delete_e
                'copy_entities','rotate_entities','reflect_entities','scale_entities',
                'replace_entities_with_block','place_jws','gui_acceptance'))
 _ADD_OPS=frozenset(('add_line','add_text','add_circle','add_arc','add_point','add_circle_solid','add_solid'))
-_GROUP_OPS=frozenset(('set_layer_name','set_group_name','set_group_scale','set_group_state','set_layer_state','set_write_target'))
+_GROUP_OPS=frozenset(('set_layer_name','set_group_name','set_group_scale','set_group_state','set_layer_state','set_write_target',
+                     'set_group_protection','set_layer_protection'))  # protection marks (#146)
+_PROTECTION_OPS=frozenset(('set_group_protection','set_layer_protection'))
 _SINGLE_OPS=frozenset(('set_text','set_entity_attributes','set_dimension_text','set_block_layer_priority'))
 from jwwkit.model.editing import ATTRIBUTE_KEYWORDS as _ATTRIBUTE_KEYWORDS
 _IMAGE_OPS=frozenset(('add_image','delete_image','replace_image'))  # embedded images (#57)
@@ -74,6 +76,15 @@ def save_checked(cad,before,source_sha256,output,*,approved_plan_sha256=None,ali
     _require([e['record'] for e in expected['entities']]==[e['record'] for e in actual['entities']],'Saved entity fields differ')
     _require(expected['definitions']==actual['definitions'],'Saved definition fields differ')
     _require(expected['groups']==actual['groups'],'Saved names, scales or display states differ')
+    marks=lambda header:[(g['protect'],[l['protect'] for l in g['layers']]) for g in header['layer_groups']]
+    _require(marks(cad.header)==marks(reloaded.header),'Saved protection marks differ')   # #146
+    if cad._protect_edits:   # #146: the marks before (as opened) and after (as saved), for each changed place
+        changes=[]
+        for g,(old,new) in enumerate(zip(cad._source_header['layer_groups'],reloaded.header['layer_groups'])):
+            if old['protect']!=new['protect']:changes.append(dict(layer_group=g,before=old['protect'],after=new['protect']))
+            changes+=[dict(layer_group=g,layer=l,before=x['protect'],after=y['protect'])
+                      for l,(x,y) in enumerate(zip(old['layers'],new['layers'])) if x['protect']!=y['protect']]
+        report['protection_changes']=changes
     if workflow_plan is not None:
         try:workflow_audit=audit_result(reloaded,workflow_plan)
         except Exception as exc:raise RuntimeError('Workflow saved-output verification failed; output retained at '+str(output))from exc
@@ -167,7 +178,13 @@ def _resource_targets(cad,actions):
             from jwwkit.writer.header import group_index
             g=group_index(kw['layer_group'])
             row=dict(action_index=action_index,kind=op,layer_group=g,before=before['groups'][g])
-            if op in ('set_layer_name','set_layer_state','set_write_target'):row['layer']=group_index(kw['layer'])
+            if op in ('set_layer_name','set_layer_state','set_write_target','set_layer_protection'):row['layer']=group_index(kw['layer'])
+            if op in _PROTECTION_OPS:   # #146: show the marks before and the requested one
+                from jwwkit.model.display_state import protection_value
+                group=cad.header['layer_groups'][g]
+                row['protection_at_plan_start']=dict(layer_group=group['protect'],**({'layer':group['layers'][row['layer']]['protect']} if 'layer' in row else {}))
+                row['requested_protection']=protection_value(kw['protection'])
+                row['coordinate_effect']='No entity, scale, name, display state or writing selection changes; only the protection mark.'
             if op=='set_write_target':
                 header=cad.header
                 row['write_target_at_plan_start']=dict(layer_group=header['write_layer_group'],
@@ -543,7 +560,7 @@ def _execute_plan(plan_path,*,approved_sha256,operation_results=None,execution_c
                 if kw.get(option,default):
                     if field=='layers':group_fields.update((tg,'layers',layer) for layer in range(16))
                     else:group_fields.add((tg,field,None))
-        if op=='set_write_target':continue
+        if op=='set_write_target' or op in _PROTECTION_OPS:continue
         if op in _GROUP_OPS:group_fields.add((kw['layer_group'],{'set_group_name':'name','set_group_scale':'scale','set_layer_name':'layers','set_group_state':'state','set_layer_state':'layer_states'}[op],kw.get('layer')))
     # #63: the write-target moves may change exactly the fields that replaying them changes.
     from jwwkit.model.write_target import apply_to_header
@@ -565,6 +582,18 @@ def _execute_plan(plan_path,*,approved_sha256,operation_results=None,execution_c
             _require(old_name==new_name or (g,'layers',layer) in group_fields,'Unapproved layer name changed')
         for layer,(old_state,new_state) in enumerate(zip(old['layer_states'],new['layer_states'])):
             _require(old_state==new_state or (g,'layer_states',layer) in group_fields,'Unapproved layer state changed')
+    # #146: a protection mark may change only where a planned set_group/layer_protection action names it.
+    # The value must be the last one the plan asks for that place.
+    planned_marks={}
+    for action in plan['actions']:
+        if action['op'] in _PROTECTION_OPS:
+            kw=action['kwargs']
+            place=(group_index(kw['layer_group']),group_index(kw['layer']) if action['op']=='set_layer_protection' else None)
+            planned_marks[place]=kw['protection']
+    for g,(old,new) in enumerate(zip(start_header['layer_groups'],cad.header['layer_groups'])):
+        _require(new['protect']==planned_marks.get((g,None),old['protect']),'Unapproved protection change')
+        for l,(old_layer,new_layer) in enumerate(zip(old['layers'],new['layers'])):
+            _require(new_layer['protect']==planned_marks.get((g,l),old_layer['protect']),'Unapproved protection change')
     _require(not cad._image_edits or any(a['op'] in _IMAGE_OPS for a in plan['actions']),'Unapproved embedded image change')
     _require(after['definitions'][:len(before['definitions'])]==before['definitions'],'Existing definition changed')
     if len(after['definitions'])!=len(before['definitions']):

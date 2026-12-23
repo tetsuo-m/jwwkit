@@ -78,7 +78,7 @@ def message(where):
 
 # The fields an edit may change. The source snapshot (_source_*, _readonly_state) is never changed by an edit
 # and can be very large, so it is not copied (#146: copying it made each call take seconds on a big drawing).
-EDITED_FIELDS = ('entities', 'block_definitions', 'header', '_group_scale_edits', '_state_edits', '_write_moves',
+EDITED_FIELDS = ('entities', 'block_definitions', 'header', '_group_scale_edits', '_state_edits', '_protect_edits', '_write_moves',
                  '_name_edits', '_new_block_records', '_image_edits', '_imported_group')
 
 
