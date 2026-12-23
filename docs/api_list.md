@@ -1461,7 +1461,7 @@ CadDocument.set_write_target(layer_group, layer)
 
 対応範囲・拒否条件：v700だけ。Jw_cad 10.03.6で書込みを切り替えたときと同じに、移す先の群・層を状態3（書込み）、元の書込みの群・層を2（編集可能）にする。移す先が表示のみ・非表示でも3になり、前の状態は残さない。ほかの群・層の状態と、書込みの群でない群の書込みの層は変えない。Jw_cadは保存のたびに設定の文字6件を書込みの群・層へ移す。jwwkitはset_write_targetのときだけ同じことをする（ほかの保存では変えない）。状態3の群が1つで図面の書込みの群と同じ、元の群と移す先の群の中で状態3の層が1つでその群の書込みの層と同じ、設定の文字が元の書込みの群・層にあり、その数が0件か6件の図面だけを受け付ける。決まりどおりでない図面、保護の欄が0でない群・層（保護のある層への移動は、146-h1 の見本でJw_cadも書込みの層を移さず群だけを移したので、allow_protectedもなく拒否のまま。#146）、同じ群・層の状態を先に変えた場合、v700以外（v600は「Jw_cadでVer.7.00形式に保存し直せば使える」と案内）を拒否する。同じ群・層への指定は無変更。要素・縮尺・名称は保持。独立メモリで全保存/読戻し検証後だけ確定し、safe_editの計画にも対応（計画の切替えを順に当てはめた結果と実行した切替えが違えば監査で止め、changes.jsonに切替え前後の書込みの群・層 `write_target_before`・`write_target_after` を書く。共通の結果の計画schema5は、画像の編集と同じく対象外）。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L677)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L733)。
 
 ### `CadDocument.set_group_protection`
 
@@ -1471,7 +1471,7 @@ CadDocument.set_group_protection(layer_group, protection)
 
 群の保護の印を、0（なし）・1（「／」）・2（「×」）のどれかにする（Issue #146）。
 
-対応範囲・拒否条件：保護の欄（4バイト）だけを変え、状態・書込み先・縮尺・名称・要素は保持する。印を付ける・外すのに allow_protected は要らない。protection は整数の0・1・2だけ（True・1.0・文字などはValueError）。今の保護の欄が0・1・2のほかなら拒否。書込みの群（状態3）に印を付けるのは拒否する（見本がないため。外すのはよい）。同じ値の指定は無変更。Jw_cadでは、「／」の付いた所で「×」の操作（Ctrl＋Shift＋左クリック）をすると、付け替わらずに印が外れる（146-h1 の n5）。「／」から「×」への変更は、Jw_cadでは外してから付ける2回の操作に当たり、jwwkitは1回で同じ値にする（n3で外した後にn4で付けた結果と同じ）。所有者がJw_cad 10.3.6.0で作った見本（146-h1）と、Jw_cadが保存のたびに変えるヘッダーの所のほかはバイト単位で同じ。独立メモリで全保存/読戻し検証後だけ確定し、safe_editの計画にも対応（resource_targetsの行に、計画の時点の保護の印 `protection_at_plan_start` と、指定した値 `requested_protection` を出す。計画にない保護の変化は監査で止める。共通の結果の計画schema5は対象外）。
+対応範囲・拒否条件：保護の欄（4バイト）だけを変え、状態・書込み先・縮尺・名称・要素は保持する。印を付ける・外すのに allow_protected は要らない。protection は整数の0・1・2だけ（True・1.0・文字などはValueError）。今の保護の欄が0・1・2のほかなら拒否。書込みの群（状態3の群と、図面の書込みの群の欄が指す群）に印を付けるのは拒否する（見本がないため）。外すのはよい（変わるのは保護の欄だけで、結果は印のないふつうの形になる。見本はない）。受け付ける版は set_group_state と同じ（v600・v700。それより古い版は読むだけ）。同じ値の指定は無変更。Jw_cadでは、「／」の付いた所で「×」の操作（Ctrl＋Shift＋左クリック）をすると、付け替わらずに印が外れる（146-h1 の n5）。「／」から「×」への変更は、Jw_cadでは外してから付ける2回の操作に当たり、jwwkitは1回で同じ値にする（n3で外した後にn4で付けた結果と同じ）。所有者がJw_cad 10.3.6.0で作った見本（146-h1）と、Jw_cadが保存のたびに変えるヘッダーの所のほかはバイト単位で同じ。独立メモリで全保存/読戻し検証後だけ確定し、safe_editの計画にも対応（resource_targetsの行に、計画の時点の保護の印 `protection_at_plan_start` と、指定した値 `requested_protection` を出す。計画にない保護の変化と、計画で最後に指定した値と違う印は、監査で止める。changes.jsonに、変わった所の印の前と後 `protection_changes` を書く。共通の結果の計画schema5は対象外で、PLAN_OPERATION_UNSUPPORTEDで拒否する）。
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L504)。
 
@@ -1483,9 +1483,9 @@ CadDocument.set_layer_protection(layer_group, layer, protection)
 
 層の保護の印を、0（なし）・1（「／」）・2（「×」）のどれかにする（Issue #146）。
 
-対応範囲・拒否条件：set_group_protectionと同じ。書込みの層（状態3）に印を付けるのは拒否する（外すのはよい）。書込みの群の中の、書込みでない層には付けられる。印を付けた層は、set_layer_state・set_write_target・要素の編集で、Jw_cadの見本で付けた印と同じに扱う。
+対応範囲・拒否条件：set_group_protectionと同じ。書込みの層（状態3の層と、各群の書込みの層の欄が指す層。書込みの群でない群の中でも）に印を付けるのは拒否する（外すのはよい）。各群の中の書込みの層には付けられないので、先に、その群の別の層へ書込みを移す（例：層3-1へ書込みを移してから0-0へ戻すと、3-1は群3の書込みの層のまま残るので、3-1に印を付けるのは拒否する）。書込みの群の中の、書込みでない層には付けられる。保護のある群の中の層の印も付け外しできる（Jw_cadの見本はないが、手元の図面にある形）。印を付けた層は、set_layer_state・set_write_target・要素の編集で、Jw_cadの見本で付けた印と同じに扱う。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L512)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/model/document.py#L511)。
 
 ### `CadDocument.set_layer_name`
 

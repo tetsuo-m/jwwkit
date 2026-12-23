@@ -151,8 +151,10 @@ def set_protection(document,layer_group,protection,layer=None):
     """Set the protection mark of a group or layer, changing only that field (#146, sample 146-h1).
 
     Setting or taking off a mark needs no allow_protected (the marks are what allow_protected is about).
-    A mark is not put on the writing group/layer (state 3): Jw_cad did not make a protected layer the write
-    target in 146-h1, and no sample has a mark on the writing group/layer. Taking a mark off one is allowed."""
+    A mark is not put on the writing group/layer (state 3, the drawing's write group, or the write layer of any
+    group): Jw_cad did not make a protected layer the write target in 146-h1, and no sample has a mark on the
+    writing group/layer. Taking a mark off one is allowed (only the protection field changes).
+    Versions: as set_group_state (v600 and v700; older versions are read-only)."""
     document._require_editable()
     g=group_index(layer_group);l=None if layer is None else group_index(layer)
     value=protection_value(protection)
@@ -161,7 +163,10 @@ def set_protection(document,layer_group,protection,layer=None):
     if record['protect'] not in PROTECT_VALUES:
         raise ValueError(f"Unknown protection value {record['protect']} on the group/layer")
     if record['protect']==value:return
-    if value and record['state']==3:
-        raise ValueError('The writing group/layer cannot be protected: no Jw_cad sample has a mark on it')
+    # The writing group/layer: state 3, the drawing's write group, and the write layer of each group (#146).
+    writing=record['state']==3 or (g==staged.header['write_layer_group'] if l is None else l==group['write_layer'])
+    if value and writing:
+        raise ValueError('The writing group/layer cannot be protected: no Jw_cad sample has a mark on it. '
+                         'For the write layer of a group, first move that group\'s writing to another layer')
     record['protect']=value;staged._protect_edits[g,l]=value
     _commit(document,staged)

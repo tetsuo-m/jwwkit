@@ -78,6 +78,13 @@ def save_checked(cad,before,source_sha256,output,*,approved_plan_sha256=None,ali
     _require(expected['groups']==actual['groups'],'Saved names, scales or display states differ')
     marks=lambda header:[(g['protect'],[l['protect'] for l in g['layers']]) for g in header['layer_groups']]
     _require(marks(cad.header)==marks(reloaded.header),'Saved protection marks differ')   # #146
+    if cad._protect_edits:   # #146: the marks before (as opened) and after (as saved), for each changed place
+        changes=[]
+        for g,(old,new) in enumerate(zip(cad._source_header['layer_groups'],reloaded.header['layer_groups'])):
+            if old['protect']!=new['protect']:changes.append(dict(layer_group=g,before=old['protect'],after=new['protect']))
+            changes+=[dict(layer_group=g,layer=l,before=x['protect'],after=y['protect'])
+                      for l,(x,y) in enumerate(zip(old['layers'],new['layers'])) if x['protect']!=y['protect']]
+        report['protection_changes']=changes
     if workflow_plan is not None:
         try:workflow_audit=audit_result(reloaded,workflow_plan)
         except Exception as exc:raise RuntimeError('Workflow saved-output verification failed; output retained at '+str(output))from exc
@@ -578,14 +585,15 @@ def _execute_plan(plan_path,*,approved_sha256,operation_results=None,execution_c
     # #146: a protection mark may change only where a planned set_group/layer_protection action names it.
     # The value must be the last one the plan asks for that place.
     planned_marks={}
-    for a in plan['actions']:
-        if a['op'] in _PROTECTION_OPS:
-            place=(group_index(a['kwargs']['layer_group']),group_index(a['kwargs']['layer']) if a['op']=='set_layer_protection' else None)
-            planned_marks[place]=a['kwargs']['protection']
+    for action in plan['actions']:
+        if action['op'] in _PROTECTION_OPS:
+            kw=action['kwargs']
+            place=(group_index(kw['layer_group']),group_index(kw['layer']) if action['op']=='set_layer_protection' else None)
+            planned_marks[place]=kw['protection']
     for g,(old,new) in enumerate(zip(start_header['layer_groups'],cad.header['layer_groups'])):
         _require(new['protect']==planned_marks.get((g,None),old['protect']),'Unapproved protection change')
-        for l,(a,b) in enumerate(zip(old['layers'],new['layers'])):
-            _require(b['protect']==planned_marks.get((g,l),a['protect']),'Unapproved protection change')
+        for l,(old_layer,new_layer) in enumerate(zip(old['layers'],new['layers'])):
+            _require(new_layer['protect']==planned_marks.get((g,l),old_layer['protect']),'Unapproved protection change')
     _require(not cad._image_edits or any(a['op'] in _IMAGE_OPS for a in plan['actions']),'Unapproved embedded image change')
     _require(after['definitions'][:len(before['definitions'])]==before['definitions'],'Existing definition changed')
     if len(after['definitions'])!=len(before['definitions']):
