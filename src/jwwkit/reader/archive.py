@@ -549,7 +549,8 @@ def read_document(path, *, schema_profile='strict', allow_truncated=False):
     """既知本文を標準Readerと照合して文字・寸法属性を補う。未照合文字は診断を残し安全な編集保存を保証しない。
 
     jwwkit が読めない図面（strict で、クラスの版でない理由）は、ezjww の結果を照合せずに返す（限定の読取り）。
-    そのときは、いつも診断を付ける。ただし、ファイルが途中で終わっている図面は、返さずに拒否する（#127）。
+    そのときは、いつも診断を付ける。ただし、ファイルが途中で終わっている図面と、個数が残りのバイトより大きい図面（切れているか、
+    jwwkit が知らない個数の書き方）は、返さずに拒否する（#127・#132）。
     allow_truncated=True のときだけ、途中で終わっている図面の、jwwkit が読み切り ezjww と一致した分を返す（#130）。
     そのときの結果には、いつも truncated と truncated_at を付ける。truncated は、切れて読み切った分を返したら True、
     最後まで読み切ったら False、照合していない限定の読取りなら None（分からない）。"""
@@ -568,6 +569,13 @@ def read_document(path, *, schema_profile='strict', allow_truncated=False):
             # The file ends before jwwkit's read does: ezjww's unchecked result may be cut short (#127).
             raise RecordError(f'File truncated: jwwkit could not read the file to the end ({exc}), '
                               'so the drawing is refused') from exc
+        if _marked(exc, 'count_overrun'):
+            # A count larger than the bytes left: the file may be cut just after the count, or the count may be
+            # written in a form jwwkit does not know. ezjww's unchecked result may lack elements (#132).
+            raise RecordError(f'Count exceeds the bytes left ({exc}): the file may be cut just after a count, '
+                              'or jwwkit may not know how this count is written, so the drawing is refused; '
+                              'read_document(path, allow_truncated=True) returns what was read, '
+                              'with a diagnostic') from exc
         # Basic/native read compatibility is retained; copying lossy text is
         # blocked by the existing save diagnostic check. A diagnostic is always added (#127): with text or
         # dimensions in the same words as before, otherwise naming that jwwkit could not verify the drawing.
