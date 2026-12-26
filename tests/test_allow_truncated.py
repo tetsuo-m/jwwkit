@@ -181,12 +181,15 @@ class AllowTruncatedTests(unittest.TestCase):
         span = next(s for s in raw['spans'] if s['class_name'] == 'CDataList')
         path = self.cut_where(SAVED, 'Sequence count exceeds remaining record-tag capacity; element=block_defs[0]',
                               span['base_offset'], span['end'])
-        default = archive.read_document(path)                 # the default does not change: the limited read (#127)
-        self.assertNotIn('truncated', default)
-        # recorded: the default returns ezjww's last definition with none of its 4 elements (a question for the
-        # commander, outside #130)
-        self.assertEqual([len(d['entities']) for d in default['block_defs']], [0])
-        self.assertTrue(default['diagnostics'][-1].startswith('Exact text/embedded attributes unverified: Sequence count'))
+        # the default refuses: ezjww's last definition would come back with none of its 4 elements (#132)
+        with self.assertRaises(RecordError) as caught:
+            archive.read_document(path)
+        message = str(caught.exception)
+        self.assertTrue(message.startswith('Count exceeds the bytes left (Sequence count'))
+        self.assertIn('may be cut just after a count', message)
+        self.assertIn('may not know how this count is written', message)
+        self.assertIn('allow_truncated=True', message)
+        self.assertTrue(archive._marked(caught.exception, 'count_overrun'))
         result = archive.read_document(path, allow_truncated=True)
         self.assertIs(result['truncated'], True)
         self.assertEqual((result['truncated_at']['stopped_in'], result['truncated_at']['block_defs']), ('block_defs', 0))
