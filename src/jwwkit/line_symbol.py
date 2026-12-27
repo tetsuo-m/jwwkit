@@ -958,14 +958,14 @@ def _plan(symbol, pointed, angle, scales):
                     "with the instruction count 0 (line %d)" % row.line)
         kind = row.kind
         if symbol.instruction_count == 2 and not (
-                kind == "line" or (kind == "circle" and codes in ((1, 1), (101, 1)))):
+                (kind == "line" and codes != (100, 0)) or (kind == "circle" and codes in ((1, 1), (101, 1)))):
             # 104-s8a q08-q12 drew lines; circles 01 01 turn with the line as in a symbol of the count 1
             _refuse("only lines and full circles 01 01 / 101 01 were checked in a symbol with the instruction "
                     "count 2 (line %d)" % row.line)
         if kind == "solid":
             f = row.fields
             if len(f) != 12 or f[7] != "a1" or f[4:6] != ("0", "0") or f[6] not in _SOLID_LAYERS \
-                    or codes != (1, 1) or (sx, sy) != (1, 1) or row.note:
+                    or codes != (1, 1) or (sx, sy) != (1, 1) or row.note or not (pointed or zero):
                 # 104-s8a q04-q07: 01 01, colour 0 (writing colour), dummy 0, layer -1 or -11, scale 1
                 _refuse("only solids a1 '01 01 ... 0 0 -1 a1 x y x y' without a colour value, at the scale 1, "
                         "were checked (line %d)" % row.line)

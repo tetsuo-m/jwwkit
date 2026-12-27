@@ -942,6 +942,8 @@ class DrawLineSymbolTests(unittest.TestCase):
                 (symbol(whole, "0 0 0 0 0 360 0 0 -11 e 2", header="2 S"), {}, "count 2"),
                 (symbol(whole, "10000 2", header="2 S"), {}, "next-symbol"),
                 (symbol("1 1 0 0 0 360 0 0 -11 e 2", header="0 S"), dict(line_index=None), "instruction count 0"),
+                (symbol("1 1 -2 -1 1 0 0 0 -1 a1 0.5 1.2 0 0"), dict(line_index=None), "solids a1"),  # placed, count 1
+                (symbol(whole, "100 00 -2 -2 2 -2", header="2 S"), {}, "count 2"),
             ]
             for s, options, reason in cases:
                 with self.subTest(rows=[r.raw for r in s.rows], options=options):
