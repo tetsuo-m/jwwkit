@@ -6,7 +6,8 @@ drawings before the symbol was placed; the others are what Jw_cad saved.
 
 The samples in s7b (Issue #104 stage 7) were made in Jw_cad 10.03.6 by the sample maker, from the
 synthetic drawing b.jww and the synthetic symbol data s7b/JW_OPT4D.DAT beside them: b.jww is the
-drawing before, q01-q11 are what Jw_cad saved."""
+drawing before, q01-q11 are what Jw_cad saved.  The samples in s8a (Issue #104 stage 8) were made the same
+way from s8a/b.jww and s8a/JW_OPT4D.DAT: q01-q12."""
 import math
 import re
 from fractions import Fraction
@@ -345,7 +346,7 @@ class DrawLineSymbolTests(unittest.TestCase):
 
             cut = ("10 1 -10 0 -2 0", "1 10 2 0 10 0")
             placed = [
-                symbol("01 01 0 0 1 0", header="0 S"),                       # instruction count 0 with 01
+                symbol("01 01 0 0 0 360 0 0 -11 e 2", header="0 S"),        # instruction count 0, circle 01
                 symbol('21000 00 0 0 1 0 10000 2 "A', header="0 S"),         # ... with text change
                 symbol("00 00 0 0 1 0", "00 01 0 0 1 0", header="0 S"),        # ... with 00 01
                 symbol("00 00 0 0 1 0", header="2 S"), symbol("00 00 0 0 1 0", header="10 S"),
@@ -421,7 +422,7 @@ class DrawLineSymbolTests(unittest.TestCase):
                 symbol("00 00 0 0 1 0", *cut),                               # 00 row with a pointed line
                 symbol('00 00 0 0 1 0 10000 2 -11 "A', *cut),                # text 00 00 with a pointed line
                 symbol("01 01 0 0 0 360 0 0 -11 e -3 0.5", *cut),            # ellipse with a pointed line
-                symbol("00 00 0 0 0 360 0 0 -11 e 3", *cut),                 # circle 00 (sample sk18: 01 01)
+                symbol("00 00 0 0 0 360 0 0 -11 e 3", *cut, header="2 S"),   # circle 00 00, instruction count 2
                 symbol("01 00 0 0 0 360 0 0 -11 e 3", *cut),
                 symbol("1 10 2 0 10 0"),                                     # a right cut row alone
                 symbol("10 1 -10 0 -2 0", "10 1 -10 0 -2 0"),                # two left cut rows
@@ -870,6 +871,114 @@ class DrawLineSymbolTests(unittest.TestCase):
             with self.subTest(name), self.assertRaises(ValueError):
                 draw_line_symbol(doc, self.data[letter][name], point=(0, 0), font_name="Unverified Font")
             self.assertIs(doc.entities, before)
+
+    S8A = [  # (sample, symbol, line_index, point, writing colour, from_end); points from b.jww's marks
+        ("q01", "TEST80", 0, (50, 0), 2, False),   # 00 00 circle and text on a 0 degree line
+        ("q02", "TEST80", 5, "mid5", 2, False),    # ... on a 30 degree line: not turned
+        ("q03", "TEST81", 5, "mid5", 2, False),    # offset 00 00 circle and text, a turned 01 01 line
+        ("q04", "TEST82", 0, (50, 0), 2, False),   # triangle solid a1 without a colour value
+        ("q05", "TEST82", 5, "mid5", 6, False),    # ... turned, writing colour 6
+        ("q06", "TEST83", None, (200, -60), 2, False),  # quadrilateral, instruction count 0
+        ("q07", "TEST83", None, (200, -60), 6, False),
+        ("q08", "TEST84", 0, "end2", 6, False),    # instruction count 2: position above the line
+        ("q09", "TEST84", 0, "end3", 6, False),    # ... below: the same
+        ("q10", "TEST84", 0, "end4", 6, False),    # ... at 30 degrees: its foot on the line
+        ("q11", "TEST84", 5, "end7", 6, False),    # ... on the 30 degree line
+        ("q12", "TEST84", 0, "end2", 6, True),     # ... pointed near the end: turned round
+    ]
+
+    def test_stage8_samples(self):
+        root = HERE / "s8a"
+        symbols_by_name = {s.name: s for s in LineSymbolFile.open(root / "JW_OPT4D.DAT").symbols()}
+        for name, number, index, point, color, from_end in self.S8A:
+            with self.subTest(name):
+                doc = CadDocument.open(root / "b.jww")
+                if point == "mid5":
+                    a, b = doc.line_points(5, units="paper")
+                    point = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+                elif isinstance(point, str):  # the left end of a mark (the end Jw_cad was given)
+                    point = min(doc.line_points(int(point[3:]), units="paper"))
+                result = draw_line_symbol(doc, symbols_by_name[number], point=point, line_index=index,
+                                          write=dict(WRITE, color=color), from_end=from_end)
+                self.assertEqual(result.removed, index)
+                want = CadDocument.open(root / (name + ".jww")).entities
+                same(self, doc.entities, want, name)
+                with tempfile.TemporaryDirectory() as tmp:
+                    path = Path(tmp) / (name + ".jww")
+                    doc.save(path)
+                    same(self, CadDocument.open(path).entities, want, name)
+
+    def test_stage8_refusals(self):
+        root = HERE / "s8a"
+        doc = CadDocument.open(root / "b.jww")
+        before = doc.entities
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+
+            def symbol(*rows, header="1 S"):
+                (folder / "JW_OPT4.DAT").write_bytes(
+                    ("#G\r\n1\r\n999\r\n" + header + "\r\n" + "\r\n".join(rows) + "\r\n999\r\n").encode("cp932"))
+                return LineSymbolFile.open(folder / "JW_OPT4.DAT").symbols()[0]
+
+            cut = ("110 01 -10 0 -3 0", "101 10 3 0 10 0")
+            whole = "110 10 -10 0 10 0"
+            cases = [  # (symbol, keyword arguments, part of the reason)
+                (symbol(*cut, "00 00 0 0 0 360 0 0 -11 e 3"), dict(scale=2), "at the scale 1 only"),
+                (symbol(*cut, '00 00 0 0 10 0 10000 2 "K'), dict(point=(50, 0)), "中中 only"),       # no reference
+                (symbol(*cut, '00 00 0 0 10 0 10000 404 "K'), dict(scale=2), "scale 1 only"),
+                (symbol(*cut, "1 1 -2 -1 1 0 0 0 -1 a1 0.5 1.2 0 0"), dict(scale=2), "solids a1"),
+                (symbol(*cut, "1 1 -2 -1 1 0 3 0 -1 a1 0.5 1.2 0 0"), {}, "solids a1"),     # colour 3
+                (symbol(*cut, "1 1 -2 -1 1 0 0 0 5 a1 0.5 1.2 0 0"), {}, "solids a1"),      # layer 5
+                (symbol(*cut, "0 0 -2 -1 1 0 0 0 -1 a1 0.5 1.2 0 0"), {}, "solids a1"),     # 00 00
+                (symbol(*cut, "1 1 -2 -1 1 0 0 0 -1 a1 0 0 1 1"), {}, "A' off side 1"),     # A' 0 0
+                (symbol(*cut, "1 1 -2 -1 1 0 0 0 -1 a1 0 0 0 0"), {}, "A' off side 1"),     # line solid
+                (symbol(*cut, "1 1 -2 -1 1 0 0 0 -1 a1 2 0 0 0"), {}, "A' off side 1"),     # A' on side 1, no area
+                (symbol(*cut, "1 1 -2 -1 2 0 0 0 -1 a1 0 2 0 2"), {}, "side 1 horizontal"),  # quad, slanted side 1
+                (symbol(*cut, "1 1 2 -1 -2 -1 0 0 -1 a1 0 2 0 2"), {}, "side 1 horizontal"),  # right to left
+                (symbol(*cut, "1 1 -2 -1 2 -1 0 0 -1 a1 0 2 0.5 2"), {}, "side 1 horizontal"),  # B' along side 1
+                (symbol(*cut, "00 00 0 0 0 90 0 0 -11 e 3"), {}, "pointed arcs"),             # 00 00 arc
+                (symbol(*cut, "00 00 0 0 0 360 0 0 -11 e -3 0.5"), {}, "control codes"),      # 00 00 ellipse
+                (symbol(*cut, "1 1 -2 -1 1 0 10 0 -1 a1 0.5 1.2 0 0 255"), {}, "solids a1"),  # colour value
+                (symbol(whole, "1 1 -2 2 2 2", header="2 S"), dict(line_index=None), "needs the pointed line"),
+                (symbol(whole, "1 1 -2 2 2 2", header="2 S"), dict(scale=2), "scale 1 only"),
+                (symbol(whole, "1 1 -2 2 2 2", header="2 S"), dict(scale=(1, 2)), "scale 1 only"),
+                (symbol(whole, "1 1 -2 2 2 2", header="2 S"), dict(scale=(1, 0.5)), "scale 1 only"),
+                (symbol(whole, "1 1 0 2 0 90 0 0 -11 e 2", header="2 S"), {}, "count 2"),      # arc
+                (symbol(whole, "1 1 -2 2 2 2", header="2 S"), dict(line_index=5, from_end=True), "horizontal"),
+                (symbol(*cut, "1 1 -2 2 2 2", header="2 S"), {}, "110 10 alone"),
+                (symbol(whole, '1 1 0 0 10 0 10000 404 "K', header="2 S"), {}, "count 2"),
+                (symbol(whole, "1 1 -2 -1 1 0 0 0 -1 a1 0.5 1.2 0 0", header="2 S"), {}, "count 2"),
+                (symbol(whole, "0 0 0 0 0 360 0 0 -11 e 2", header="2 S"), {}, "count 2"),
+                (symbol(whole, "10000 2", header="2 S"), {}, "next-symbol"),
+                (symbol("1 1 0 0 0 360 0 0 -11 e 2", header="0 S"), dict(line_index=None), "instruction count 0"),
+                (symbol("1 1 -2 -1 1 0 0 0 -1 a1 0.5 1.2 0 0"), dict(line_index=None), "solids a1"),  # placed, count 1
+                (symbol(whole, "100 00 -2 -2 2 -2", header="2 S"), {}, "count 2"),
+            ]
+            for s, options, reason in cases:
+                with self.subTest(rows=[r.raw for r in s.rows], options=options):
+                    args = dict(point=(50, 20), line_index=0)
+                    args.update(options)
+                    with self.assertRaisesRegex(ValueError, re.escape(reason)):
+                        draw_line_symbol(doc, s, **args)
+                    self.assertIs(doc.entities, before)
+            # full circles 01 01 with the instruction count 2: placed as on a symbol of the count 1
+            two = symbol(whole, "1 1 0 2 0 360 0 0 -11 e 2", header="2 S")
+            (ax, ay), (bx, by) = doc.line_points(0, units="paper")
+            self.assertEqual(ay, by)
+            for from_end, side in ((False, 1), (True, -1)):
+                with self.subTest(circle_from_end=from_end):
+                    d = CadDocument.open(root / "b.jww")
+                    drawn = draw_line_symbol(d, two, point=(50, 20), line_index=0, from_end=from_end)
+                    circles = [d.entities[i] for i in drawn.added if d.entities[i].entity_type == "CIRCLE"]
+                    self.assertEqual(len(circles), 1)
+                    cx, cy = circles[0].geometry["center_x"], circles[0].geometry["center_y"]
+                    self.assertAlmostEqual(cx, 50, places=6)
+                    self.assertAlmostEqual(cy, ay + side * 2, places=6)
+            # a1 without the colour value is read only when the row ends there; a2 and a3 stay unread
+            for row in ("1 1 -2 -1 1 0 0 0 -1 a1 0.5 1.2 0 0 note", "1 1 0 0 0 360 0 0 -1 a2 1 1 0 0"):
+                self.assertEqual([c for c, _ in symbol(*cut, row).reasons], ["unexplained_row"])
+            solid = symbol(*cut, "1 1 -2 -1 1 -0 0 0 -11 a1 0.5 1.2 0 0").rows[-1]
+            self.assertEqual((solid.kind, len(solid.fields)), ("solid", 12))
 
     def test_failure_after_the_line_was_removed_restores_the_drawing(self):
         doc = CadDocument.open(HERE / "sk00_moto.jww")

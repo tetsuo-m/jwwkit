@@ -479,6 +479,11 @@ def _parse_row(t, raw, line):
         if len(t) >= 15 and _numbers(rest[:2]) and _LAYER.fullmatch(rest[2]) and _numbers(t[10:15]) \
                 and note is not False:
             return _row("solid", line, code1, code2, t[2:15], note, raw)
+        # a1 without the colour value (15): colour 0 is the writing colour (section 7-1-2).
+        # Only the row ending there is read: a word after it could be a note or a colour.
+        if len(t) == 14 and rest[3] == "a1" and _numbers(rest[:2]) and _LAYER.fullmatch(rest[2]) \
+                and _numbers(t[10:14]):
+            return _row("solid", line, code1, code2, t[2:14], None, raw)
         return "unexplained_row"
     # sections 2 and 4: lines, optionally with colour and line type, then layer
     if not _valid_codes("line", code1, code2):
@@ -520,8 +525,14 @@ _PLACED_CODES = {0, 1}
 # 101 10 (sk27) and 110 10 (sk28).
 _POINTED_LINES = {(10, 1), (1, 10), (1, 1), (110, 1), (101, 1), (101, 10), (110, 10),
                   (100, 0)}  # 100 00: not turned (sk45), the line's attributes (sk45b)
-_POINTED_CIRCLES = {(1, 1), (101, 1)}  # sk18; 101 01 copies the line's attributes (sk46)
-_POINTED_TEXT = {(1, 1)}     # sk33, sk34
+_POINTED_CIRCLES = {(1, 1), (101, 1), (0, 0)}  # sk18; 101 01 copies the line's attributes (sk46)
+_POINTED_TEXT = {(1, 1), (0, 0)}     # sk33, sk34
+# 00 00 circles and text on a pointed line: moved to the point, not turned with the line
+# (#104 stage 8, 104-s8a q01-q03), at the scale 1 only.
+_POINTED_UNTURNED = {"circle", "text"}
+# Triangle and quadrilateral solids a1 without a colour value (section 7-1): colour 0 is the writing
+# colour; A' and B' are offsets along and across side 1 (104-s8a q04-q07).
+_SOLID_LAYERS = {"-1", "-11"}
 _MIDDLE_MIDDLE = 4           # text reference point 中中 (section 5-3); Jw_cad stores it as 5 (sk21)
 # Text reference points (section 5-3: 3 左中, 4 中中, 5 右中) as the part of the text's width
 # and height the point is from the lower left corner, and the value Jw_cad stores in the
@@ -588,7 +599,12 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
     different scales (also turned).  scale_point
     is, for a symbol whose scale the mouse gives (760, 762), the second point
     Jw_cad asks for, in paper millimetres like point; it must be given for those
-    symbols and only for them, with scale (1, 1).  Nothing is saved."""
+    symbols and only for them, with scale (1, 1).  On a pointed line, 00 00
+    circles and text are put at point plus their offset, not turned.  A symbol
+    with the instruction count 2 takes line_index and, as point, the position
+    Jw_cad asks for next: the origin is its foot on the line, and from_end=True
+    turns it round (a horizontal line only).  Solids a1 without a colour value
+    take the writing colour and line type (104-s8a).  Nothing is saved."""
     if not isinstance(symbol, LineSymbol):
         raise TypeError("symbol must be a LineSymbol")
     write = dict(dict(color=2, linetype=1, layer=0, layer_group=0), **(write or {}))
@@ -636,12 +652,17 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
         raise TypeError("texts must be a sequence of strings")
     if any(not t or set(t) & set('"\r\n') or t.startswith("$") for t in texts):
         raise ValueError("each text must be one line, not empty, without '\"' and not starting with '$'")
-    if symbol.instruction_count not in (0, 1):
-        _refuse("only the instruction counts 0 and 1 were checked with samples")
+    if symbol.instruction_count not in (0, 1, 2):
+        _refuse("only the instruction counts 0, 1 and 2 were checked with samples")
+    if symbol.instruction_count == 2 and line_index is None:
+        # 104-s8a q08-q12: pointed line 1, then the position (section 2-2, no 20 row)
+        _refuse("a symbol with the instruction count 2 needs the pointed line (line_index) and the position (point)")
     if symbol.instruction_count == 0 and (line_index is not None or angle != 0):
         # sk49, sk50: one left click; the symbol was put at the clicked point, not turned
         _refuse("a symbol with the instruction count 0 is placed at point only, with angle 0")
     plan, next_symbol, whole, command, mouse = _plan(symbol, line_index is not None, angle, (sx, sy))
+    if symbol.instruction_count == 2 and next_symbol is not None:
+        _refuse("a next-symbol row in a symbol with the instruction count 2 was not checked")
     if line_index is not None and next_symbol is not None and any(kind == "arc" for kind, _, _ in plan):
         _refuse("a next-symbol row with a pointed arc was not checked")
     if (mouse is None) != (scale_point is None):
@@ -667,7 +688,8 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
     else:
         if angle != 0:
             raise ValueError("a symbol on a pointed line follows the line; angle must be 0")
-        origin, theta, ends, source = _pointed(doc, line_index, point, plan, sx, whole, from_end)
+        origin, theta, ends, source = _pointed(doc, line_index, point, plan, sx, whole, from_end,
+                                               symbol.instruction_count == 2)
     cos, sin = math.cos(theta), math.sin(theta)
 
     def at(x, y):  # stretched along the symbol's own axes, then turned (sk80-sk82, sk84, sk85, sk94-sk96)
@@ -719,6 +741,14 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
                     doc.add_arc(at(x, y), radius, first, span, layer_group=attrs.pop("layer_group"), **attrs)
                 else:  # the radius along the symbol's x axis, tilted with it (sk82, sk85, sk96)
                     _add_curve(doc, at(x, y), radius, first, span, False, flatness, theta, attrs)
+            elif kind == "solid":
+                _add_symbol_solid(doc, f, at, attrs)
+            elif kind == "circle" and line_index is not None and (row.code1, row.code2) == (0, 0):
+                # 00 00 on a pointed line: at the point plus the row's offset, not turned (q01-q03)
+                x, y = _floats(f[:2])
+                _own_values(attrs, f[4], f[5])
+                doc.add_circle((origin[0] + x, origin[1] + y), float(f[8]),
+                               layer_group=attrs.pop("layer_group"), **attrs)
             elif kind in ("circle", "ellipse"):
                 x, y = _floats(f[:2])
                 _own_values(attrs, f[4], f[5])
@@ -736,9 +766,10 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
                 x1, y1, x2, y2 = _floats(f[:4])
                 reference, text_type = divmod(int(f[5]), 100)
                 preset = doc.get_text_preset(text_type)
-                direction = math.degrees(theta + math.atan2(y2 - y1, x2 - x1))
+                unturned = line_index is not None and (row.code1, row.code2) == (0, 0)  # q01-q03
+                direction = math.degrees((0.0 if unturned else theta) + math.atan2(y2 - y1, x2 - x1))
                 direction = (direction + 180.0) % 360.0 - 180.0
-                base, alignment = at(x1, y1), 1
+                base, alignment = (origin[0] + x1, origin[1] + y1) if unturned else at(x1, y1), 1
                 if mouse is not None:
                     # The start moves by its control code; the size stays the text type's (sk65, sk69).
                     base = _mouse_at(mouse, point, row.code1 % 100, x1, y1)
@@ -760,6 +791,21 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
         doc.entities = saved
         raise
     return LineSymbolDrawing(tuple(range(start, len(doc.entities))), line_index, next_symbol, command)
+
+
+def _add_symbol_solid(doc, f, at, attrs):
+    """An a1 solid without a colour value: side 1 from A to B as a line row; A' and B' are
+    written along and across side 1, from A and from B.  Jw_cad stored A, B', A', B (q06), and
+    for a triangle (B' written 0 0) A, A', A', B (q04, q05)."""
+    ax, ay, bx, by = _floats(f[:4])
+    a1x, a1y, b1x, b1y = _floats(f[8:12])
+    length = math.hypot(bx - ax, by - ay)
+    ux, uy = (bx - ax) / length, (by - ay) / length
+    a_dash = (ax + a1x * ux - a1y * uy, ay + a1x * uy + a1y * ux)
+    b_dash = (bx + b1x * ux - b1y * uy, by + b1x * uy + b1y * ux)
+    second = a_dash if (b1x, b1y) == (0, 0) else b_dash
+    points = (at(ax, ay), at(*second), at(*a_dash), at(bx, by))
+    doc.add_solid(points, layer_group=attrs.pop("layer_group"), **attrs)
 
 
 def _own_values(attrs, color, linetype):
@@ -868,7 +914,7 @@ def _plan(symbol, pointed, angle, scales):
                         "(line %d)" % row.line)
             shifts += 1
             continue
-        if row.kind not in ("line", "circle", "ellipse", "text"):
+        if row.kind not in ("line", "circle", "ellipse", "text", "solid") or (row.kind == "solid" and mouse):
             _refuse("rows of the kind %r were not checked with samples (line %d)" % (row.kind, row.line))
         if row.code1 == 8:  # shown in the list only (section 2-8, 3-12; samples sk11, sk16)
             continue
@@ -905,11 +951,42 @@ def _plan(symbol, pointed, angle, scales):
                         "(line %d)" % row.line)
             plan.append((row.kind, row, False))
             continue
-        if zero and codes != (0, 0) and codes != (20000, 0):
-            # 00 00 rows (sk49, sk50) and text input 20000 00 (sk76)
-            _refuse("only rows 00 00 and text input 20000 00 were checked in a symbol with the instruction "
-                    "count 0 (line %d)" % row.line)
+        if zero and codes != (0, 0) and codes != (20000, 0) and not (
+                codes == (1, 1) and row.kind in ("line", "solid")):
+            # 00 00 rows (sk49, sk50), text input 20000 00 (sk76), and 01 01 lines and solids (104-s8a q06, q07)
+            _refuse("only rows 00 00, text input 20000 00, and lines and solids 01 01 were checked in a symbol "
+                    "with the instruction count 0 (line %d)" % row.line)
         kind = row.kind
+        if symbol.instruction_count == 2 and (sx, sy) != (1, 1):
+            _refuse("a symbol with the instruction count 2 was checked at the scale 1 only (line %d)" % row.line)
+        if symbol.instruction_count == 2 and not (
+                (kind == "line" and codes != (100, 0)) or (kind == "circle" and codes in ((1, 1), (101, 1))
+                                                          and float(row.fields[2]) == 0
+                                                          and float(row.fields[3]) == 360)):
+            # 104-s8a q08-q12 drew lines; circles 01 01 turn with the line as in a symbol of the count 1
+            _refuse("only lines and full circles 01 01 / 101 01 were checked in a symbol with the instruction "
+                    "count 2 (line %d)" % row.line)
+        if kind == "solid":
+            f = row.fields
+            if len(f) != 12 or f[7] != "a1" or f[4:6] != ("0", "0") or f[6] not in _SOLID_LAYERS \
+                    or codes != (1, 1) or (sx, sy) != (1, 1) or row.note or not (pointed or zero):
+                # 104-s8a q04-q07: 01 01, colour 0 (writing colour), dummy 0, layer -1 or -11, scale 1
+                _refuse("only solids a1 '01 01 ... 0 0 -1 a1 x y x y' without a colour value, at the scale 1, "
+                        "were checked (line %d)" % row.line)
+            x1, y1, x2, y2, a1x, a1y, b1x, b1y = _floats(f[:4] + f[8:12])
+            if (x1, y1) == (x2, y2) or a1y == 0:
+                # B' written 0 0 makes a triangle (q04, q05); A' on side 1 (no area) was not checked
+                _refuse("only quadrilateral and triangle solids with A' off side 1 were checked (line %d)" % row.line)
+            if (b1x, b1y) != (0, 0) and not (y1 == y2 and x1 < x2 and b1x == 0):
+                # q06, q07: side 1 horizontal, left to right, B' straight across it
+                _refuse("only quadrilateral solids with side 1 horizontal, left to right, and B' written 0 y "
+                        "were checked (line %d)" % row.line)
+            plan.append((kind, row, False))
+            continue
+        if pointed and codes == (0, 0) and kind in _POINTED_UNTURNED and (sx, sy) != (1, 1):
+            _refuse("circles and text 00 00 on a pointed line were checked at the scale 1 only (line %d)" % row.line)
+        if pointed and codes == (0, 0) and kind == "text" and int(row.fields[5]) // 100 != _MIDDLE_MIDDLE:
+            _refuse("text 00 00 on a pointed line was checked with the reference point 中中 only (line %d)" % row.line)
         if kind == "circle" and not (float(row.fields[2]) == 0 and float(row.fields[3]) == 360):
             kind = "arc"
             # placed as written (sk48), or with different horizontal and vertical scales, at angle 0
@@ -966,6 +1043,8 @@ def _plan(symbol, pointed, angle, scales):
             else:
                 cuts[0 if row.code1 % 100 == 10 else 1] += 1
         plan.append((kind, row, row.code1 // 100 == 1))
+    if symbol.instruction_count == 2 and cuts != [0, 0, 1]:
+        _refuse("a symbol with the instruction count 2 was checked with one row 110 10 alone")
     if pointed and cuts not in ([1, 1, 0], [1, 0, 0], [0, 0, 1]):
         # left only: the right part of the line is not drawn again (sk44)
         _refuse("a symbol on a pointed line needs, as in the samples, one row with control code (1) 10 "
@@ -1049,9 +1128,11 @@ def _check_pointed_arc(plan, theta, stretch, from_end):
         _refuse("unverified pointed arc, direction or scale")
 
 
-def _pointed(doc, index, point, plan, stretch, whole, from_end):
+def _pointed(doc, index, point, plan, stretch, whole, from_end, positioned=False):
     """Origin, angle and ends of the pointed line, and its attributes.  stretch is the
-    horizontal scale: the cut widens by it (sk80, sk81, sk95)."""
+    horizontal scale: the cut widens by it (sk80, sk81, sk95).  positioned: the instruction
+    count 2, where point is the position given after the line, and the origin is its foot on
+    the line (104-s8a q08-q11); from_end turns the symbol and the redrawn line round (q12)."""
     entity = doc.entities[index]
     if entity.entity_type != "LINE":
         _refuse("the pointed line is not a line")
@@ -1071,6 +1152,13 @@ def _pointed(doc, index, point, plan, stretch, whole, from_end):
             # y values need no swap; this must change if other angles are ever allowed
             sx, ex = ex, sx
             dx, theta = -dx, math.pi
+    elif positioned and stretch != 1:
+        _refuse("a symbol with the instruction count 2 was checked at the scale 1 only")
+    elif positioned and from_end:
+        if theta != 0:
+            _refuse("from_end with the instruction count 2 was checked on a horizontal line only (q12)")
+        sx, sy, ex, ey = ex, ey, sx, sy
+        dx, dy, theta = -dx, -dy, math.pi
     elif from_end or stretch < 0:
         _refuse("from_end or a negative scale requires a verified pointed arc")
     elif not 0 <= theta < math.pi / 2:
@@ -1079,10 +1167,11 @@ def _pointed(doc, index, point, plan, stretch, whole, from_end):
         _refuse("only pointed lines of 0 up to 90 degrees, drawn left to right, were checked with samples")
     ux, uy = dx / length, dy / length
     t = (point[0] - sx) * ux + (point[1] - sy) * uy
-    if abs((point[0] - sx) * uy - (point[1] - sy) * ux) > 0.001:
+    if not positioned and abs((point[0] - sx) * uy - (point[1] - sy) * ux) > 0.001:
         _refuse("point must be on the pointed line (within 0.001 mm), as in the samples")
     if not 0 < t < length:
-        _refuse("point must be between the ends of the pointed line")
+        _refuse("the foot of point on the pointed line must be between its ends" if positioned
+                else "point must be between the ends of the pointed line")
     if not whole:
         left = right = None
         for kind, row, _ in plan:
