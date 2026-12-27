@@ -743,7 +743,7 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
                     _add_curve(doc, at(x, y), radius, first, span, False, flatness, theta, attrs)
             elif kind == "solid":
                 _add_symbol_solid(doc, f, at, attrs)
-            elif kind in ("circle", "ellipse") and line_index is not None and (row.code1, row.code2) == (0, 0):
+            elif kind == "circle" and line_index is not None and (row.code1, row.code2) == (0, 0):
                 # 00 00 on a pointed line: at the point plus the row's offset, not turned (q01-q03)
                 x, y = _floats(f[:2])
                 _own_values(attrs, f[4], f[5])
@@ -957,8 +957,12 @@ def _plan(symbol, pointed, angle, scales):
             _refuse("only rows 00 00, text input 20000 00, and lines and solids 01 01 were checked in a symbol "
                     "with the instruction count 0 (line %d)" % row.line)
         kind = row.kind
+        if symbol.instruction_count == 2 and (sx, sy) != (1, 1):
+            _refuse("a symbol with the instruction count 2 was checked at the scale 1 only (line %d)" % row.line)
         if symbol.instruction_count == 2 and not (
-                (kind == "line" and codes != (100, 0)) or (kind == "circle" and codes in ((1, 1), (101, 1)))):
+                (kind == "line" and codes != (100, 0)) or (kind == "circle" and codes in ((1, 1), (101, 1))
+                                                          and float(row.fields[2]) == 0
+                                                          and float(row.fields[3]) == 360)):
             # 104-s8a q08-q12 drew lines; circles 01 01 turn with the line as in a symbol of the count 1
             _refuse("only lines and full circles 01 01 / 101 01 were checked in a symbol with the instruction "
                     "count 2 (line %d)" % row.line)
@@ -970,9 +974,13 @@ def _plan(symbol, pointed, angle, scales):
                 _refuse("only solids a1 '01 01 ... 0 0 -1 a1 x y x y' without a colour value, at the scale 1, "
                         "were checked (line %d)" % row.line)
             x1, y1, x2, y2, a1x, a1y, b1x, b1y = _floats(f[:4] + f[8:12])
-            if (x1, y1) == (x2, y2) or (a1x, a1y) == (0, 0):
-                # B' written 0 0 makes a triangle (q04, q05); A' 0 0 and the line solid were not checked
-                _refuse("only quadrilateral and triangle solids with A' written were checked (line %d)" % row.line)
+            if (x1, y1) == (x2, y2) or a1y == 0:
+                # B' written 0 0 makes a triangle (q04, q05); A' on side 1 (no area) was not checked
+                _refuse("only quadrilateral and triangle solids with A' off side 1 were checked (line %d)" % row.line)
+            if (b1x, b1y) != (0, 0) and not (y1 == y2 and x1 < x2 and b1x == 0):
+                # q06, q07: side 1 horizontal, left to right, B' straight across it
+                _refuse("only quadrilateral solids with side 1 horizontal, left to right, and B' written 0 y "
+                        "were checked (line %d)" % row.line)
             plan.append((kind, row, False))
             continue
         if pointed and codes == (0, 0) and kind in _POINTED_UNTURNED and (sx, sy) != (1, 1):
@@ -1162,7 +1170,8 @@ def _pointed(doc, index, point, plan, stretch, whole, from_end, positioned=False
     if not positioned and abs((point[0] - sx) * uy - (point[1] - sy) * ux) > 0.001:
         _refuse("point must be on the pointed line (within 0.001 mm), as in the samples")
     if not 0 < t < length:
-        _refuse("point must be between the ends of the pointed line")
+        _refuse("the foot of point on the pointed line must be between its ends" if positioned
+                else "point must be between the ends of the pointed line")
     if not whole:
         left = right = None
         for kind, row, _ in plan:

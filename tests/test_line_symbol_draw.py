@@ -930,11 +930,20 @@ class DrawLineSymbolTests(unittest.TestCase):
                 (symbol(*cut, "1 1 -2 -1 1 0 3 0 -1 a1 0.5 1.2 0 0"), {}, "solids a1"),     # colour 3
                 (symbol(*cut, "1 1 -2 -1 1 0 0 0 5 a1 0.5 1.2 0 0"), {}, "solids a1"),      # layer 5
                 (symbol(*cut, "0 0 -2 -1 1 0 0 0 -1 a1 0.5 1.2 0 0"), {}, "solids a1"),     # 00 00
-                (symbol(*cut, "1 1 -2 -1 1 0 0 0 -1 a1 0 0 1 1"), {}, "A' written"),        # A' 0 0
-                (symbol(*cut, "1 1 -2 -1 1 0 0 0 -1 a1 0 0 0 0"), {}, "A' written"),        # line solid
+                (symbol(*cut, "1 1 -2 -1 1 0 0 0 -1 a1 0 0 1 1"), {}, "A' off side 1"),     # A' 0 0
+                (symbol(*cut, "1 1 -2 -1 1 0 0 0 -1 a1 0 0 0 0"), {}, "A' off side 1"),     # line solid
+                (symbol(*cut, "1 1 -2 -1 1 0 0 0 -1 a1 2 0 0 0"), {}, "A' off side 1"),     # A' on side 1, no area
+                (symbol(*cut, "1 1 -2 -1 2 0 0 0 -1 a1 0 2 0 2"), {}, "side 1 horizontal"),  # quad, slanted side 1
+                (symbol(*cut, "1 1 2 -1 -2 -1 0 0 -1 a1 0 2 0 2"), {}, "side 1 horizontal"),  # right to left
+                (symbol(*cut, "1 1 -2 -1 2 -1 0 0 -1 a1 0 2 0.5 2"), {}, "side 1 horizontal"),  # B' along side 1
+                (symbol(*cut, "00 00 0 0 0 90 0 0 -11 e 3"), {}, "pointed arcs"),             # 00 00 arc
+                (symbol(*cut, "00 00 0 0 0 360 0 0 -11 e -3 0.5"), {}, "control codes"),      # 00 00 ellipse
                 (symbol(*cut, "1 1 -2 -1 1 0 10 0 -1 a1 0.5 1.2 0 0 255"), {}, "solids a1"),  # colour value
                 (symbol(whole, "1 1 -2 2 2 2", header="2 S"), dict(line_index=None), "needs the pointed line"),
                 (symbol(whole, "1 1 -2 2 2 2", header="2 S"), dict(scale=2), "scale 1 only"),
+                (symbol(whole, "1 1 -2 2 2 2", header="2 S"), dict(scale=(1, 2)), "scale 1 only"),
+                (symbol(whole, "1 1 -2 2 2 2", header="2 S"), dict(scale=(1, 0.5)), "scale 1 only"),
+                (symbol(whole, "1 1 0 2 0 90 0 0 -11 e 2", header="2 S"), {}, "count 2"),      # arc
                 (symbol(whole, "1 1 -2 2 2 2", header="2 S"), dict(line_index=5, from_end=True), "horizontal"),
                 (symbol(*cut, "1 1 -2 2 2 2", header="2 S"), {}, "110 10 alone"),
                 (symbol(whole, '1 1 0 0 10 0 10000 404 "K', header="2 S"), {}, "count 2"),
@@ -952,6 +961,19 @@ class DrawLineSymbolTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, re.escape(reason)):
                         draw_line_symbol(doc, s, **args)
                     self.assertIs(doc.entities, before)
+            # full circles 01 01 with the instruction count 2: placed as on a symbol of the count 1
+            two = symbol(whole, "1 1 0 2 0 360 0 0 -11 e 2", header="2 S")
+            (ax, ay), (bx, by) = doc.line_points(0, units="paper")
+            self.assertEqual(ay, by)
+            for from_end, side in ((False, 1), (True, -1)):
+                with self.subTest(circle_from_end=from_end):
+                    d = CadDocument.open(root / "b.jww")
+                    drawn = draw_line_symbol(d, two, point=(50, 20), line_index=0, from_end=from_end)
+                    circles = [d.entities[i] for i in drawn.added if d.entities[i].entity_type == "CIRCLE"]
+                    self.assertEqual(len(circles), 1)
+                    cx, cy = circles[0].geometry["center_x"], circles[0].geometry["center_y"]
+                    self.assertAlmostEqual(cx, 50, places=6)
+                    self.assertAlmostEqual(cy, ay + side * 2, places=6)
             # a1 without the colour value is read only when the row ends there; a2 and a3 stay unread
             for row in ("1 1 -2 -1 1 0 0 0 -1 a1 0.5 1.2 0 0 note", "1 1 0 0 0 360 0 0 -1 a2 1 1 0 0"):
                 self.assertEqual([c for c, _ in symbol(*cut, row).reasons], ["unexplained_row"])
