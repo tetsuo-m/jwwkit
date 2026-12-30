@@ -4,6 +4,7 @@ No geometry, editing, normalization, cursor or cross-drawing identity is added.
 The private byte tuples are immutable; every public result is detached JSON data.
 """
 from collections import Counter
+import copy
 from dataclasses import dataclass
 import hashlib
 import json
@@ -117,6 +118,38 @@ def _item(record, persisted, reference, header, root_group, trace, origin_relati
                 display=dict(properties=properties), geometry_implemented=False)
 
 
+class _EntityReader:
+    """Reuses one unpacking of a view's header and definitions for many entity() calls."""
+    __slots__ = ('_view', '_header', '_definitions', '_origin_definitions')
+
+    def __init__(self, view):
+        self._view = view; self._header = self._definitions = self._origin_definitions = None
+
+    def entity(self, element_index, *, child_path=None):
+        """Return a detached item, the same as ReadView.entity()."""
+        view = self._view
+        index = _integer(element_index, len(view._records), 'view element index')
+        path = _path([] if child_path is None else child_path)
+        root = _unpack(view._records[index]); persisted = _unpack(view._persisted[index]) if view._persisted[index] is not None else None
+        if path:
+            if self._definitions is None:
+                self._definitions = _definition_map(_unpack(x) for x in view._definitions)
+            record, trace = _follow(root, path, self._definitions)
+            record, trace = copy.deepcopy(record), copy.deepcopy(trace)  # detached from the reused definitions, order kept
+        else:
+            record, trace = root, []
+        if path and persisted is not None:
+            if self._origin_definitions is None:
+                self._origin_definitions = _definition_map(_unpack(x) for x in view._origin_definitions)
+            try: persisted, _ = _follow(persisted, path, self._origin_definitions); persisted = copy.deepcopy(persisted)
+            except ValueError: persisted = None
+        if self._header is None:
+            self._header = _unpack(view._header)
+        reference = dict(reference_schema=1, scope='view', view_id=view.view_id, element_index=index, child_path=path)
+        return _item(record, persisted, reference, self._header, root.get('base', {}).get('layer_group'), trace,
+                     'same_source_path_not_identity' if path else 'source_record' if view._indices[index] is not None else 'new_record')
+
+
 @dataclass(frozen=True, slots=True)
 class ReadView:
     """Factory-returned immutable snapshot. Indices identify this snapshot only."""
@@ -147,16 +180,14 @@ class ReadView:
 
     def entity(self, element_index, *, child_path=None):
         """Return a detached item; child paths remain local and do not flatten shapes."""
-        index = _integer(element_index, len(self._records), 'view element index')
-        path = _path([] if child_path is None else child_path)
-        root = _unpack(self._records[index]); persisted = _unpack(self._persisted[index]) if self._persisted[index] is not None else None
-        record, trace = _follow(root, path, _definition_map(_unpack(x) for x in self._definitions)) if path else (root, [])
-        if path and persisted is not None:
-            try: persisted, _ = _follow(persisted, path, _definition_map(_unpack(x) for x in self._origin_definitions))
-            except ValueError: persisted = None
-        reference = dict(reference_schema=1, scope='view', view_id=self.view_id, element_index=index, child_path=path)
-        return _item(record, persisted, reference, _unpack(self._header), root.get('base', {}).get('layer_group'), trace,
-                     'same_source_path_not_identity' if path else 'source_record' if self._indices[index] is not None else 'new_record')
+        return _EntityReader(self).entity(element_index, child_path=child_path)
+
+    def entity_reader(self):
+        """Return a reader whose entity() gives the same items as this view's entity(),
+        unpacking the header and the block definitions once and reusing them.  The
+        unpacked values live in the reader only and are freed with it; every item is
+        detached from them."""
+        return _EntityReader(self)
 
     def resolve(self, reference):
         """Resolve only an exact local-view reference; never reinterpret a file reference."""
