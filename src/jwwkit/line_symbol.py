@@ -448,7 +448,7 @@ def _parse_row(t, raw, line):
             if ok and note is not False:
                 return _row("point_marker", line, code1, code2, t[2:11], note, raw)
             return "unexplained_row"
-        if len(t) == 7:  # no point kind value after 3000x (104-s8c q06)
+        if len(t) == 7 and rest[0] == "30000":  # no point kind value after 30000 (104-s8c q06)
             return _row("point", line, code1, code2, t[2:7], None, raw)
         if len(t) >= 8 and _INTEGER.fullmatch(t[7]):
             n = 9 if len(t) >= 9 and _LAYER.fullmatch(t[8]) else 8
@@ -888,8 +888,9 @@ def _draw_two_lines(doc, symbol, point, line_index, second_line, write):
         if length == 0:
             _refuse("a pointed line has no length")
         u = ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
-        if abs((given[0] - a[0]) * u[1] - (given[1] - a[1]) * u[0]) > 0.001:
-            _refuse("each point must be on its pointed line (within 0.001 mm), as in the samples")
+        along_line = (given[0] - a[0]) * u[0] + (given[1] - a[1]) * u[1]
+        if abs((given[0] - a[0]) * u[1] - (given[1] - a[1]) * u[0]) > 0.001 or not 0 < along_line < length:
+            _refuse("each point must be on its pointed line (within 0.001 mm), between its ends, as in the samples")
         lines.append((entity, a, b, u, length))
     if line_index == second_index:
         _refuse("the two pointed lines must be different lines")

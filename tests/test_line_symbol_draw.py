@@ -1056,6 +1056,7 @@ class DrawLineSymbolTests(unittest.TestCase):
                 (symbol(*two, header="2 S"), dict(on_c, scale=2), "scale 1"),
                 (symbol(*two, header="2 S"), dict(on_c, from_end=True), "without from_end"),
                 (symbol(*two, header="2 S"), dict(on_c, point=(225, 1)), "on its pointed line"),
+                (symbol(*two, header="2 S"), dict(on_c, point=(150, 0)), "between its ends"),
                 (symbol(*two, header="2 S"), dict(on_c, second_line=(4, (230, 0))), "different lines"),
                 (symbol(*two, header="2 S"), dict(on_c, second_line=(6, (230, -150))), "must cross"),
                 (symbol(*two, header="2 S"), dict(on_c, point=(250, 0)), "away from the crossing"),
