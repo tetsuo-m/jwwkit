@@ -423,7 +423,7 @@ class DrawLineSymbolTests(unittest.TestCase):
                 symbol('00 00 0 0 1 0 10000 2 -11 "A', *cut),                # text 00 00 with a pointed line
                 symbol("01 01 0 0 0 360 0 0 -11 e -3 0.5", *cut),            # ellipse with a pointed line
                 symbol("00 00 0 0 0 360 0 0 -11 e 3", *cut, header="2 S"),   # circle 00 00, instruction count 2
-                symbol("01 00 0 0 0 360 0 0 -11 e 3", *cut),
+                symbol("01 00 0 0 0 180 0 0 -11 e 3", *cut),                 # an arc 01 00 (circles: 104-s8b)
                 symbol("1 10 2 0 10 0"),                                     # a right cut row alone
                 symbol("10 1 -10 0 -2 0", "10 1 -10 0 -2 0"),                # two left cut rows
                 symbol("15000", "15000", "01 01 0 0 1 0", *cut),             # two command rows
@@ -979,6 +979,142 @@ class DrawLineSymbolTests(unittest.TestCase):
                 self.assertEqual([c for c, _ in symbol(*cut, row).reasons], ["unexplained_row"])
             solid = symbol(*cut, "1 1 -2 -1 1 -0 0 0 -11 a1 0.5 1.2 0 0").rows[-1]
             self.assertEqual((solid.kind, len(solid.fields)), ("solid", 12))
+
+    # 104-s8b and 104-s8c: (folder, sample, symbol, line_index, point, keyword arguments); points on
+    # the lines, "mid<i>" the middle of line i; second_line: (index, point on that line)
+    S8BC = [
+        ("s8b", "q01", "TEST90", 0, (50, 0), {}),                     # F2: circle 01 00, 0 degrees
+        ("s8b", "q02", "TEST90", 2, "mid2", {}),                      # ... 30 degrees: turned
+        ("s8b", "q03", "TEST91", 4, (225, 0), dict(second_line=(5, (250, 25)))),        # F7: two lines at 90
+        ("s8b", "q04", "TEST91", 6, (225, -150), dict(second_line=(7, (262.5, -128.34936)))),  # ... at 60
+        ("s8b", "q05", "TEST91", 5, (250, 25), dict(second_line=(4, (225, 0)))),        # ... line C first
+        ("s8b", "q06", "TEST92", 4, (225, 0), dict(second_line=(5, (250, 25)))),        # ... no 101 10, 220 02
+        ("s8b", "q07", "TEST93", 0, (50, 0), dict(texts=["AB"])),     # F8: text input on a pointed line
+        ("s8b", "q08", "TEST94", 0, (50, 0), dict(texts=["XY"])),     # F8, F9: text change, 300 302
+        ("s8b", "q10", "TEST96", 0, (50, 0), {}),                     # F13: 110 09 and 101 01
+        ("s8b", "q11", "TEST97", 0, (50, 0), {}),                     # F14: 101 01 with '0 1'
+        ("s8b", "q12", "TEST98", 2, "mid2", {}),                      # F15: text 中下 at 30 degrees
+        ("s8b", "q13", "TEST99", 0, (50, 0), {}),                     # F18: arc -60 to 60
+        ("s8c", "q01", "TESTA0", 0, (50, 0), {}),                     # F17: half arcs, 0 degrees
+        ("s8c", "q02", "TESTA0", 5, "mid5", {}),                      # ... 30 degrees
+        ("s8c", "q03", "TESTA1", 5, "mid5", {}),                      # ... 180-360 with 101 10
+        ("s8c", "q04", "TESTA2", 5, "mid5", {}),                      # F4: solid a2, turned
+        ("s8c", "q05", "TESTA3", None, (200, -60), {}),               # F5: solid a3, instruction count 0
+        ("s8c", "q06", "TESTA4", 0, (50, 0), {}),                     # F16: point 30000
+    ]
+
+    def test_stage8_more_samples(self):
+        for folder, name, number, index, point, options in self.S8BC:
+            with self.subTest(folder=folder, sample=name):
+                root = HERE / folder
+                symbols_by_name = {s.name: s for s in LineSymbolFile.open(root / "JW_OPT4D.DAT").symbols()}
+                doc = CadDocument.open(root / "b.jww")
+                if isinstance(point, str):
+                    a, b = doc.line_points(int(point[3:]), units="paper")
+                    point = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+                result = draw_line_symbol(doc, symbols_by_name[number], point=point, line_index=index,
+                                          write=dict(WRITE), **options)
+                self.assertEqual(result.removed, index)
+                if "second_line" in options:
+                    self.assertEqual(result.removed_second, options["second_line"][0])
+                want = CadDocument.open(root / (name + ".jww")).entities
+                same(self, doc.entities, want, name)
+                with tempfile.TemporaryDirectory() as tmp:
+                    path = Path(tmp) / (name + ".jww")
+                    doc.save(path)
+                    same(self, CadDocument.open(path).entities, want, name)
+
+    def test_stage8_more_refusals(self):
+        root = HERE / "s8b"
+        doc = CadDocument.open(root / "b.jww")
+        before = doc.entities
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+
+            def symbol(*rows, header="1 S"):
+                (folder / "JW_OPT4.DAT").write_bytes(
+                    ("#G\r\n1\r\n999\r\n" + header + "\r\n" + "\r\n".join(rows) + "\r\n999\r\n").encode("cp932"))
+                return LineSymbolFile.open(folder / "JW_OPT4.DAT").symbols()[0]
+
+            cut = ("110 01 -10 0 -3 0", "101 10 3 0 10 0")
+            whole = "110 10 -10 0 10 0"
+            two = ("110 01 -10 0 -2 0", "202 20 0 2 0 10")
+            on_c = dict(line_index=4, point=(225, 0), second_line=(5, (250, 25)))
+            on_b = dict(line_index=2, point=(43.30125, -75))
+            cases = [  # (symbol, keyword arguments, part of the reason)
+                # F7: two pointed lines
+                (symbol(*two, "1 1 -2 -2 2 2", header="2 S"), dict(line_index=4, point=(225, 0)), "second_line"),
+                (symbol(*cut, header="1 S"), dict(on_c, line_index=0, point=(50, 0)), "second_line"),
+                (symbol(two[0], "101 10 2 0 10 0", two[1], header="2 S"), on_c, "with or without both"),
+                (symbol(two[0], two[1], "220 2 0 -10 0 -2", header="2 S"), on_c, "with or without both"),
+                (symbol(*two, "1 1 0 0 0 360 0 0 -11 e 1", header="2 S"), on_c, "only lines 110 01"),
+                (symbol(*two, "101 1 0 0 1 0", header="2 S"), on_c, "only lines 110 01"),
+                (symbol("110 01 -10 0 -2 0 1 1", two[1], header="2 S"), on_c, "only lines 110 01"),
+                (symbol("110 01 -10 0 2 0", two[1], header="2 S"), on_c, "away from the crossing"),
+                (symbol(two[0], "202 20 0 -2 0 10", header="2 S"), on_c, "away from the crossing"),
+                (symbol(*two, two[1], header="2 S"), on_c, "more than one row"),
+                (symbol(*two, header="2 S"), dict(on_c, scale=2), "scale 1"),
+                (symbol(*two, header="2 S"), dict(on_c, from_end=True), "without from_end"),
+                (symbol(*two, header="2 S"), dict(on_c, point=(225, 1)), "on its pointed line"),
+                (symbol(*two, header="2 S"), dict(on_c, second_line=(4, (230, 0))), "different lines"),
+                (symbol(*two, header="2 S"), dict(on_c, second_line=(6, (230, -150))), "must cross"),
+                (symbol(*two, header="2 S"), dict(on_c, point=(250, 0)), "away from the crossing"),
+                (symbol("110 01 -60 0 -55 0", two[1], header="2 S"), on_c, "does not fit"),
+                (symbol(two[0], "202 20 0 55 0 60", header="2 S"), on_c, "does not fit"),
+                # F2: 01 00 arcs stay refused
+                (symbol(*cut, "1 0 0 -4 0 180 0 0 -11 e 1.5"), dict(line_index=0, point=(50, 0)), "pointed arcs"),
+                # F8, F9: text input on a pointed line: 中中, a 0 degree line; 300 302 after it
+                (symbol(whole, '20000 0 0 -3 10 -3 10000 1 "AB'), dict(line_index=0, point=(50, 0), texts=["A"]), "中中"),
+                (symbol(whole, '20000 0 0 -3 10 -3 10000 401 "AB'), dict(on_b, texts=["A"]), "0 degree line"),
+                (symbol(whole, '20000 0 0 -3 10 -3 10000 401 "AB'),
+                 dict(line_index=0, point=(50, 0), texts=["A"], from_end=True), "0 degree line"),
+                (symbol(whole, '20000 0 0 -3 10 -3 10000 401 "AB', header="2 S"),
+                 dict(line_index=0, point=(50, 10), texts=["A"]), "instruction count 2"),
+                (symbol(whole, "300 302 0 -0.5 0 -0.5 1 1"), dict(line_index=0, point=(50, 0)), "rows 300 302"),
+                (symbol(whole, '20000 0 0 -3 10 -3 10000 401 "AB', "300 302 0 -0.5 0 -0.5"),
+                 dict(line_index=0, point=(50, 0), texts=["A"]), "rows 300 302"),
+                (symbol('20000 0 0 -3 10 -3 10000 401 "AB', "300 302 0 -0.5 0 -0.5 1 1"), dict(line_index=None, texts=["A"]),
+                 "rows 300 302"),
+                # F13: 110 09
+                (symbol("110 9 -10 0 0 0", "110 9 -10 0 0 0"), dict(line_index=0, point=(50, 0)), "one row 110 09"),
+                (symbol("110 9 -10 0 0 0 1 1"), dict(line_index=0, point=(50, 0)), "one row 110 09"),
+                (symbol("110 9 -10 0 0 0", whole), dict(line_index=0, point=(50, 0)), "110 09 with rows"),
+                # F14: 101 01 with own values: '0 1' only, on a solid line
+                (symbol("110 01 -10 0 -4 0", "101 1 -4 0 0 0 0 2"), dict(line_index=0, point=(50, 0)), "own values"),
+                (symbol("110 01 -10 0 -4 0", "101 1 -4 0 0 0 3 1"), dict(line_index=0, point=(50, 0)), "own values"),
+                # F15: 中下 as 01 01 on a pointed line only
+                (symbol('0 0 0 0 1 0 10000 102 "K', header="1 S"), dict(line_index=None), "中下"),
+                (symbol(*cut, '0 0 0.5 0 0.5 4 10000 102 "K'), dict(on_b), "中下"),
+                # F17, F18: the arcs of the samples only
+                (symbol(whole, "1 1 0 1.5 0 90 0 0 -11 e 1.5"), dict(line_index=0, point=(50, 0)), "pointed arc"),
+                (symbol(whole, "1 1 0 1.5 0 180 2 1 -11 e 1.5"), dict(line_index=0, point=(50, 0)), "pointed arc"),
+                (symbol(whole, "1 1 0 1.5 0 180 0 0 -11 e 1.5"), dict(line_index=0, point=(50, 0), from_end=True),
+                 "pointed arc"),
+                (symbol(*cut, "1 1 -1 0 -60 60 2 1 -11 e 1.5"), dict(on_b), "pointed arc"),
+                (symbol("0 0 -1 0 -60 60 2 1 -11 e 1.5", header="1 S"), dict(line_index=None), "across 0 degrees"),
+                # F4, F5: solids a2 and a3
+                (symbol(*cut, "1 1 0 2 0 180 0 0 -1 a2 1.2"), dict(line_index=0, point=(50, 0)), "full circles"),
+                (symbol("1 1 0 2 0 360 0 0 -1 a2 1.2", header="0 S"), dict(line_index=None), "full circles"),
+                (symbol(*cut, "1 1 0 2 0 360 3 0 -1 a2 1.2"), dict(line_index=0, point=(50, 0)), "solids a2 and a3"),
+                (symbol(*cut, "1 1 0 2 0 360 0 0 -1 a2 1.2"), dict(line_index=0, point=(50, 0), scale=2), "scale 1"),
+                (symbol("1 1 0 0 200 340 0 0 -11 a3 3 1 0 0"), dict(line_index=0, point=(50, 0)), "solids a3"),
+                (symbol("1 1 0 0 200 340 0 0 -11 a3 3 0.5 0 0", header="0 S"), dict(line_index=None), "solids a3"),
+                # F16: points
+                (symbol(*cut, "1 1 0 3 1 0 30000"), dict(on_b), "0 degree line"),
+                (symbol(*cut, "1 1 0 3 2 0 30000"), dict(line_index=0, point=(50, 0)), "only points"),
+                (symbol("1 1 0 3 1 0 30000", header="0 S"), dict(line_index=None), "instruction count 0"),
+                (symbol("1 1 0 3 1 0 30000", header="1 S"), dict(line_index=None), "only points"),
+            ]
+            for s, options, reason in cases:
+                with self.subTest(rows=[r.raw for r in s.rows], options=options):
+                    args = dict(point=(200, -60))
+                    args.update(options)
+                    with self.assertRaisesRegex(ValueError, re.escape(reason)):
+                        draw_line_symbol(doc, s, **args)
+                    self.assertIs(doc.entities, before)
+            # a2 / a3 without the colour value and points without the kind value are read only when the row ends there
+            for row in ("1 1 0 2 0 360 0 0 -1 a2 1.2 note", "1 1 0 0 200 340 0 0 -11 a3 3 1 0", "1 1 0 3 1 0 30000 x"):
+                self.assertEqual([c for c, _ in symbol(*cut, row).reasons], ["unexplained_row"])
 
     def test_failure_after_the_line_was_removed_restores_the_drawing(self):
         doc = CadDocument.open(HERE / "sk00_moto.jww")

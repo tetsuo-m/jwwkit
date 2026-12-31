@@ -69,6 +69,9 @@ dist/
 !/tests/fixtures/protection_marks/*.jww
 # Synthetic drawing b and its Jw_cad 10.3.6.0 line-symbol samples q01-q12 made by the sample maker (Issue #104 stage 8, 104-s8a).
 !/tests/fixtures/line_symbol/s8a/*.jww
+# The same for 104-s8b (q09 was not made) and 104-s8c.
+!/tests/fixtures/line_symbol/s8b/*.jww
+!/tests/fixtures/line_symbol/s8c/*.jww
 *.[jJ][wW][sS]
 *.[jJ][wW][cC]
 *.[jJ][wW][kK]
