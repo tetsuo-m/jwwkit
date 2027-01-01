@@ -1266,7 +1266,7 @@ def _plan(symbol, pointed, angle, scales):
     if erase and cuts != [0, 0, 0]:
         _refuse("a row 110 09 with rows with control code 10 was not checked with samples")
     if erase and not plan:
-        _refuse("the sample with a row 110 09 drew other rows; this symbol only removes the pointed line")
+        _refuse("a symbol with a row 110 09 must draw other rows, as in the sample; this one only removes the pointed line")
     if pointed and not erase and cuts not in ([1, 1, 0], [1, 0, 0], [0, 0, 1]):
         # left only: the right part of the line is not drawn again (sk44)
         _refuse("a symbol on a pointed line needs, as in the samples, one row with control code (1) 10 "
