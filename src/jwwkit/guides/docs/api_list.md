@@ -719,7 +719,7 @@ create_read_view(source, *, include_metadata=None, schema_profile=None, max_snap
 
 対応範囲・拒否条件：CadDocument/パスのみ。初期Reader条件を維持し、原本の開始/終了ハッシュ一致、不正番号/重複・未管理定義/非有限値、直列化512MiB/100万要素の上限を検査。数値上限はRAM上限でない。geometry/編集/保存/正規化なし。同時モデル更新は呼出し側で同期。 詳細docs/read_view.md。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/read_view.py#L204)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/read_view.py#L235)。
 
 ### `resolve_file_reference`
 
@@ -731,7 +731,7 @@ SHA付きの保存根番号＋子経路を、同一バイトのファイルか�
 
 対応範囲・拒否条件：SHA違いは解析前拒否、schema_profileは明示一致。保存根番号は設定TEXTの除外前。型付き子経路/範囲/循環/深さを検査。編集/版変更をまたぐID、図面間対応/承認署名ではない。別プロセスのページ継続は未実装。 詳細docs/read_view.md。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/read_view.py#L280)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/read_view.py#L311)。
 
 ### `ReadView.entity_count`
 
@@ -743,7 +743,7 @@ ReadView.entity_count
 
 対応範囲・拒否条件：プロパティ。設定TEXTはビュー作成条件に従い、子は数えない。 詳細docs/read_view.md。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/read_view.py#L145)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/read_view.py#L178)。
 
 ### `ReadView.entity`
 
@@ -755,7 +755,19 @@ ReadView.entity(element_index, *, child_path=None)
 
 対応範囲・拒否条件：返却はJSONの独立コピー。値の3層とkind/bbox/text/properties/values/placement。読取りビューはbbox/幾何未計算。子の配置を適用しない。源の同経路の値は同一性の対応表でない。 詳細docs/read_view.md。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/read_view.py#L148)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/read_view.py#L181)。
+
+### `ReadView.entity_reader`
+
+```python
+ReadView.entity_reader()
+```
+
+`entity()` と同じ結果を返す読み手（`entity(element_index, *, child_path=None)` を持つ）を返す。多くの要素・子要素の属性を続けて読むときに使う。
+
+対応範囲・拒否条件：ヘッダーとブロックの定義を、読み手の中で 1 回だけほどいて使い回す（`ReadView` には持たせず、読み手を捨てると放す）。結果・拒否は `entity()` と同じで、定義から取った値は写して返すので、結果を書き換えても次の結果に漏れない（#163）。 詳細docs/read_view.md。
+
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/read_view.py#L185)。
 
 ### `ReadView.resolve`
 
@@ -767,7 +779,7 @@ ReadView.resolve(reference)
 
 対応範囲・拒否条件：別ビュー/file参照、未知キー、番号/経路の型/範囲を拒否。永続IDでない。 詳細docs/read_view.md。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/read_view.py#L161)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/read_view.py#L192)。
 
 ### `ReadView.summary`
 
@@ -779,7 +791,7 @@ ReadView.summary()
 
 対応範囲・拒否条件：表示中の先頭件数ではなく全ルート集計。子を根の件数へ二重計上しない。幾何の要約/評価ではない。 詳細docs/read_view.md。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/read_view.py#L169)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/read_view.py#L200)。
 
 ### `ReadView.entities`
 
@@ -791,7 +803,7 @@ ReadView.entities(*, limit=100, mode='details')
 
 対応範囲・拒否条件：limitは整数0～1000。mode details/count/summary。total/returned/truncated/details_omittedを区別する。バイト上限やカーソル/offset/別プロセス継続は未実装。 詳細docs/read_view.md。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/read_view.py#L176)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/read_view.py#L207)。
 
 ### `ReadView.file_reference`
 
@@ -803,7 +815,7 @@ ReadView.file_reference(element_index, *, child_path=None)
 
 対応範囲・拒否条件：他部分/ヘッダー/定義/版等を変更したビュー、新規未保存要素、変化した原本を拒否。source_indexを固定保存根番号へ変換。通常Readerで再読込みするので大図面では費用がかかる。 詳細docs/read_view.md。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/read_view.py#L188)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/read_view.py#L219)。
 
 ### `entity_geometry`
 
@@ -817,6 +829,18 @@ entity_geometry(view, element_index, *, child_path=None, units='real', basis='cu
 
 根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/geometry_view.py#L94)。
 
+### `iter_geometry`
+
+```python
+iter_geometry(view, indexes=None, *, units='real', basis='current', text_mode='glyph', fields=None, curve_tolerance=None, limits=None)
+```
+
+多くの要素の共通形状を、1 つずつ返す（全部をためない）。`indexes` を省くと全部のルートを昇順に返す。
+
+対応範囲・拒否条件：要素 1 つに結果 1 つで、各結果は `entity_geometry()` と同じ（求められない要素も `undetermined` の結果として返す）。ヘッダーと定義を 1 回だけほどいて使い回す。引数と `indexes`（list・tuple・range の要素番号）は呼んだ時に確かめる。ルートだけで、子経路は `entity_geometry()` を使う。時間上限はない。 詳細docs/geometry_view.md。
+
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/geometry_view.py#L100)。
+
 ### `geometry_page`
 
 ```python
@@ -827,7 +851,7 @@ geometry_page(view, *, units='real', basis='current', text_mode='glyph', fields=
 
 対応範囲・拒否条件：detailsは最大1000ルート。時間上限/展開上限を明記し、評価完了と全欄確定を分離。countは幾何計算なし。別プロセス継続なし。 詳細docs/geometry_view.md。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/geometry_view.py#L100)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/geometry_view.py#L115)。
 
 ### `text_frame_distance`
 
@@ -839,7 +863,7 @@ text_frame_distance(geometry, point_value, *, boundary=False)
 
 対応範囲・拒否条件：字形への距離ではない。枠未判定なら距離も未判定。geometryのunitsを用い、非有限点/不正な入力を拒否。全要素の最近検索ではない。 詳細docs/geometry_view.md。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/geometry_view.py#L129)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/geometry_view.py#L144)。
 
 ### `at_point`
 

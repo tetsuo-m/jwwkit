@@ -29,6 +29,7 @@ include_metadata/schema_profileのNoneは、パス入力ならFalse/strict、Cad
 
 - `create_read_view(source, *, include_metadata=None, schema_profile=None, max_snapshot_bytes=536870912, max_entities=1000000)`：パスまたはCadDocumentから作成。原ファイルの開始/終了時の同一性を確認。モデル内に不正層/群・重複元番号・不正/重複/未管理定義・非有限/非JSON値がある場合は拒否する。スナップショットの直列化バイト量上限は512MiB、公開要素数上限100万。実プロセスのRAM使用量上限を保証する値ではない。
 - `view.entity(element_index, *, child_path=None)`：ビューの0始まり公開番号から1件取得する。子は後述の明示パスだけ。図形を描画/座標変換しない。
+- `view.entity_reader()`：`entity()` と同じ結果を返す読み手を返す。ヘッダーとブロックの定義を読み手の中で 1 回だけほどいて使い回すので、多くの子要素の属性を続けて読むときに速い。使い回す値は読み手だけが持ち、読み手を捨てると放す。定義から取った値は写して返すので、結果を書き換えても次の結果に漏れない（#163）。
 - `view.resolve(reference)`：同じview_idの参照だけ解決する。別ビューやfile参照への暗黙変換はしない。
 - `view.entities(*, limit=100, mode='details')`：直下要素を保存/現在モデルの順で取得。limitは0～1000の整数。modeはdetails/count/summary。
 - `view.summary()`：全直下要素数・kind別件数・保存群/層別件数・定義数・設定数を返す。limitによる先頭の要約ではない。

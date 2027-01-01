@@ -5,7 +5,7 @@ from jwwkit.read_view import ReadView,_unpack,_integer,_path,_definition_map
 from jwwkit._geometry_math import IDENTITY,finite,compose,block_matrix,polygon_distance
 from jwwkit._geometry_engine import Engine,FIELDS,GeometryLimit,blank,unknown,item
 
-__all__=['entity_geometry','geometry_page','text_frame_distance']
+__all__=['entity_geometry','iter_geometry','geometry_page','text_frame_distance']
 DEFAULT_FIELDS=('bbox','contours','center','representative_points','text_frame')
 
 
@@ -95,6 +95,21 @@ def entity_geometry(view,element_index,*,child_path=None,units='real',basis='cur
     """Return analytic geometry and separate verified text frames, with per-field status."""
     options=_options(view,units,basis,text_mode,fields,curve_tolerance,limits)
     return _Context(view,options).run(element_index,[]if child_path is None else child_path)
+
+
+def iter_geometry(view,indexes=None,*,units='real',basis='current',text_mode='glyph',fields=None,curve_tolerance=None,limits=None):
+    """Yield entity_geometry() results, one per index (all roots in order when indexes is None),
+    reusing one unpacking of the header and definitions.  Arguments are checked when called."""
+    options=_options(view,units,basis,text_mode,fields,curve_tolerance,limits)
+    if indexes is None:indexes=range(view.entity_count)
+    else:
+        if not isinstance(indexes,(list,tuple,range)):raise ValueError('indexes must be a list, tuple or range of element indexes')
+        indexes=tuple(indexes)
+        for i in indexes:_integer(i,view.entity_count,'view geometry index')
+    def results():
+        ctx=_Context(view,options)
+        for i in indexes:yield ctx.run(i,[])
+    return results()
 
 
 def geometry_page(view,*,units='real',basis='current',text_mode='glyph',fields=None,curve_tolerance=None,limits=None,limit=100,mode='details',max_seconds=30.):
