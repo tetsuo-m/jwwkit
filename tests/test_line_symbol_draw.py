@@ -1131,6 +1131,8 @@ class DrawLineSymbolTests(unittest.TestCase):
                  dict(line_index=0, point=(50, 20)), "rows 100 00 in a symbol with the instruction count 2"),
                 (symbol("110 10 -10 0 10 0", "100 00 0.5 0.5 4 4", header="2 S"),
                  dict(line_index=0, point=(50, 20)), "rows 100 00 in a symbol with the instruction count 2"),
+                (symbol("110 01 -10 0 -2 0", "100 00 0.5 0.5 4 4", header="2 S"),
+                 dict(line_index=0, point=(50, 20), from_end=True), "were not checked with from_end"),
                 (symbol("101 10 3 0 10 0", "1 1 0 0 1 1", header="2 S"), dict(line_index=0, point=(50, 20)),
                  "checked with one row 110 10 alone, 110 01 and"),
                 # F16: points

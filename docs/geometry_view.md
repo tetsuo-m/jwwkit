@@ -10,17 +10,18 @@
 import json
 from jwwkit import CadDocument
 from jwwkit.read_view import create_read_view
-from jwwkit.geometry_view import entity_geometry, geometry_page, text_frame_distance
+from jwwkit.geometry_view import entity_geometry, geometry_page, iter_geometry, text_frame_distance
 
 view = create_read_view(CadDocument.open('input.jww'))
 first = entity_geometry(view, 0, units='real', text_mode='frame')
 details = geometry_page(view, limit=2, text_mode='frame')
 counts = geometry_page(view, mode='count')
 summary = geometry_page(view, mode='summary', fields=['bbox'], text_mode='frame')
+kinds = [g['kind'] for g in iter_geometry(view, fields=['bbox'])]
 frame_distance = text_frame_distance(first, [0, 0])
 with open('geometry.json', 'x', encoding='utf-8') as stream:
     json.dump(dict(first=first, details=details, counts=counts,
-                   summary=summary, frame_distance=frame_distance),
+                   summary=summary, frame_distance=frame_distance, kinds=kinds),
               stream, ensure_ascii=False, indent=2, allow_nan=False)
 ```
 
@@ -50,6 +51,8 @@ with open('geometry.json', 'x', encoding='utf-8') as stream:
 真円・円弧と確認済みの円ソリッド（円板・弓形・円環）は解析的に返す。楕円や円が非等方倍率で楕円になる配置は、中心だけ確定し外形等は未判定とする。多角形は保存頂点順1,3,2,4から単純な非ゼロ面積の輪郭を確認する。自己交差等を推測で補正しない。ブロックの循環・欠落・未確認参照属性、未知要素は未判定。ある子の範囲が不明な場合、既知の子だけのpartial_bboxを全体bboxとして扱わない。これらは読取り専用で、入れ子の新規作成など編集の拒否条件を変更しない。
 
 ## 件数と実行量
+
+多くの要素の形を求めるときは `iter_geometry(view, indexes=None, **options)` を使う。ヘッダーと定義を1回だけほどいて使い回し、ルート1つに `entity_geometry()` と同じ結果を1つずつ返す（全部をためない。`indexes` を省くと全ルートを昇順。求められない要素もundeterminedの結果として返す。引数は呼んだ時に確かめる。時間上限なし）（#163）。
 
 `geometry_page` のdetailsは既定100/最大1000ルートまで、total/returned/truncatedを返す。子はpartsに含まれ、ルート件数へ二重計上しない。countは形状計算なし。summaryは全ルートを順次評価し、判定別件数・未判定の理由を返す。`evaluation_complete` と `examined` を必ず確認する。時間上限（既定30秒、最大300秒）はルート間で確認する協調的な上限で、1つのルートの計算中に強制終了するものではない。上限で残りを計算できなければTIME_LIMITと未完了を明記する。未判定0を意味するdetermination_completeとは区別する。
 
