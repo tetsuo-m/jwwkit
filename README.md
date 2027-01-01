@@ -17,11 +17,11 @@ jwwkitは、それらの図面資産を、AIやプログラムから安全に扱
 ## できること
 
 - **読み込み**：線・円・弧・点・文字・ソリッド・寸法・ブロックなどの要素と、レイヤ・グループ・縮尺・線色・線種などの属性の取得
-- **既存図面の安全な編集**：要素の移動・複写・回転・反転・拡大縮小・属性変更・削除・追加、レイヤ名・グループ名・縮尺・表示状態の変更（まとめての変更も可。保護（プロテクト）のあるグループ・レイヤは、Jw_cadで確かめた範囲だけ）、書込みのグループ・レイヤの切替え（v700）など。編集していない要素は変わりません
+- **既存図面の安全な編集**：要素の移動・複写・回転・反転・拡大縮小・属性変更・削除・追加、レイヤ名・グループ名・縮尺・表示状態の変更（まとめての変更も可。保護（プロテクト）のあるグループ・レイヤは、Jw_cadで確かめた範囲だけ）、保護の印の付け外し、書込みのグループ・レイヤの切替え（v700）など。編集していない要素は変わりません
 - **線色ごとの画面とプリンタ出力の設定**（v700）：線幅・色・点の半径などを、Jw_cadの見本で意味を確かめた値だけ読み取り
 - **登録図形（JWS）**：登録図形（230〜700形式）の読み込みと配置
 - **ブロック**：ブロック定義の読み込み、作成、配置、既存要素のブロック化と置換
-- **グループ（レイヤグループ）ごとの縮尺**に対応（実寸mm・紙面mmの両方で指定可能）
+- **グループ（レイヤグループ）ごとの縮尺**に対応（実寸mm・紙面mmの両方で指定可能）。縮尺は、Jw_cadの「図寸固定」と「実寸固定」のどちらでも変えられます（実寸固定は、Jw_cadの見本で確かめた種類の要素だけ）
 - **大きな図面**：65,535要素を超える図面に対応
 - **画像の同梱**：v700の図面で、画像を入れる・消す・入れ替える（写真の位置の情報などは、計画の結果で注意を出します）
 - **SXF拡張線色・線種**：読み取り、検索、属性変更などの編集
@@ -30,7 +30,7 @@ jwwkitは、それらの図面資産を、AIやプログラムから安全に扱
 - **図面どうしの比較**：設計変更の前後などで、追加・削除・属性の変化・文字の変化を一覧にします
 - **見本に合わせた群・層の整理**：建築だけを整理した見本の図面と形・位置で突き合わせ、設備図の建築の部分を見本と同じ群・層へ移します（見本に無い電気の記号などは、そのままか、指定した空き層へ）
 - **条件検索**：AND/OR/NOT、属性のフラグ、線の向き、長さ・半径、表示状態、文字の前方一致・正規表現、全角半角などの表記揺れ（指定した場合のみ）
-- **形状と位置からの検索**：要素の外形・中心・文字枠の取得、指定した点の近くにある要素・最も近い要素の検索
+- **形状と位置からの検索**：要素の外形・中心・文字枠の取得（多くの要素をまとめて速く読む方法もあります）、指定した点の近くにある要素・最も近い要素の検索
 - **Jw_cadの環境設定ファイル（.jwf）**の読み取りと比較
 - **Jw_cadの線記号変形**：データ（`JW_OPT4.DAT` など）の読み取りと、見本で確かめた形の記号の描画
 - **他のCADが出力したJWW**：TFAS 14eの出力はそのまま、Rebroの出力は対象のクラス宣言欄の明示的な正規化の後に扱えます。Archicad 29の書き出しは、Jw_cad 10.03.6でVer.7.00形式に保存し直すと扱えます（寸法図形の群・層の変更、比較、見本に合わせた群・層の整理も、確かめた形の寸法でできます）。保存し直す候補は `jwwkit check-folder` で見つけられます
@@ -48,6 +48,7 @@ jwwkitは、それらの図面資産を、AIやプログラムから安全に扱
 - 画像を含む図面（BMP・JPEG・PNG・GIF・TIFF、複数枚も可）は、画像をそのまま保持して保存できます。画像の追加・削除・入替えは、v700の図面で、Jw_cadの見本で確かめた形の画像だけできます（トリミングはできません。透過色で透けて見えることと、印刷での画像の出方は確かめていません）。透過色の欄がない形の画像を含む図面では、画像の削除だけができ、追加と入替えはできません
 - 寸法図形のグループ・レイヤを変えると、Jw_cadと同じく寸法の外側だけが変わり、寸法の中の寸法線・文字などは元のレイヤのままです（Jw_cadで確かめた形の寸法だけ。Archicadの書き出しをJw_cadで保存し直した図面の寸法も、見本で確かめた形は同じに扱います（Archicadの書き出しの設定によっては、寸法は寸法図形になりません）。確かめていない形の寸法は拒否します）
 - 見本に合わせた群・層の整理は、見本と形・位置が一致した要素だけを移します。行き先が1つに決まらない要素や、縮尺の違うグループへの移動は、移さずに理由を報告します
+- 保護（プロテクト）のあるグループ・レイヤの要素の編集は、ふだんは拒否します。保護を承知して編集するときだけ、`allow_protected=True` を渡します
 - 書込みのグループ・レイヤの切替えは、v700の図面で、Jw_cadの決まりどおりの図面だけできます（保護されたグループ・レイヤや、v600の図面は拒否します）
 - 縮尺の異なるグループへ、文字種の付いた文字・寸法を取り込む操作は、拒否します
 - 新しい入れ子のブロック（ブロックの中のブロック）は作成できません
@@ -167,4 +168,4 @@ JWW形式を扱うオープンソースには、ほかにも次のようなも�
 
 ## English summary
 
-jwwkit is an unofficial Python library for reading and **safely editing existing Jw_cad (.jww) drawings** without altering untouched elements (a no-edit save is byte-identical to the original). It supports registered figures (JWS), blocks, per-group scales, drawings with more than 65,535 elements, Jw_cad v6-format files, old JWW versions (v230/v300/v351/v420, read-only), embedded images (BMP/JPEG/PNG/GIF/TIFF, kept byte-for-byte; adding, deleting and replacing them in v700 drawings), moving the write layer group/layer (v700), tidying layer groups/layers to match a reference architectural drawing, SXF extended line colors/types, Jw_cad random and double-length linetypes (v700), Jw_cad line symbol data (reading, and drawing the forms checked against Jw_cad), Archicad 29 exports re-saved by Jw_cad, importing layer groups from another drawing with two-point alignment, drawing comparison, structured search, and a two-step plan/approve/execute editing workflow designed for AI agents. It is tested on Windows with Python 3.14 and 3.15 and with Jw_cad 10.03.6, and uses ezjww (MIT) for header reading and cross-checking. Not affiliated with the authors of Jw_cad — please do not contact them about this library. Always back up your drawings before editing.
+jwwkit is an unofficial Python library for reading and **safely editing existing Jw_cad (.jww) drawings** without altering untouched elements (a no-edit save is byte-identical to the original). It supports registered figures (JWS), blocks, per-group scales (changed like Jw_cad's fixed paper size or fixed real size), drawings with more than 65,535 elements, Jw_cad v6-format files, old JWW versions (v230/v300/v351/v420, read-only), embedded images (BMP/JPEG/PNG/GIF/TIFF, kept byte-for-byte; adding, deleting and replacing them in v700 drawings), moving the write layer group/layer (v700), group/layer protection marks (editing protected elements is refused unless `allow_protected=True`), tidying layer groups/layers to match a reference architectural drawing, SXF extended line colors/types, Jw_cad random and double-length linetypes (v700), Jw_cad line symbol data (reading, and drawing the forms checked against Jw_cad), Archicad 29 exports re-saved by Jw_cad, importing layer groups from another drawing with two-point alignment, drawing comparison, structured search, and a two-step plan/approve/execute editing workflow designed for AI agents. It is tested on Windows with Python 3.14 and 3.15 and with Jw_cad 10.03.6, and uses ezjww (MIT) for header reading and cross-checking. Not affiliated with the authors of Jw_cad — please do not contact them about this library. Always back up your drawings before editing.
