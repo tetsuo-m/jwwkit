@@ -530,12 +530,8 @@ class DrawLineSymbolTests(unittest.TestCase):
                 (symbol("762 10 5", '25006 06 5 0 15 0 10000 502 -11 "A', '25006 06 5 2 15 2 10000 302 -11 "B',
                         '25006 06 5 4 15 4 10000 302 -11 "C', '25006 06 5 6 15 6 10000 302 -11 "D'),
                  "more than one text row"),                                  # four rows, mixed
-                (symbol("762 10 5", *('25006 06 7.5 %d 20 %d 10000 502 -11 "%s' % (y, y, c)
-                                      for y, c in ((5, "A"), (2, "B"), (-1, "C")))),
-                 "three or more of 左中 only"),                               # three rows of 右中 (no sample)
-                (symbol("762 10 5", *('25006 06 7.5 %d 20 %d 10000 502 -11 "%s' % (y, y, c)
-                                      for y, c in ((5, "A"), (2, "B"), (-1, "C"), (-4, "D")))),
-                 "three or more of 左中 only"),                               # four rows of 右中
+                (symbol("762 10 5", '25006 06 5 0 15 0 10000 502 -11 "A', '25006 06 5 2 15 2 10000 502 -11 "B',
+                        '25006 06 5 4 15 4 10000 302 -11 "C'), "three or more of one of them"),  # 右中 twice, then 左中
                 (symbol("762 10 5", '05 05 0 0 10 0 10000 2 -11 "A', '05 05 0 2 10 2 10000 2 -11 "B'),
                  "more than one text row"),                                  # two 05 05 text rows
                 (symbol("762 10 5", '05 05 0 0 10 10 10000 2 -11 "A'), "drawn left to right"),  # slanting text
@@ -659,8 +655,8 @@ class DrawLineSymbolTests(unittest.TestCase):
                              [repr(want_doc.entities[i]) for i in want.added])
             text = symbol("762 10 5", '05 05 0 0 10 0 10000 2 -11 "A')
             # 760 text: the samples had a positive x scale and the y scale 1 (the base point y 10 here)
-            for at in (q(20, 20), q(20, 5), q(0, 10)):
-                with self.subTest(at=at), self.assertRaisesRegex(ValueError, "760 with a positive x scale"):
+            for at in (q(0, 10), q(20, -10)):  # positive scales only (y 2 drawn in 104-s8d r04)
+                with self.subTest(at=at), self.assertRaisesRegex(ValueError, "760 with positive scales"):
                     draw_line_symbol(doc, self.data["J"]["TEST53"], point=P, texts=["X"], scale_point=at)
                 self.assertIs(doc.entities, before)
             # text with a negative mouse scale was not checked, with 762 or 760
@@ -945,7 +941,7 @@ class DrawLineSymbolTests(unittest.TestCase):
                 (symbol(whole, "1 1 -2 2 2 2", header="2 S"), dict(scale=(1, 0.5)), "scale 1 only"),
                 (symbol(whole, "1 1 0 2 0 90 0 0 -11 e 2", header="2 S"), {}, "count 2"),      # arc
                 (symbol(whole, "1 1 -2 2 2 2", header="2 S"), dict(line_index=5, from_end=True), "horizontal"),
-                (symbol(*cut, "1 1 -2 2 2 2", header="2 S"), {}, "110 10 alone"),
+                (symbol("101 10 3 0 10 0", "1 1 -2 2 2 2", header="2 S"), {}, "110 10 alone"),  # 101 10 alone
                 (symbol(whole, '1 1 0 0 10 0 10000 404 "K', header="2 S"), {}, "count 2"),
                 (symbol(whole, "1 1 -2 -1 1 0 0 0 -1 a1 0.5 1.2 0 0", header="2 S"), {}, "count 2"),
                 (symbol(whole, "0 0 0 0 0 360 0 0 -11 e 2", header="2 S"), {}, "count 2"),
@@ -1001,6 +997,15 @@ class DrawLineSymbolTests(unittest.TestCase):
         ("s8c", "q04", "TESTA2", 5, "mid5", {}),                      # F4: solid a2, turned
         ("s8c", "q05", "TESTA3", None, (200, -60), {}),               # F5: solid a3, instruction count 0
         ("s8c", "q06", "TESTA4", 0, (50, 0), {}),                     # F16: point 30000
+        ("s8d", "r01", "TESTB0", None, (200, -60), {}),               # F12: scale row 700 0.5
+        ("s8d", "r02", "TESTB1", None, (200, -60), {}),               # ... 700 2
+        ("s8d", "r03", "TESTB2", None, (200, -60),                    # F10: 762, three 右中 rows typed
+         dict(scale_point=(192, -48), texts=["A", "B", "C"])),
+        ("s8d", "r04", "TESTB3", None, (200, -60),                    # F11: 760, y scale 2, typed
+         dict(scale_point=(206, -48), texts=["A"])),
+        ("s8d", "r05", "TESTB4", 3, (225, 0), dict(second_line=(4, (250, 25)))),  # F7: 101 10 without 220 02
+        ("s8d", "r06", "TESTB5", 0, (50, 20), {}),                    # count 2: 110 01 and 101 10, 101 01, circle
+        ("s8d", "r07", "TESTB6", 0, (50, 20), {}),                    # count 2: 110 01 alone, 100 00
     ]
 
     def test_stage8_more_samples(self):
@@ -1045,8 +1050,7 @@ class DrawLineSymbolTests(unittest.TestCase):
                 # F7: two pointed lines
                 (symbol(*two, "1 1 -2 -2 2 2", header="2 S"), dict(line_index=4, point=(225, 0)), "second_line"),
                 (symbol(*cut, header="1 S"), dict(on_c, line_index=0, point=(50, 0)), "second_line"),
-                (symbol(two[0], "101 10 2 0 10 0", two[1], header="2 S"), on_c, "with or without both"),
-                (symbol(two[0], two[1], "220 2 0 -10 0 -2", header="2 S"), on_c, "with or without both"),
+                (symbol(two[0], two[1], "220 2 0 -10 0 -2", header="2 S"), on_c, "with 101 10 alone"),
                 (symbol(*two, "1 1 0 0 0 360 0 0 -11 e 1", header="2 S"), on_c, "only lines 110 01"),
                 (symbol(*two, "101 1 0 0 1 0", header="2 S"), on_c, "only lines 110 01"),
                 (symbol("110 01 -10 0 -2 0 1 1", two[1], header="2 S"), on_c, "only lines 110 01"),
@@ -1112,6 +1116,21 @@ class DrawLineSymbolTests(unittest.TestCase):
                 # a3 with a colour value: the sample had none (commander, #165)
                 (symbol("1 1 0 0 200 340 0 0 -11 a3 3 1 0 0 255", header="0 S"), dict(line_index=None),
                  "solids a2 and a3"),
+                # F12: the scale row 700, first in a symbol with the instruction count 0 with lines 00 00 (104-s8d)
+                (symbol("700 2", "0 0 0 0 4 2", header="1 S"), dict(line_index=None), "scale row 700"),
+                (symbol("0 0 0 0 4 2", "700 2", header="0 S"), dict(line_index=None), "scale row 700"),
+                (symbol("700 2", "700 2", "0 0 0 0 4 2", header="0 S"), dict(line_index=None), "scale row 700"),
+                (symbol("700 2", "0 0 0 0 0 360 0 0 -11 e 1", header="0 S"), dict(line_index=None), "scale row 700"),
+                (symbol("700 2", "1 1 0 0 4 2", header="0 S"), dict(line_index=None), "scale row 700"),
+                (symbol("700 2", "0 0 0 0 4 2 1 1", header="0 S"), dict(line_index=None), "scale row 700"),
+                (symbol("700 -1", "0 0 0 0 4 2", header="0 S"), dict(line_index=None), "scale row 700"),
+                (symbol("700 2", "0 0 0 0 4 2", header="0 S"), dict(line_index=None, scale=2), "scale row 700"),
+                (symbol("700 2", header="0 S"), dict(line_index=None), "scale row 700"),
+                # the instruction count 2 without 2xx rows: cuts of the samples, 100 00 with 110 01 alone (104-s8d)
+                (symbol("110 01 -10 0 -3 0", "101 10 3 0 10 0", "100 00 0.5 0.5 4 4", header="2 S"),
+                 dict(line_index=0, point=(50, 20)), "110 01 alone"),
+                (symbol("101 10 3 0 10 0", "1 1 0 0 1 1", header="2 S"), dict(line_index=0, point=(50, 20)),
+                 "110 01 alone"),
                 # F16: points
                 (symbol(*cut, "1 1 0 3 1 0 30000"), dict(on_b), "0 degree line"),
                 (symbol(*cut, "1 1 0 3 2 0 30000"), dict(line_index=0, point=(50, 0)), "only points"),

@@ -72,6 +72,8 @@ dist/
 # The same for 104-s8b (q09 was not made) and 104-s8c.
 !/tests/fixtures/line_symbol/s8b/*.jww
 !/tests/fixtures/line_symbol/s8c/*.jww
+# The same for 104-s8d (r01-r07).
+!/tests/fixtures/line_symbol/s8d/*.jww
 *.[jJ][wW][sS]
 *.[jJ][wW][cC]
 *.[jJ][wW][kK]
