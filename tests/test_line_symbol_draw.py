@@ -1062,6 +1062,8 @@ class DrawLineSymbolTests(unittest.TestCase):
                 (symbol(*two, header="2 S"), dict(on_c, point=(250, 0)), "away from the crossing"),
                 (symbol("110 01 -60 0 -55 0", two[1], header="2 S"), on_c, "does not fit"),
                 (symbol(two[0], "202 20 0 55 0 60", header="2 S"), on_c, "does not fit"),
+                # points near the crossing: the side is taken along the line, not toward the point (commander, #165)
+                (symbol(*two, header="2 S"), dict(on_c, point=(249.9995, 0.001)), "away from the crossing"),
                 # F2: 01 00 arcs stay refused
                 (symbol(*cut, "1 0 0 -4 0 180 0 0 -11 e 1.5"), dict(line_index=0, point=(50, 0)), "pointed arcs"),
                 # F8, F9: text input on a pointed line: 中中, a 0 degree line; 300 302 after it
@@ -1076,10 +1078,17 @@ class DrawLineSymbolTests(unittest.TestCase):
                  dict(line_index=0, point=(50, 0), texts=["A"]), "rows 300 302"),
                 (symbol('20000 0 0 -3 10 -3 10000 401 "AB', "300 302 0 -0.5 0 -0.5 1 1"), dict(line_index=None, texts=["A"]),
                  "rows 300 302"),
+                # 300 302 after a text row that is not horizontal, left to right (commander, #165)
+                (symbol(whole, '21000 0 0 -3 0 5 10000 401 "AB', "300 302 0 -0.5 0 -0.5 1 1"),
+                 dict(line_index=0, point=(50, 0), texts=["A"]), "horizontal, left to right"),
+                (symbol(whole, '20000 0 10 -3 0 -3 10000 401 "AB', "300 302 0 -0.5 0 -0.5 1 1"),
+                 dict(line_index=0, point=(50, 0), texts=["A"]), "horizontal, left to right"),
                 # F13: 110 09
                 (symbol("110 9 -10 0 0 0", "110 9 -10 0 0 0"), dict(line_index=0, point=(50, 0)), "one row 110 09"),
                 (symbol("110 9 -10 0 0 0 1 1"), dict(line_index=0, point=(50, 0)), "one row 110 09"),
                 (symbol("110 9 -10 0 0 0", whole), dict(line_index=0, point=(50, 0)), "110 09 with rows"),
+                (symbol("110 9 -10 0 0 0", "1 1 0 0 1 1"), dict(line_index=0, point=(50, 0), scale=2), "scale 1"),
+                (symbol("110 9 -10 0 0 0"), dict(line_index=0, point=(50, 0)), "only removes the pointed line"),
                 # F14: 101 01 with own values: '0 1' only, on a solid line
                 (symbol("110 01 -10 0 -4 0", "101 1 -4 0 0 0 0 2"), dict(line_index=0, point=(50, 0)), "own values"),
                 (symbol("110 01 -10 0 -4 0", "101 1 -4 0 0 0 3 1"), dict(line_index=0, point=(50, 0)), "own values"),
@@ -1100,6 +1109,9 @@ class DrawLineSymbolTests(unittest.TestCase):
                 (symbol(*cut, "1 1 0 2 0 360 0 0 -1 a2 1.2"), dict(line_index=0, point=(50, 0), scale=2), "scale 1"),
                 (symbol("1 1 0 0 200 340 0 0 -11 a3 3 1 0 0"), dict(line_index=0, point=(50, 0)), "solids a3"),
                 (symbol("1 1 0 0 200 340 0 0 -11 a3 3 0.5 0 0", header="0 S"), dict(line_index=None), "solids a3"),
+                # a3 with a colour value: the sample had none (commander, #165)
+                (symbol("1 1 0 0 200 340 0 0 -11 a3 3 1 0 0 255", header="0 S"), dict(line_index=None),
+                 "solids a2 and a3"),
                 # F16: points
                 (symbol(*cut, "1 1 0 3 1 0 30000"), dict(on_b), "0 degree line"),
                 (symbol(*cut, "1 1 0 3 2 0 30000"), dict(line_index=0, point=(50, 0)), "only points"),
@@ -1116,6 +1128,23 @@ class DrawLineSymbolTests(unittest.TestCase):
             # a2 / a3 without the colour value and points without the kind value are read only when the row ends there
             for row in ("1 1 0 2 0 360 0 0 -1 a2 1.2 note", "1 1 0 0 200 340 0 0 -11 a3 3 1 0", "1 1 0 3 1 0 30000 x"):
                 self.assertEqual([c for c, _ in symbol(*cut, row).reasons], ["unexplained_row"])
+
+    def test_two_lines_keep_the_line_direction(self):
+        # a point up to 0.001 mm off line 1 must not tilt the cut pieces or the turned rows (commander, #165)
+        root = HERE / "s8b"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "JW_OPT4.DAT"
+            path.write_bytes("#G\r\n1\r\n999\r\n2 S\r\n110 01 -10 0 -2 0\r\n101 10 2 0 10 0\r\n202 20 0 2 0 10\r\n"
+                             "220 02 0 -10 0 -2\r\n1 1 -2 0 2 0\r\n999\r\n".encode("cp932"))
+            s = LineSymbolFile.open(path).symbols()[0]
+        for point in ((249, 0.0009), (249.9985, -0.0009), (225, 0)):
+            with self.subTest(point=point):
+                doc = CadDocument.open(root / "b.jww")
+                result = draw_line_symbol(doc, s, point=point, line_index=4, second_line=(5, (250, 25)))
+                ends = [doc.line_points(i, units="paper") for i in result.added]
+                for (a, b), horizontal in zip(ends, (True, True, False, False, True)):
+                    for p in (a, b):
+                        self.assertAlmostEqual(p[1] if horizontal else p[0] - 250, 0, places=9, msg=(point, a, b))
 
     def test_failure_after_the_line_was_removed_restores_the_drawing(self):
         doc = CadDocument.open(HERE / "sk00_moto.jww")

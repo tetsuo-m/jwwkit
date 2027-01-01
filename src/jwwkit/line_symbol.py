@@ -904,17 +904,19 @@ def _draw_two_lines(doc, symbol, point, line_index, second_line, write):
     if not (0 < t < n1 and 0 < s2 < n2):
         _refuse("the two pointed lines must cross between their ends")
 
-    def side(given, a, b):  # the unit vector from the crossing toward the given point, and the end on that side
-        d = math.dist(given, origin)
-        if d <= 0.001:
+    def side(given, a, b, v):
+        # the unit vector along the line (not toward the point itself, which may be up to 0.001 mm off
+        # the line) on the side of the given point, and the end on that side
+        d = (given[0] - origin[0]) * v[0] + (given[1] - origin[1]) * v[1]
+        if abs(d) <= 0.001:
             _refuse("the points must be away from the crossing")
-        u = ((given[0] - origin[0]) / d, (given[1] - origin[1]) / d)
+        u = v if d > 0 else (-v[0], -v[1])
         near, far = (a, b) if (a[0] - origin[0]) * u[0] + (a[1] - origin[1]) * u[1] > 0 else (b, a)
         return u, near, far
 
-    back1, near1, far1 = side(point, a1, b1)
+    back1, near1, far1 = side(point, a1, b1, v1)
     u1 = (-back1[0], -back1[1])  # the x axis: from the point on line 1 toward the crossing
-    u2, near2, far2 = side(second_point, a2, b2)
+    u2, near2, far2 = side(second_point, a2, b2, v2)
     theta = math.atan2(u1[1], u1[0])
     cos, sin = math.cos(theta), math.sin(theta)
 
@@ -1144,7 +1146,7 @@ def _plan(symbol, pointed, angle, scales):
         if kind == "solid" and row.fields[7] in ("a2", "a3"):
             f = row.fields
             begin, end, radius = _floats(f[2:4] + f[8:9])
-            if f[4:6] != ("0", "0") or f[6] not in _SOLID_LAYERS or codes != (1, 1) or (sx, sy) != (1, 1) \
+            if len(f) != {"a2": 9, "a3": 12}[f[7]] or f[4:6] != ("0", "0") or f[6] not in _SOLID_LAYERS or codes != (1, 1) or (sx, sy) != (1, 1) \
                     or row.note or radius <= 0 or symbol.instruction_count == 2:
                 _refuse("only solids a2 and a3 '01 01 ... 0 0 -1 a2 r' without a colour value, at the scale 1, "
                         "were checked (line %d)" % row.line)
@@ -1215,17 +1217,19 @@ def _plan(symbol, pointed, angle, scales):
         if row.kind == "line" and codes == _UNDERLINE:
             # a line from the lower left to the lower right of the text row just before, each moved by
             # the row's offsets, with its own values (104-s8b q08; section 4-4)
-            if not (pointed and plan and plan[-1][0] == "text" and plan[-1][1].code1 in _TEXT_INPUT
+            before = _floats(plan[-1][1].fields[:4]) if plan and plan[-1][0] == "text" else None
+            if not (pointed and before and plan[-1][1].code1 in _TEXT_INPUT
+                    and before[1] == before[3] and before[0] < before[2]
                     and len(row.fields) == 6 and row.fields[4:6] != ("0", "0")):
-                _refuse("rows 300 302 were checked with own values, after a text input or change row of a "
-                        "symbol on a pointed line only (line %d)" % row.line)
+                _refuse("rows 300 302 were checked with own values, after a horizontal, left to right text "
+                        "input or change row of a symbol on a pointed line only (line %d)" % row.line)
             _check_values(row, kind)
             plan.append((kind, row, False))
             continue
         if pointed and row.kind == "line" and codes == (110, 9):
-            if erase or symbol.instruction_count != 1 or len(row.fields) != 4:
-                _refuse("one row 110 09 without own values, in a symbol with the instruction count 1, was "
-                        "checked (line %d)" % row.line)
+            if erase or symbol.instruction_count != 1 or len(row.fields) != 4 or (sx, sy) != (1, 1):
+                _refuse("one row 110 09 without own values, in a symbol with the instruction count 1, at the "
+                        "scale 1, was checked (line %d)" % row.line)
             erase = True
             continue
         if pointed:
@@ -1261,6 +1265,8 @@ def _plan(symbol, pointed, angle, scales):
         _refuse("a symbol with the instruction count 2 was checked with one row 110 10 alone")
     if erase and cuts != [0, 0, 0]:
         _refuse("a row 110 09 with rows with control code 10 was not checked with samples")
+    if erase and not plan:
+        _refuse("the sample with a row 110 09 drew other rows; this symbol only removes the pointed line")
     if pointed and not erase and cuts not in ([1, 1, 0], [1, 0, 0], [0, 0, 1]):
         # left only: the right part of the line is not drawn again (sk44)
         _refuse("a symbol on a pointed line needs, as in the samples, one row with control code (1) 10 "
