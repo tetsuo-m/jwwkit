@@ -1,10 +1,12 @@
 """#163: iter_geometry and ReadView.entity_reader give the same results as entity_geometry and
 ReadView.entity, reuse one unpacking, and keep every result detached."""
+import dataclasses
 import json
 import unittest
 from pathlib import Path
 
 from jwwkit import CadDocument
+from jwwkit.line_document import Line
 from jwwkit.geometry_view import entity_geometry, iter_geometry
 from jwwkit.read_view import create_read_view, _definition_map, _follow, _integer, _item, _path, _unpack
 
@@ -41,7 +43,6 @@ def child_paths(view):
                 found.append((index, path + ["definition", j]))
                 walk(index, path + ["definition", j], child, definitions, depth + 1)
 
-    import json
     definitions = {d["number"]: d for d in (json.loads(x) for x in view._definitions)}
     for i, blob in enumerate(view._records):
         walk(i, [], json.loads(blob), definitions, 0)
@@ -70,6 +71,12 @@ def views():
     doc.add_line((0, 0), (10, 5))
     doc.move_entity(0, (1, 2))
     yield "edited", create_read_view(doc)
+    doc = CadDocument.open(FILES[0])  # a new block placement (child paths with no persisted value), and a new definition
+    blocks = [i for i, e in enumerate(doc.entities) if e.entity_type.upper() == "BLOCK"]
+    doc.copy_entities(blocks[:1], (5, 5))
+    definition = doc.add_block_definition("t163", [Line((0, 0), (2, 1))])
+    doc.place_block(definition.number, (3, 3))
+    yield "new blocks", create_read_view(doc)
 
 
 class IterGeometryTests(unittest.TestCase):
@@ -84,6 +91,21 @@ class IterGeometryTests(unittest.TestCase):
                     picked = list(range(view.entity_count))[::-3]
                     self.assertEqual(list(iter_geometry(view, picked, **options)), [expected[i] for i in picked])
                     self.assertEqual(list(iter_geometry(view, [], **options)), [])
+                    self.assertEqual(list(iter_geometry(view, tuple(picked), **options)), [expected[i] for i in picked])
+                    self.assertEqual(list(iter_geometry(view, range(1, view.entity_count, 2), **options)),
+                                     expected[1::2])
+                    self.assertEqual(list(iter_geometry(view, [0, 0], **options)), [expected[0], expected[0]])
+
+    def test_limits_are_per_root(self):
+        # a reused context must not carry counts from one root to the next
+        for name, view in views():
+            for limits in (dict(max_segments=3), dict(max_children=2), dict(max_depth=1)):
+                with self.subTest(file=name, limits=limits):
+                    expected = [entity_geometry(view, i, limits=limits) for i in range(view.entity_count)]
+                    self.assertEqual(list(iter_geometry(view, limits=limits)), expected)
+                    if name == "v0.jww" and "max_segments" in limits:
+                        kinds = {e["kind"] for e in expected}
+                        self.assertGreater(len(kinds), 1, kinds)  # some roots hit the limit, some do not
 
     def test_undetermined_results_count_one_each(self):
         doc = CadDocument.open(FILES[0])
@@ -121,6 +143,10 @@ class EntityReaderTests(unittest.TestCase):
             paths = child_paths(view)
             if name == "v0.jww":
                 self.assertTrue(any(path.count("definition") >= 2 for _, path in paths))  # nested block children
+            if name == "s5-w0.jww":
+                self.assertTrue(any(path[-1] in ("line", "text") for _, path in paths))  # dimension parts
+            if name == "new blocks":
+                self.assertTrue(any(view._persisted[i] is None for i, _ in paths))  # children of new roots
             reader = view.entity_reader()
             with self.subTest(file=name):
                 for i in range(view.entity_count):
@@ -145,6 +171,19 @@ class EntityReaderTests(unittest.TestCase):
                     spoil(item)
                 for (i, path), want in zip(paths, expected):
                     self.assertEqual(reader.entity(i, child_path=path), want)
+
+    def test_broken_origin_definitions_give_no_persisted_value(self):
+        # before #163, entity() caught a failure to map the origin definitions and gave no persisted value
+        view = create_read_view(CadDocument.open(FILES[0]))
+        broken = dataclasses.replace(view, _origin_definitions=view._origin_definitions + view._origin_definitions[:1])
+        paths = [(i, p) for i, p in child_paths(broken) if broken._persisted[i] is not None]
+        self.assertTrue(paths)
+        reader = broken.entity_reader()
+        for i, path in paths[:20]:
+            want = old_entity(broken, i, child_path=path)
+            self.assertIsNone(want["storage"]["persisted_record"])
+            self.assertEqual(reader.entity(i, child_path=path), want)
+            self.assertEqual(broken.entity(i, child_path=path), want)
 
     def test_errors_are_the_same(self):
         view = create_read_view(CadDocument.open(FILES[0]))

@@ -139,9 +139,12 @@ class _EntityReader:
         else:
             record, trace = root, []
         if path and persisted is not None:
-            if self._origin_definitions is None:
-                self._origin_definitions = _definition_map(_unpack(x) for x in view._origin_definitions)
-            try: persisted, _ = _follow(persisted, path, self._origin_definitions); persisted = copy.deepcopy(persisted)
+            try:
+                if self._origin_definitions is None:
+                    try: self._origin_definitions = _definition_map(_unpack(x) for x in view._origin_definitions)
+                    except ValueError as error: self._origin_definitions = error  # remembered: entity() gave no persisted value
+                if isinstance(self._origin_definitions, ValueError): raise self._origin_definitions
+                persisted, _ = _follow(persisted, path, self._origin_definitions); persisted = copy.deepcopy(persisted)
             except ValueError: persisted = None
         if self._header is None:
             self._header = _unpack(view._header)
