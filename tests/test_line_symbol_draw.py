@@ -627,6 +627,17 @@ class DrawLineSymbolTests(unittest.TestCase):
                 self.assertEqual(e.attributes["pen_style"], 4)
                 self.assertAlmostEqual(e.geometry["start_x"], q(22.5, y)[0], 4)
                 self.assertAlmostEqual(e.geometry["start_y"], q(22.5, y)[1] - 1.25, 4)
+            # the same with 右中 (104-s8d r03: three 右中 rows); each row's right side at Q + its offset
+            s = symbol("762 10 5", *('25006 06 7.5 %d 20 %d 10000 502 -11 "%s' % (y, y, c)
+                                     for y, c in ((5, "A"), (2, "B"), (-1, "C"), (-4, "D"))))
+            drawn_doc = CadDocument.open(HERE / "sk60_moto.jww")
+            drawn = draw_line_symbol(drawn_doc, s, point=P, texts=["XY", "UV", "ST", "PQ"], scale_point=q(20, 10))
+            got = [drawn_doc.entities[i] for i in drawn.added]
+            self.assertEqual([e.geometry["content"] for e in got], ["XY", "UV", "ST", "PQ"])
+            for e, y in zip(got, (10, 7, 4, 1)):
+                self.assertEqual(e.attributes["pen_style"], 6)
+                self.assertAlmostEqual(e.geometry["end_x"], q(17.5, y)[0], 4)
+                self.assertAlmostEqual(e.geometry["start_y"], q(17.5, y)[1] - 1.25, 4)
             # 左中 with the scale 1 (sk92, the scale point P + (-10, 5): 762 takes the y scale for x too),
             # compared with computed values: the line to P + (10, 5), the left side of the text at P + (12.5, 5)
             drawn_doc = CadDocument.open(HERE / "sk60_moto.jww")
@@ -654,10 +665,18 @@ class DrawLineSymbolTests(unittest.TestCase):
             self.assertEqual([repr(got_doc.entities[i]) for i in got.added],
                              [repr(want_doc.entities[i]) for i in want.added])
             text = symbol("762 10 5", '05 05 0 0 10 0 10000 2 -11 "A')
-            # 760 text: the samples had a positive x scale and the y scale 1 (the base point y 10 here)
-            for at in (q(0, 10), q(20, -10)):  # positive scales only (y 2 drawn in 104-s8d r04)
+            # 760 text: positive scales only; a y scale other than 1 was checked with one 左中 row on the
+            # base point's y only (104-s8d r04)
+            for at in (q(0, 10), q(20, -10)):
                 with self.subTest(at=at), self.assertRaisesRegex(ValueError, "760 with positive scales"):
                     draw_line_symbol(doc, self.data["J"]["TEST53"], point=P, texts=["X"], scale_point=at)
+                self.assertIs(doc.entities, before)
+            off_base = symbol("760 10 10", line, '25006 06 10.5 12 20 12 10000 302 -11 "A')
+            right = symbol("760 10 10", line, '25006 06 10.5 10 20 10 10000 502 -11 "A')
+            for s, at in ((off_base, q(20, 20)), (off_base, q(20, 5)), (right, q(20, 20))):
+                with self.subTest(rows=[r.raw for r in s.rows], at=at), \
+                        self.assertRaisesRegex(ValueError, "y scale other than 1 was checked"):
+                    draw_line_symbol(doc, s, point=P, texts=["X"], scale_point=at)
                 self.assertIs(doc.entities, before)
             # text with a negative mouse scale was not checked, with 762 or 760
             for s, at in ((text, q(0, -5)), (symbol("760 10 10", line, '25006 06 10.5 10 20 10 10000 302 -11 "A'),
@@ -1133,6 +1152,8 @@ class DrawLineSymbolTests(unittest.TestCase):
                  dict(line_index=0, point=(50, 20)), "rows 100 00 in a symbol with the instruction count 2"),
                 (symbol("110 01 -10 0 -2 0", "100 00 0.5 0.5 4 4", header="2 S"),
                  dict(line_index=0, point=(50, 20), from_end=True), "were not checked with from_end"),
+                (symbol("110 01 -10 0 -2 0", "100 00 0.5 0.5 4 4", header="2 S"),
+                 dict(line_index=2, point=(30, -60)), "horizontal line drawn left to right only"),
                 (symbol("101 10 3 0 10 0", "1 1 0 0 1 1", header="2 S"), dict(line_index=0, point=(50, 20)),
                  "checked with one row 110 10 alone, 110 01 and"),
                 # F16: points
@@ -1151,6 +1172,9 @@ class DrawLineSymbolTests(unittest.TestCase):
             # a2 / a3 without the colour value and points without the kind value are read only when the row ends there
             for row in ("1 1 0 2 0 360 0 0 -1 a2 1.2 note", "1 1 0 0 200 340 0 0 -11 a3 3 1 0", "1 1 0 3 1 0 30000 x"):
                 self.assertEqual([c for c, _ in symbol(*cut, row).reasons], ["unexplained_row"])
+            # a scale row takes exactly one value
+            for row in ("700 2 3", "700"):
+                self.assertEqual([c for c, _ in symbol(row, "0 0 0 0 4 2", header="0 S").reasons], ["unexplained_row"])
 
     def test_two_lines_keep_the_line_direction(self):
         # a point up to 0.001 mm off line 1 must not tilt the cut pieces or the turned rows (commander, #165)
