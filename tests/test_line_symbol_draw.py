@@ -1128,9 +1128,11 @@ class DrawLineSymbolTests(unittest.TestCase):
                 (symbol("700 2", header="0 S"), dict(line_index=None), "scale row 700"),
                 # the instruction count 2 without 2xx rows: cuts of the samples, 100 00 with 110 01 alone (104-s8d)
                 (symbol("110 01 -10 0 -3 0", "101 10 3 0 10 0", "100 00 0.5 0.5 4 4", header="2 S"),
-                 dict(line_index=0, point=(50, 20)), "110 01 alone"),
+                 dict(line_index=0, point=(50, 20)), "rows 100 00 in a symbol with the instruction count 2"),
+                (symbol("110 10 -10 0 10 0", "100 00 0.5 0.5 4 4", header="2 S"),
+                 dict(line_index=0, point=(50, 20)), "rows 100 00 in a symbol with the instruction count 2"),
                 (symbol("101 10 3 0 10 0", "1 1 0 0 1 1", header="2 S"), dict(line_index=0, point=(50, 20)),
-                 "110 01 alone"),
+                 "checked with one row 110 10 alone, 110 01 and"),
                 # F16: points
                 (symbol(*cut, "1 1 0 3 1 0 30000"), dict(on_b), "0 degree line"),
                 (symbol(*cut, "1 1 0 3 2 0 30000"), dict(line_index=0, point=(50, 0)), "only points"),

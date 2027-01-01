@@ -646,7 +646,7 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
         # lines 00 00 after it by s (0.5 and 2), as the scale s of the control bar would
         factor = float(scale_rows[0].fields[0])
         if len(scale_rows) != 1 or symbol.rows[0] is not scale_rows[0] or symbol.instruction_count != 0 \
-                or (sx, sy) != (1, 1) or not 0 < factor or scale_rows[0].note or not symbol.rows[1:] \
+                or (sx, sy) != (1, 1) or not (0 < factor and math.isfinite(factor)) or scale_rows[0].note or not symbol.rows[1:] \
                 or any(row.kind != "line" or (row.code1, row.code2) != (0, 0) or len(row.fields) != 4
                        for row in symbol.rows[1:]):
             _refuse("a scale row 700 was checked as the first row of a symbol with the instruction count 0 with "
