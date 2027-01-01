@@ -530,12 +530,8 @@ class DrawLineSymbolTests(unittest.TestCase):
                 (symbol("762 10 5", '25006 06 5 0 15 0 10000 502 -11 "A', '25006 06 5 2 15 2 10000 302 -11 "B',
                         '25006 06 5 4 15 4 10000 302 -11 "C', '25006 06 5 6 15 6 10000 302 -11 "D'),
                  "more than one text row"),                                  # four rows, mixed
-                (symbol("762 10 5", *('25006 06 7.5 %d 20 %d 10000 502 -11 "%s' % (y, y, c)
-                                      for y, c in ((5, "A"), (2, "B"), (-1, "C")))),
-                 "three or more of 左中 only"),                               # three rows of 右中 (no sample)
-                (symbol("762 10 5", *('25006 06 7.5 %d 20 %d 10000 502 -11 "%s' % (y, y, c)
-                                      for y, c in ((5, "A"), (2, "B"), (-1, "C"), (-4, "D")))),
-                 "three or more of 左中 only"),                               # four rows of 右中
+                (symbol("762 10 5", '25006 06 5 0 15 0 10000 502 -11 "A', '25006 06 5 2 15 2 10000 502 -11 "B',
+                        '25006 06 5 4 15 4 10000 302 -11 "C'), "three or more of one of them"),  # 右中 twice, then 左中
                 (symbol("762 10 5", '05 05 0 0 10 0 10000 2 -11 "A', '05 05 0 2 10 2 10000 2 -11 "B'),
                  "more than one text row"),                                  # two 05 05 text rows
                 (symbol("762 10 5", '05 05 0 0 10 10 10000 2 -11 "A'), "drawn left to right"),  # slanting text
@@ -631,6 +627,17 @@ class DrawLineSymbolTests(unittest.TestCase):
                 self.assertEqual(e.attributes["pen_style"], 4)
                 self.assertAlmostEqual(e.geometry["start_x"], q(22.5, y)[0], 4)
                 self.assertAlmostEqual(e.geometry["start_y"], q(22.5, y)[1] - 1.25, 4)
+            # the same with 右中 (104-s8d r03: three 右中 rows); each row's right side at Q + its offset
+            s = symbol("762 10 5", *('25006 06 7.5 %d 20 %d 10000 502 -11 "%s' % (y, y, c)
+                                     for y, c in ((5, "A"), (2, "B"), (-1, "C"), (-4, "D"))))
+            drawn_doc = CadDocument.open(HERE / "sk60_moto.jww")
+            drawn = draw_line_symbol(drawn_doc, s, point=P, texts=["XY", "UV", "ST", "PQ"], scale_point=q(20, 10))
+            got = [drawn_doc.entities[i] for i in drawn.added]
+            self.assertEqual([e.geometry["content"] for e in got], ["XY", "UV", "ST", "PQ"])
+            for e, y in zip(got, (10, 7, 4, 1)):
+                self.assertEqual(e.attributes["pen_style"], 6)
+                self.assertAlmostEqual(e.geometry["end_x"], q(17.5, y)[0], 4)
+                self.assertAlmostEqual(e.geometry["start_y"], q(17.5, y)[1] - 1.25, 4)
             # 左中 with the scale 1 (sk92, the scale point P + (-10, 5): 762 takes the y scale for x too),
             # compared with computed values: the line to P + (10, 5), the left side of the text at P + (12.5, 5)
             drawn_doc = CadDocument.open(HERE / "sk60_moto.jww")
@@ -658,10 +665,19 @@ class DrawLineSymbolTests(unittest.TestCase):
             self.assertEqual([repr(got_doc.entities[i]) for i in got.added],
                              [repr(want_doc.entities[i]) for i in want.added])
             text = symbol("762 10 5", '05 05 0 0 10 0 10000 2 -11 "A')
-            # 760 text: the samples had a positive x scale and the y scale 1 (the base point y 10 here)
-            for at in (q(20, 20), q(20, 5), q(0, 10)):
-                with self.subTest(at=at), self.assertRaisesRegex(ValueError, "760 with a positive x scale"):
+            # 760 text: positive scales only; a y scale other than 1 was checked with one 左中 row on the
+            # base point's y only (104-s8d r04)
+            for at in (q(0, 10), q(20, -10)):
+                with self.subTest(at=at), self.assertRaisesRegex(ValueError, "760 with positive scales"):
                     draw_line_symbol(doc, self.data["J"]["TEST53"], point=P, texts=["X"], scale_point=at)
+                self.assertIs(doc.entities, before)
+            off_base = symbol("760 10 10", line, '25006 06 10.5 12 20 12 10000 302 -11 "A')
+            right = symbol("760 10 10", line, '25006 06 10.5 10 20 10 10000 502 -11 "A')
+            below = symbol("760 3 6", '25006 06 5.5 3 20 3 10000 302 -11 "A')  # the commander's case, offset -3
+            for s, at in ((off_base, q(20, 20)), (off_base, q(20, 5)), (right, q(20, 20)), (below, q(6, 12))):
+                with self.subTest(rows=[r.raw for r in s.rows], at=at), \
+                        self.assertRaisesRegex(ValueError, "y scale other than 1 was checked"):
+                    draw_line_symbol(doc, s, point=P, texts=["X"], scale_point=at)
                 self.assertIs(doc.entities, before)
             # text with a negative mouse scale was not checked, with 762 or 760
             for s, at in ((text, q(0, -5)), (symbol("760 10 10", line, '25006 06 10.5 10 20 10 10000 302 -11 "A'),
@@ -945,7 +961,7 @@ class DrawLineSymbolTests(unittest.TestCase):
                 (symbol(whole, "1 1 -2 2 2 2", header="2 S"), dict(scale=(1, 0.5)), "scale 1 only"),
                 (symbol(whole, "1 1 0 2 0 90 0 0 -11 e 2", header="2 S"), {}, "count 2"),      # arc
                 (symbol(whole, "1 1 -2 2 2 2", header="2 S"), dict(line_index=5, from_end=True), "horizontal"),
-                (symbol(*cut, "1 1 -2 2 2 2", header="2 S"), {}, "110 10 alone"),
+                (symbol("101 10 3 0 10 0", "1 1 -2 2 2 2", header="2 S"), {}, "110 10 alone"),  # 101 10 alone
                 (symbol(whole, '1 1 0 0 10 0 10000 404 "K', header="2 S"), {}, "count 2"),
                 (symbol(whole, "1 1 -2 -1 1 0 0 0 -1 a1 0.5 1.2 0 0", header="2 S"), {}, "count 2"),
                 (symbol(whole, "0 0 0 0 0 360 0 0 -11 e 2", header="2 S"), {}, "count 2"),
@@ -1001,6 +1017,15 @@ class DrawLineSymbolTests(unittest.TestCase):
         ("s8c", "q04", "TESTA2", 5, "mid5", {}),                      # F4: solid a2, turned
         ("s8c", "q05", "TESTA3", None, (200, -60), {}),               # F5: solid a3, instruction count 0
         ("s8c", "q06", "TESTA4", 0, (50, 0), {}),                     # F16: point 30000
+        ("s8d", "r01", "TESTB0", None, (200, -60), {}),               # F12: scale row 700 0.5
+        ("s8d", "r02", "TESTB1", None, (200, -60), {}),               # ... 700 2
+        ("s8d", "r03", "TESTB2", None, (200, -60),                    # F10: 762, three 右中 rows typed
+         dict(scale_point=(192, -48), texts=["A", "B", "C"])),
+        ("s8d", "r04", "TESTB3", None, (200, -60),                    # F11: 760, y scale 2, typed
+         dict(scale_point=(206, -48), texts=["A"])),
+        ("s8d", "r05", "TESTB4", 3, (225, 0), dict(second_line=(4, (250, 25)))),  # F7: 101 10 without 220 02
+        ("s8d", "r06", "TESTB5", 0, (50, 20), {}),                    # count 2: 110 01 and 101 10, 101 01, circle
+        ("s8d", "r07", "TESTB6", 0, (50, 20), {}),                    # count 2: 110 01 alone, 100 00
     ]
 
     def test_stage8_more_samples(self):
@@ -1045,8 +1070,7 @@ class DrawLineSymbolTests(unittest.TestCase):
                 # F7: two pointed lines
                 (symbol(*two, "1 1 -2 -2 2 2", header="2 S"), dict(line_index=4, point=(225, 0)), "second_line"),
                 (symbol(*cut, header="1 S"), dict(on_c, line_index=0, point=(50, 0)), "second_line"),
-                (symbol(two[0], "101 10 2 0 10 0", two[1], header="2 S"), on_c, "with or without both"),
-                (symbol(two[0], two[1], "220 2 0 -10 0 -2", header="2 S"), on_c, "with or without both"),
+                (symbol(two[0], two[1], "220 2 0 -10 0 -2", header="2 S"), on_c, "with 101 10 alone"),
                 (symbol(*two, "1 1 0 0 0 360 0 0 -11 e 1", header="2 S"), on_c, "only lines 110 01"),
                 (symbol(*two, "101 1 0 0 1 0", header="2 S"), on_c, "only lines 110 01"),
                 (symbol("110 01 -10 0 -2 0 1 1", two[1], header="2 S"), on_c, "only lines 110 01"),
@@ -1112,6 +1136,25 @@ class DrawLineSymbolTests(unittest.TestCase):
                 # a3 with a colour value: the sample had none (commander, #165)
                 (symbol("1 1 0 0 200 340 0 0 -11 a3 3 1 0 0 255", header="0 S"), dict(line_index=None),
                  "solids a2 and a3"),
+                # F12: the scale row 700, first in a symbol with the instruction count 0 with lines 00 00 (104-s8d)
+                (symbol("700 2", "0 0 0 0 4 2", header="1 S"), dict(line_index=None), "scale row 700"),
+                (symbol("0 0 0 0 4 2", "700 2", header="0 S"), dict(line_index=None), "scale row 700"),
+                (symbol("700 2", "700 2", "0 0 0 0 4 2", header="0 S"), dict(line_index=None), "scale row 700"),
+                (symbol("700 2", "0 0 0 0 0 360 0 0 -11 e 1", header="0 S"), dict(line_index=None), "scale row 700"),
+                (symbol("700 2", "1 1 0 0 4 2", header="0 S"), dict(line_index=None), "scale row 700"),
+                (symbol("700 2", "0 0 0 0 4 2 1 1", header="0 S"), dict(line_index=None), "scale row 700"),
+                (symbol("700 -1", "0 0 0 0 4 2", header="0 S"), dict(line_index=None), "scale row 700"),
+                (symbol("700 2", "0 0 0 0 4 2", header="0 S"), dict(line_index=None, scale=2), "scale row 700"),
+                (symbol("700 2", header="0 S"), dict(line_index=None), "scale row 700"),
+                # the instruction count 2 without 2xx rows: cuts of the samples, 100 00 with 110 01 alone (104-s8d)
+                (symbol("110 01 -10 0 -3 0", "101 10 3 0 10 0", "100 00 0.5 0.5 4 4", header="2 S"),
+                 dict(line_index=0, point=(50, 20)), "rows 100 00 in a symbol with the instruction count 2"),
+                (symbol("110 10 -10 0 10 0", "100 00 0.5 0.5 4 4", header="2 S"),
+                 dict(line_index=0, point=(50, 20)), "rows 100 00 in a symbol with the instruction count 2"),
+                (symbol("110 01 -10 0 -2 0", "100 00 0.5 0.5 4 4", header="2 S"),
+                 dict(line_index=0, point=(50, 20), from_end=True), "were not checked with from_end"),
+                (symbol("101 10 3 0 10 0", "1 1 0 0 1 1", header="2 S"), dict(line_index=0, point=(50, 20)),
+                 "checked with one row 110 10 alone, 110 01 and"),
                 # F16: points
                 (symbol(*cut, "1 1 0 3 1 0 30000"), dict(on_b), "0 degree line"),
                 (symbol(*cut, "1 1 0 3 2 0 30000"), dict(line_index=0, point=(50, 0)), "only points"),
@@ -1128,6 +1171,9 @@ class DrawLineSymbolTests(unittest.TestCase):
             # a2 / a3 without the colour value and points without the kind value are read only when the row ends there
             for row in ("1 1 0 2 0 360 0 0 -1 a2 1.2 note", "1 1 0 0 200 340 0 0 -11 a3 3 1 0", "1 1 0 3 1 0 30000 x"):
                 self.assertEqual([c for c, _ in symbol(*cut, row).reasons], ["unexplained_row"])
+            # a scale row takes exactly one value
+            for row in ("700 2 3", "700"):
+                self.assertEqual([c for c, _ in symbol(row, "0 0 0 0 4 2", header="0 S").reasons], ["unexplained_row"])
 
     def test_two_lines_keep_the_line_direction(self):
         # a point up to 0.001 mm off line 1 must not tilt the cut pieces or the turned rows (commander, #165)
@@ -1145,6 +1191,25 @@ class DrawLineSymbolTests(unittest.TestCase):
                 for (a, b), horizontal in zip(ends, (True, True, False, False, True)):
                     for p in (a, b):
                         self.assertAlmostEqual(p[1] if horizontal else p[0] - 250, 0, places=9, msg=(point, a, b))
+
+    def test_count2_cut_left_only_from_end(self):
+        # 110 01 alone in a symbol with the instruction count 2, put from the end: the symbol turns with
+        # the reversed line, so the piece on the end's side is kept (as 110 10 from the end, 104-s8a q12)
+        root = HERE / "s8d"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "JW_OPT4.DAT"
+            path.write_bytes("#G\r\n1\r\n999\r\n2 S\r\n110 01 -10 0 -2 0\r\n1 1 0 1 0 3\r\n999\r\n".encode("cp932"))
+            s = LineSymbolFile.open(path).symbols()[0]
+        for from_end, want in ((False, [((0, 0), (48, 0)), ((50, 1), (50, 3))]),
+                               (True, [((100, 0), (52, 0)), ((50, -1), (50, -3))])):
+            with self.subTest(from_end=from_end):
+                doc = CadDocument.open(root / "b.jww")
+                result = draw_line_symbol(doc, s, point=(50, 20), line_index=0, from_end=from_end)
+                got = [doc.line_points(i, units="paper") for i in result.added]
+                self.assertEqual(len(got), len(want))
+                for (a, b), (c, d) in zip(got, want):
+                    for u, v in zip((*a, *b), (*c, *d)):
+                        self.assertAlmostEqual(u, v, places=9)
 
     def test_failure_after_the_line_was_removed_restores_the_drawing(self):
         doc = CadDocument.open(HERE / "sk00_moto.jww")

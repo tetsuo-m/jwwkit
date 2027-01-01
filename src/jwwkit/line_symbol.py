@@ -7,7 +7,7 @@ Reading never writes anything.  draw_line_symbol draws one symbol into an
 open drawing, only in the forms the owner's samples drawn in Jw_cad confirmed
 (Issue #98 stage 3b); it never changes the data file.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 import math
 import numbers
@@ -640,6 +640,20 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
         raise ValueError("point and angle must be finite, and scale one number or two "
                          "(horizontal, vertical), not 0")
     sx, sy = scales
+    scale_rows = [row for row in symbol.rows if row.kind == "scale"]
+    if scale_rows and symbol.readable:
+        # 104-s8d r01, r02: a first row 700 s in a symbol with the instruction count 0 scales the
+        # lines 00 00 after it by s (0.5 and 2), as the scale s of the control bar would
+        factor = float(scale_rows[0].fields[0])
+        if len(scale_rows) != 1 or symbol.rows[0] is not scale_rows[0] or symbol.instruction_count != 0 \
+                or (sx, sy) != (1, 1) or not (0 < factor and math.isfinite(factor)) or scale_rows[0].note or not symbol.rows[1:] \
+                or any(row.kind != "line" or (row.code1, row.code2) != (0, 0) or len(row.fields) != 4
+                       for row in symbol.rows[1:]):
+            _refuse("a scale row 700 was checked as the first row of a symbol with the instruction count 0 with "
+                    "lines 00 00 only, at the scale 1 (line %d)" % scale_rows[0].line)
+        symbol = replace(symbol, rows=symbol.rows[1:])
+        sx = sy = factor
+        scales = (sx, sy)
     mirrored = sx < 0 or sy < 0
     if mirrored and sorted(scales) != [-1, 1]:
         _refuse("only the negative scales (-1, 1) and (1, -1) were checked with samples")
@@ -684,6 +698,11 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
         # sk49, sk50: one left click; the symbol was put at the clicked point, not turned
         _refuse("a symbol with the instruction count 0 is placed at point only, with angle 0")
     plan, next_symbol, whole, command, mouse = _plan(symbol, line_index is not None, angle, (sx, sy))
+    if symbol.instruction_count == 2 and from_end and any(
+            kind == "line" and (row.code1, row.code2) == (100, 0) for kind, row, _ in plan):
+        # 104-s8d r07 placed 100 00 rows along a line drawn left to right only; whether they turn when
+        # the symbol is put from the end was not checked
+        _refuse("rows 100 00 in a symbol with the instruction count 2 were not checked with from_end")
     if symbol.instruction_count == 2 and next_symbol is not None:
         _refuse("a next-symbol row in a symbol with the instruction count 2 was not checked")
     if line_index is not None and next_symbol is not None and any(kind == "arc" for kind, _, _ in plan):
@@ -865,9 +884,11 @@ def _draw_two_lines(doc, symbol, point, line_index, second_line, write):
             if codes in rows:
                 _refuse("more than one row %03d %02d (line %d)" % (codes + (row.line,)))
             rows[codes] = row
-    if (110, 1) not in rows or (202, 20) not in rows or ((101, 10) in rows) != ((220, 2) in rows):
-        _refuse("a symbol on two pointed lines was checked with 110 01 and 202 20, with or without both 101 10 "
-                "and 220 02")
+    if (110, 1) not in rows or (202, 20) not in rows or ((220, 2) in rows and (101, 10) not in rows):
+        # both 101 10 and 220 02 (q03-q05), neither (q06), or 101 10 alone (104-s8d r05: line 1 is
+        # drawn again on both sides, line 2 on the given side only)
+        _refuse("a symbol on two pointed lines was checked with 110 01 and 202 20, with both 101 10 and 220 02, "
+                "with 101 10 alone, or with neither")
     if not (isinstance(second_line, (tuple, list)) and len(second_line) == 2):
         raise ValueError("second_line must be (index, point)")
     second_index, second_point = second_line
@@ -1016,12 +1037,20 @@ def _mouse_scales(mouse, point, scale_point, plan):
     text = any(kind == "text" for kind, _, _ in plan)
     if code == 760 and text and math.isclose(sy, 1.0, rel_tol=1e-9):
         sy = 1.0  # 760 text: a y scale off 1 by the last digits of the coordinates is 1
+    if code == 760 and text and sy != 1.0:
+        # 104-s8d r04 (y scale 2): one text input row 25006 06 of 左中 on the base point's y; a row
+        # off that y would show whether its y offset is scaled, which was not checked
+        rows = [r for kind, r, _ in plan if kind == "text"]
+        if len(rows) != 1 or rows[0].code1 != _MOUSE_TEXT_INPUT or int(rows[0].fields[5]) // 100 != _LEFT_MIDDLE \
+                or float(rows[0].fields[1]) != by:
+            _refuse("text of 760 with a y scale other than 1 was checked with one text input row 25006 06 of 左中 "
+                    "on the base point's y only")
     if text and (
-            sx < 0 or sy < 0 if code == 762 else sx <= 0 or sy != 1):
+            sx < 0 or sy < 0 if code == 762 else sx <= 0 or sy <= 0):
         # 762 with a scale of 0 or more (sk65, sk69, sk73, sk75, sk77, sk78, sk89-sk92); 760 with
-        # a positive x scale and the y scale 1 (sk79, sk87, sk88, sk93: x 2, y 1)
+        # positive scales (sk79, sk87, sk88, sk93: x 2, y 1; 104-s8d r04: x 2, y 2)
         _refuse("text in a symbol whose scale the mouse gives was checked with 762 and scales of 0 or more, "
-                "or 760 with a positive x scale and the y scale 1, only")
+                "or 760 with positive scales, only")
     return code, bx, by, sx, sy
 
 
@@ -1101,14 +1130,14 @@ def _plan(symbol, pointed, angle, scales):
             if row.kind == "text" and earlier and not (
                     all(_side_input(r) for r in (*earlier, row))
                     and (not earlier[1:]
-                         or all(int(r.fields[5]) // 100 == _LEFT_MIDDLE for r in (*earlier, row)))):
+                         or len({int(r.fields[5]) // 100 for r in (*earlier, row)}) == 1)):
                 # Text input rows 25006 06 of 左中 or 右中, asked for in row order: two in any pairing
-                # (sk78 左中 then 右中, sk90 右中 twice), three or more of 左中 (sk91, three 左中).
-                # Four rows or more are drawn as a combination of those checked rows.  Rows without a
-                # reference point, three rows or more of 右中, and three rows or more that mix 左中 and
-                # 右中 were not checked.
+                # (sk78 左中 then 右中, sk90 右中 twice), three or more of one of them (sk91, three 左中;
+                # 104-s8d r03, three 右中).  Four rows or more are drawn as a combination of those checked
+                # rows.  Rows without a reference point and three rows or more that mix 左中 and 右中 were
+                # not checked.
                 _refuse("more than one text row was checked in a symbol whose scale the mouse gives with "
-                        "text input rows 25006 06 of 左中 or 右中 only, three or more of 左中 only "
+                        "text input rows 25006 06 of 左中 or 右中 only, three or more of one of them only "
                         "(line %d)" % row.line)
             if row.kind == "text" and not (float(row.fields[1]) == float(row.fields[3])
                                            and float(row.fields[0]) < float(row.fields[2])):
@@ -1129,7 +1158,7 @@ def _plan(symbol, pointed, angle, scales):
         if symbol.instruction_count == 2 and (sx, sy) != (1, 1):
             _refuse("a symbol with the instruction count 2 was checked at the scale 1 only (line %d)" % row.line)
         if symbol.instruction_count == 2 and not (
-                (kind == "line" and codes != (100, 0)) or (kind == "circle" and codes in ((1, 1), (101, 1))
+                kind == "line" or (kind == "circle" and codes in ((1, 1), (101, 1))
                                                           and float(row.fields[2]) == 0
                                                           and float(row.fields[3]) == 360)):
             # 104-s8a q08-q12 drew lines; circles 01 01 turn with the line as in a symbol of the count 1
@@ -1261,8 +1290,14 @@ def _plan(symbol, pointed, angle, scales):
             else:
                 cuts[0 if row.code1 % 100 == 10 else 1] += 1
         plan.append((kind, row, row.code1 // 100 == 1))
-    if symbol.instruction_count == 2 and cuts != [0, 0, 1]:
-        _refuse("a symbol with the instruction count 2 was checked with one row 110 10 alone")
+    if symbol.instruction_count == 2 and cuts not in ([0, 0, 1], [1, 1, 0], [1, 0, 0]):
+        # 104-s8a q08-q12: 110 10 alone; 104-s8d r06: 110 01 and 101 10; r07: 110 01 alone
+        _refuse("a symbol with the instruction count 2 was checked with one row 110 10 alone, 110 01 and "
+                "101 10, or 110 01 alone")
+    if symbol.instruction_count == 2 and cuts != [1, 0, 0] and any(
+            kind == "line" and (row.code1, row.code2) == (100, 0) for kind, row, _ in plan):
+        # no sample had them with 110 10 (104-s8a q08-q12); 104-s8d r07: drawn with 110 01 alone, not turned
+        _refuse("rows 100 00 in a symbol with the instruction count 2 were checked with one row 110 01 alone")
     if erase and cuts != [0, 0, 0]:
         _refuse("a row 110 09 with rows with control code 10 was not checked with samples")
     if erase and not plan:
