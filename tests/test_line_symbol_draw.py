@@ -673,7 +673,8 @@ class DrawLineSymbolTests(unittest.TestCase):
                 self.assertIs(doc.entities, before)
             off_base = symbol("760 10 10", line, '25006 06 10.5 12 20 12 10000 302 -11 "A')
             right = symbol("760 10 10", line, '25006 06 10.5 10 20 10 10000 502 -11 "A')
-            for s, at in ((off_base, q(20, 20)), (off_base, q(20, 5)), (right, q(20, 20))):
+            below = symbol("760 3 6", '25006 06 5.5 3 20 3 10000 302 -11 "A')  # the commander's case, offset -3
+            for s, at in ((off_base, q(20, 20)), (off_base, q(20, 5)), (right, q(20, 20)), (below, q(6, 12))):
                 with self.subTest(rows=[r.raw for r in s.rows], at=at), \
                         self.assertRaisesRegex(ValueError, "y scale other than 1 was checked"):
                     draw_line_symbol(doc, s, point=P, texts=["X"], scale_point=at)
@@ -1152,8 +1153,6 @@ class DrawLineSymbolTests(unittest.TestCase):
                  dict(line_index=0, point=(50, 20)), "rows 100 00 in a symbol with the instruction count 2"),
                 (symbol("110 01 -10 0 -2 0", "100 00 0.5 0.5 4 4", header="2 S"),
                  dict(line_index=0, point=(50, 20), from_end=True), "were not checked with from_end"),
-                (symbol("110 01 -10 0 -2 0", "100 00 0.5 0.5 4 4", header="2 S"),
-                 dict(line_index=2, point=(30, -60)), "horizontal line drawn left to right only"),
                 (symbol("101 10 3 0 10 0", "1 1 0 0 1 1", header="2 S"), dict(line_index=0, point=(50, 20)),
                  "checked with one row 110 10 alone, 110 01 and"),
                 # F16: points
@@ -1192,6 +1191,25 @@ class DrawLineSymbolTests(unittest.TestCase):
                 for (a, b), horizontal in zip(ends, (True, True, False, False, True)):
                     for p in (a, b):
                         self.assertAlmostEqual(p[1] if horizontal else p[0] - 250, 0, places=9, msg=(point, a, b))
+
+    def test_count2_cut_left_only_from_end(self):
+        # 110 01 alone in a symbol with the instruction count 2, put from the end: the symbol turns with
+        # the reversed line, so the piece on the end's side is kept (as 110 10 from the end, 104-s8a q12)
+        root = HERE / "s8d"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "JW_OPT4.DAT"
+            path.write_bytes("#G\r\n1\r\n999\r\n2 S\r\n110 01 -10 0 -2 0\r\n1 1 0 1 0 3\r\n999\r\n".encode("cp932"))
+            s = LineSymbolFile.open(path).symbols()[0]
+        for from_end, want in ((False, [((0, 0), (48, 0)), ((50, 1), (50, 3))]),
+                               (True, [((100, 0), (52, 0)), ((50, -1), (50, -3))])):
+            with self.subTest(from_end=from_end):
+                doc = CadDocument.open(root / "b.jww")
+                result = draw_line_symbol(doc, s, point=(50, 20), line_index=0, from_end=from_end)
+                got = [doc.line_points(i, units="paper") for i in result.added]
+                self.assertEqual(len(got), len(want))
+                for (a, b), (c, d) in zip(got, want):
+                    for u, v in zip((*a, *b), (*c, *d)):
+                        self.assertAlmostEqual(u, v, places=9)
 
     def test_failure_after_the_line_was_removed_restores_the_drawing(self):
         doc = CadDocument.open(HERE / "sk00_moto.jww")

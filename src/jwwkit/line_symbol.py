@@ -703,15 +703,6 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
         # 104-s8d r07 placed 100 00 rows along a line drawn left to right only; whether they turn when
         # the symbol is put from the end was not checked
         _refuse("rows 100 00 in a symbol with the instruction count 2 were not checked with from_end")
-    if symbol.instruction_count == 2 and type(line_index) is int and 0 <= line_index < len(doc.entities) \
-            and doc.entities[line_index].entity_type == "LINE" and any(
-            kind == "line" and (row.code1, row.code2) == (100, 0) for kind, row, _ in plan):
-        a, b = doc.line_points(line_index, units="paper")
-        if not (a[1] == b[1] and a[0] < b[0]):
-            # r07's line was horizontal, left to right: whether 100 00 rows stay unturned on a
-            # slanted line was not checked
-            _refuse("rows 100 00 in a symbol with the instruction count 2 were checked on a horizontal line "
-                    "drawn left to right only")
     if symbol.instruction_count == 2 and next_symbol is not None:
         _refuse("a next-symbol row in a symbol with the instruction count 2 was not checked")
     if line_index is not None and next_symbol is not None and any(kind == "arc" for kind, _, _ in plan):
