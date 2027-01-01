@@ -48,8 +48,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size": 69514,
-      "sha256": "5d63beb45cc66676fc70b8aaa54b82b19406972ed29fe127a0689103efe46802"
+      "size": 69709,
+      "sha256": "df2f2b3ee9d3b42c480bb67de49e466f9b7bc44d5a8291746fa683b85be6124b"
     },
     {
       "path": "CLAUDE.md",
@@ -133,8 +133,8 @@
     },
     {
       "path": "docs/line_symbol_data.md",
-      "size": 54531,
-      "sha256": "d32afae9f675503ce2fe3b62eb903b63b42a4fd7ede533ece100d314b1221d80"
+      "size": 54681,
+      "sha256": "35afa4be43967237d00f5d90394ecf1bedb565003fb9ce0a55402e4b5ea61ed6"
     },
     {
       "path": "docs/plan_api_coverage.md",
@@ -403,8 +403,8 @@
     },
     {
       "path": "src/jwwkit/guides/docs/line_symbol_data.md",
-      "size": 54531,
-      "sha256": "d32afae9f675503ce2fe3b62eb903b63b42a4fd7ede533ece100d314b1221d80"
+      "size": 54681,
+      "sha256": "35afa4be43967237d00f5d90394ecf1bedb565003fb9ce0a55402e4b5ea61ed6"
     },
     {
       "path": "src/jwwkit/guides/docs/plan_api_coverage.md",
