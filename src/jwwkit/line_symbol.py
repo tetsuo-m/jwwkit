@@ -13,7 +13,7 @@ import math
 import numbers
 import re
 
-from .model.text_metrics import text_advance
+from .model.text_metrics import text_advance, text_endpoint
 
 __all__ = [
     "LINE_SYMBOL_REASONS", "LineSymbol", "LineSymbolDrawing", "LineSymbolFile", "LineSymbolGroup", "LineSymbolRow",
@@ -54,11 +54,18 @@ _SPACES = re.compile(r"[ \t]+")
 _BASES = {0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 20}
 _NO_POINTED = _BASES - {10, 20}  # sections 3 and 6 do not describe 10 and 20
 _CIRCLE_CODE2 = _NO_POINTED | {11, 12, 13, 14}  # section 3-9: 1* in code (2) reverses arcs
+# Line codes the explanation does not have: Jw_cad drew 111 10 and 111 11 as 101 10 and 101 01 (104-s8e u12),
+# and 101 21 as 101 01 (u13).  Other rows with the codes 11 and 21 stay unread.
+_UNEXPLAINED_LINES = {(111, 10): (101, 10), (111, 11): (101, 1), (101, 21): (101, 1)}
 # Section 10 lists 11400 and 12930.  15000 is not listed there, but the owner's samples
 # (Issue #104: sk43 at the end of a symbol, sk54 at the start) drew the other rows as usual.
 _COMMANDS = {"11400", "12930", "15000"}
 _CONTROL_HEAD = re.compile(r"500|700|800|75[01]|76[0-8]|10000|11400|12930|15000")
 _DECIMAL = re.compile(r"\d+\.\d+")
+# Two values Jw_cad read as the whole number before the point, as the samples wrote them (104-s8e):
+# the instruction count 1.1 (u14) and the next symbol 4.1 (u15).  Other decimals stay unread.
+_COUNT_AS_ONE = "1.1"
+_NEXT_TENTH = re.compile(r"(\d+)\.1")
 _SHIFTING = {"possible_missing_separator", "no_separator"}
 
 
@@ -306,7 +313,7 @@ class _Parser:
         reasons = []
         if uncertain_from is not None:
             reasons.append(("number_uncertain", uncertain_from))
-        count = int(first) if _INTEGER.fullmatch(first) else None
+        count = int(first) if _INTEGER.fullmatch(first) else 1 if first == _COUNT_AS_ONE else None
         if count not in (0, 1, 2, 10):
             reasons.append(("instruction_count", start))
         if not name:
@@ -343,6 +350,10 @@ class _Parser:
             else:
                 rows.append(parsed)
             i += 1
+        if first == _COUNT_AS_ONE and any(r.kind == "line" and {r.code1 % 100, r.code2} & {10, 20} for r in rows):
+            # u14 was a placed symbol; with a pointed line, 1.1 was not checked
+            count = None
+            reasons.append(("instruction_count", start))
         if separator is None:
             reasons.append(("no_separator", start))
         if sum(r.kind not in _CONTROL_KINDS for r in rows) > MAX_PARTS:
@@ -417,7 +428,7 @@ def _parse_row(t, raw, line):
         return _control("mouse_scale", t, raw, line, 2)
     if c == "10000":
         row = _control("next_symbol", t, raw, line, 1)
-        if isinstance(row, LineSymbolRow) and not _INTEGER.fullmatch(row.fields[0]):
+        if isinstance(row, LineSymbolRow) and not (_INTEGER.fullmatch(row.fields[0]) or _NEXT_TENTH.fullmatch(row.fields[0])):
             return "unexplained_row"
         return row
     if c in _COMMANDS:
@@ -493,7 +504,7 @@ def _parse_row(t, raw, line):
             return _row("solid", line, code1, code2, t[2:size], None, raw)
         return "unexplained_row"
     # sections 2 and 4: lines, optionally with colour and line type, then layer
-    if not _valid_codes("line", code1, code2):
+    if (code1, code2) not in _UNEXPLAINED_LINES and not _valid_codes("line", code1, code2):
         return "unknown_control_code"
     n = 6
     if len(t) >= 8 and _numbers(t[6:8]):
@@ -547,9 +558,10 @@ _MIDDLE_MIDDLE = 4           # text reference point 中中 (section 5-3); Jw_cad
 # drawing (keypad order: 4 左中, 5 中中, 6 右中).  Checked: 中中 (sk21), 左中 and 右中 in
 # text input rows of a symbol whose scale the mouse gives (sk77, sk78).
 # 中下 (1, stored 2): text 01 01 on a pointed line (104-s8b q12).
-_LEFT_MIDDLE, _RIGHT_MIDDLE, _MIDDLE_BOTTOM = 3, 5, 1
+# 中下 and 中上 (7, stored 8): also text input 20000 00 of a symbol with the instruction count 0 (104-s8e u06).
+_LEFT_MIDDLE, _RIGHT_MIDDLE, _MIDDLE_BOTTOM, _MIDDLE_TOP = 3, 5, 1, 7
 _REFERENCES = {_LEFT_MIDDLE: (0.0, 0.5, 4), _MIDDLE_MIDDLE: (0.5, 0.5, 5), _RIGHT_MIDDLE: (1.0, 0.5, 6),
-               _MIDDLE_BOTTOM: (0.5, 0.0, 2)}
+               _MIDDLE_BOTTOM: (0.5, 0.0, 2), _MIDDLE_TOP: (0.5, 1.0, 8)}
 # 左中 and 右中: only in text input rows 25006 06 of a symbol whose scale the mouse gives (sk77, sk78)
 _SIDE_REFERENCES = frozenset({_LEFT_MIDDLE, _RIGHT_MIDDLE})
 # References other than none of placed text (中中, sk21) and of those text input rows; every
@@ -570,6 +582,26 @@ _MOUSE_TEXT_INPUT = 25006
 def _side_input(row):
     """A text input row 25006 06 with the reference point 左中 or 右中 (sk77, sk78)."""
     return row.code1 == _MOUSE_TEXT_INPUT and int(row.fields[5]) // 100 in _SIDE_REFERENCES
+
+
+_SHRINK = "^1"  # at the end of a text: evenly narrowed by one byte, half a full-width character (Jw_cad's help)
+
+
+def _shrunk(row):
+    """A text row whose own text ends in ^1, with no other control (104-s8e u05, u13)."""
+    return row.kind == "text" and not _is_input(row) and row.text.endswith(_SHRINK) and "^" not in row.text[:-2]
+
+
+def _advance(content, preset, shrunk):
+    """The width of a text; with ^1 at its end, one byte less than without it."""
+    if not shrunk:
+        return text_advance(content, size_x=preset["size_x"], spacing=preset["spacing"])
+    if preset["spacing"] != 0:
+        _refuse("text ending in ^1 was checked with a text type without spacing only")
+    width = text_advance(content[:-2], size_x=preset["size_x"]) - preset["size_x"] / 2
+    if width <= 0:
+        _refuse("text ending in ^1 needs two bytes or more before it")
+    return width
 
 
 def _is_input(row):
@@ -618,7 +650,9 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
     take the writing colour and line type (104-s8a).  A symbol with the instruction
     count 2 and rows for pointed line 2 (2xx) takes line_index and point (pointed line 1
     and the point given on it) and second_line=(index, point on pointed line 2): the
-    origin is where they cross (104-s8b).  Nothing is saved."""
+    origin is where they cross (104-s8b).  A row's text ending in ^1 is narrowed by one byte; text input
+    and change rows on a pointed line stay horizontal; with a negative mouse scale, text input rows
+    25006 06 keep their side and stay upright (104-s8e).  Nothing is saved."""
     if not isinstance(symbol, LineSymbol):
         raise TypeError("symbol must be a LineSymbol")
     write = dict(dict(color=2, linetype=1, layer=0, layer_group=0), **(write or {}))
@@ -703,6 +737,10 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
         # 104-s8d r07 placed 100 00 rows along a line drawn left to right only; whether they turn when
         # the symbol is put from the end was not checked
         _refuse("rows 100 00 in a symbol with the instruction count 2 were not checked with from_end")
+    if from_end and (any((row.code1, row.code2) in _UNEXPLAINED_LINES for row in symbol.rows if row.kind == "line")
+                     or (symbol.instruction_count == 2 and any(kind == "text" for kind, _, _ in plan))):
+        _refuse("rows 111 10, 111 11 and 101 21, and text in a symbol with the instruction count 2, were not "
+                "checked with from_end")
     if symbol.instruction_count == 2 and next_symbol is not None:
         _refuse("a next-symbol row in a symbol with the instruction count 2 was not checked")
     if line_index is not None and next_symbol is not None and any(kind == "arc" for kind, _, _ in plan):
@@ -825,7 +863,9 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
                 x1, y1, x2, y2 = _floats(f[:4])
                 reference, text_type = divmod(int(f[5]), 100)
                 preset = doc.get_text_preset(text_type)
-                unturned = line_index is not None and (row.code1, row.code2) == (0, 0)  # q01-q03
+                shrunk = _shrunk(row)
+                # 00 00 (q01-q03) and text input and change rows (104-s8e u11) are not turned with the line
+                unturned = line_index is not None and row.code2 == 0 and (row.code1 == 0 or row.code1 in _TEXT_INPUT)
                 direction = math.degrees((0.0 if unturned else theta) + math.atan2(y2 - y1, x2 - x1))
                 direction = (direction + 180.0) % 360.0 - 180.0
                 base, alignment = (origin[0] + x1, origin[1] + y1) if unturned else at(x1, y1), 1
@@ -837,13 +877,19 @@ def draw_line_symbol(doc, symbol, *, point, line_index=None, angle=0.0, scale=(1
                     # left side, 右中: of its right side); Jw_cad stores the lower left corner, that
                     # part of the width and height back (sk21, sk30, sk34, sk77, sk78).
                     part_x, part_y, alignment = _REFERENCES[reference]
-                    back_x = part_x * text_advance(content, size_x=preset["size_x"], spacing=preset["spacing"])
+                    back_x = part_x * _advance(content, preset, shrunk)
                     back_y = part_y * preset["size_y"]
                     r = math.radians(direction)
                     base = (base[0] - (back_x * math.cos(r) - back_y * math.sin(r)),
                             base[1] - (back_x * math.sin(r) + back_y * math.cos(r)))
-                last_text = (base, text_advance(content, size_x=preset["size_x"], spacing=preset["spacing"]))
-                doc.add_text(base, None, content, text_type=text_type, size_x=preset["size_x"],
+                width, text_end = _advance(content, preset, shrunk), None
+                last_text = (base, width)
+                if shrunk:  # add_text does not work out the end of a text with a control
+                    text_endpoint(base, content[:-2], size_x=preset["size_x"], size_y=preset["size_y"],
+                                  angle=direction, font_name=font_name, alignment=alignment)  # its checks (font, size)
+                    r = math.radians(direction)
+                    text_end = (base[0] + width * math.cos(r), base[1] + width * math.sin(r))
+                doc.add_text(base, text_end, content, text_type=text_type, size_x=preset["size_x"],
                              size_y=preset["size_y"], spacing=preset["spacing"], angle=direction,
                              font_name=font_name, color=preset["color"], layer=attrs["layer"],
                              layer_group=attrs["layer_group"], alignment=alignment)
@@ -1038,19 +1084,21 @@ def _mouse_scales(mouse, point, scale_point, plan):
     if code == 760 and text and math.isclose(sy, 1.0, rel_tol=1e-9):
         sy = 1.0  # 760 text: a y scale off 1 by the last digits of the coordinates is 1
     if code == 760 and text and sy != 1.0:
-        # 104-s8d r04 (y scale 2): one text input row 25006 06 of 左中 on the base point's y; a row
-        # off that y would show whether its y offset is scaled, which was not checked
+        # 104-s8d r04 (左中, x 2, y 2) and 104-s8e u10 (右中, x -1.5, y 2): one text input row 25006 06 on
+        # the base point's y; a row off that y would show whether its y offset is scaled, which was not checked
         rows = [r for kind, r, _ in plan if kind == "text"]
-        if len(rows) != 1 or rows[0].code1 != _MOUSE_TEXT_INPUT or int(rows[0].fields[5]) // 100 != _LEFT_MIDDLE \
-                or float(rows[0].fields[1]) != by:
+        if len(rows) != 1 or not _side_input(rows[0]) or float(rows[0].fields[1]) != by:
             _refuse("text of 760 with a y scale other than 1 was checked with one text input row 25006 06 of 左中 "
-                    "on the base point's y only")
-    if text and (
-            sx < 0 or sy < 0 if code == 762 else sx <= 0 or sy <= 0):
-        # 762 with a scale of 0 or more (sk65, sk69, sk73, sk75, sk77, sk78, sk89-sk92); 760 with
-        # positive scales (sk79, sk87, sk88, sk93: x 2, y 1; 104-s8d r04: x 2, y 2)
+                    "or 右中 on the base point's y only")
+    sides = all(_side_input(r) for kind, r, _ in plan if kind == "text")
+    if text and (((sx < 0 or sy < 0) and not sides) or (code == 760 and 0 in (sx, sy))):
+        # Scales of 0 or more with 762 (sk65, sk69, sk73, sk75, sk77, sk78, sk89-sk92), positive ones with 760
+        # (sk79, sk87, sk88, sk93, 104-s8d r04).  Negative: text input rows 25006 06 of 左中 and 右中, which stay
+        # upright and keep their side: both scales of 762 (104-s8e u07, u08), the x scale of 760 (u09, u10).
+        # A negative y scale of 760 is a combination of them: 760 puts the base point by the same formula.
         _refuse("text in a symbol whose scale the mouse gives was checked with 762 and scales of 0 or more, "
-                "or 760 with positive scales, only")
+                "or 760 with positive scales, only; negative scales with text input rows 25006 06 of 左中 or 右中 "
+                "only, and 760 not with a scale 0")
     return code, bx, by, sx, sy
 
 
@@ -1075,6 +1123,14 @@ def _plan(symbol, pointed, angle, scales):
     sx, sy = scales
     mirrored = sx < 0 or sy < 0
     for row in symbol.rows:
+        if row.kind == "line" and (row.code1, row.code2) in _UNEXPLAINED_LINES:
+            # 104-s8e u12: 111 10 and 111 11 on one pointed line; u13: 101 21 in a symbol with the count 2
+            if not pointed or len(row.fields) != 4 or row.note or (sx, sy) != (1, 1) \
+                    or symbol.instruction_count != (2 if row.code2 == 21 else 1):
+                _refuse("rows 111 10 and 111 11 in a symbol with the instruction count 1, and 101 21 with 2, were "
+                        "checked on a pointed line, without own values, at the scale 1 only (line %d)" % row.line)
+            code1, code2 = _UNEXPLAINED_LINES[row.code1, row.code2]
+            row = replace(row, code1=code1, code2=code2)
         if row.kind == "command" and row.code1 == 15000:
             # Not run; the other rows are drawn.  The samples: a placed symbol with the
             # instruction count 1, the row last (sk43) or first (sk54); with the
@@ -1103,7 +1159,7 @@ def _plan(symbol, pointed, angle, scales):
                         "(line %d)" % row.line)
             if next_symbol is not None:
                 _refuse("more than one next-symbol row")
-            next_symbol = int(row.fields[0])
+            next_symbol = int(row.fields[0].partition(".")[0])  # 4.1 goes to the 4th (104-s8e u15)
             continue
         if row.kind == "origin_shift" and not pointed:  # the drawn position did not move (sk51)
             if mouse is not None:  # sk75: the 500 row is before the mouse scale row
@@ -1126,6 +1182,8 @@ def _plan(symbol, pointed, angle, scales):
                     _MOUSE_REFERENCES if row.code1 == _MOUSE_TEXT_INPUT else (0,)):
                 _refuse("only the text reference points none, 左中 (3) and 右中 (5) of text input rows 25006 06 "
                         "were checked in a symbol whose scale the mouse gives (line %d)" % row.line)
+            if _shrunk(row):
+                _refuse("text ending in ^1 was not checked in a symbol whose scale the mouse gives (line %d)" % row.line)
             earlier = [r for kind, r, _ in plan if kind == "text"]
             if row.kind == "text" and earlier and not (
                     all(_side_input(r) for r in (*earlier, row))
@@ -1160,10 +1218,12 @@ def _plan(symbol, pointed, angle, scales):
         if symbol.instruction_count == 2 and not (
                 kind == "line" or (kind == "circle" and codes in ((1, 1), (101, 1))
                                                           and float(row.fields[2]) == 0
-                                                          and float(row.fields[3]) == 360)):
-            # 104-s8a q08-q12 drew lines; circles 01 01 turn with the line as in a symbol of the count 1
-            _refuse("only lines and full circles 01 01 / 101 01 were checked in a symbol with the instruction "
-                    "count 2 (line %d)" % row.line)
+                                                          and float(row.fields[3]) == 360)
+                or (kind == "text" and codes == (1, 1) and int(row.fields[5]) // 100 == _MIDDLE_MIDDLE)):
+            # 104-s8a q08-q12 drew lines; circles 01 01 and text 01 01 of 中中 (104-s8e u13) turn with the line
+            # as in a symbol of the count 1
+            _refuse("only lines, full circles 01 01 / 101 01 and text 01 01 of 中中 were checked in a symbol with "
+                    "the instruction count 2 (line %d)" % row.line)
         if kind == "point":
             # 104-s8c q06: '01 01 x y 1 0 30000' on a 0 degree pointed line, drawn in the writing colour
             if not (pointed and symbol.instruction_count == 1 and codes == (1, 1) and row.fields[2:] == ("1", "0", "30000")
@@ -1207,9 +1267,15 @@ def _plan(symbol, pointed, angle, scales):
             continue
         if pointed and codes == (0, 0) and kind in _POINTED_UNTURNED and (sx, sy) != (1, 1):
             _refuse("circles and text 00 00 on a pointed line were checked at the scale 1 only (line %d)" % row.line)
-        if kind == "text" and int(row.fields[5]) // 100 == _MIDDLE_BOTTOM and not (pointed and codes == (1, 1)):
-            _refuse("only text types 1-10, with the reference point 中下 as a row 01 01 on a pointed line, were "
-                    "checked (line %d)" % row.line)
+        if kind == "text" and int(row.fields[5]) // 100 in (_MIDDLE_BOTTOM, _MIDDLE_TOP) and not (
+                (pointed and codes == (1, 1) and int(row.fields[5]) // 100 == _MIDDLE_BOTTOM)
+                or (zero and not pointed and codes == (20000, 0))):
+            _refuse("only text types 1-10, with the reference point 中下 as a row 01 01 on a pointed line, and 中下 "
+                    "and 中上 as text input 20000 00 in a symbol with the instruction count 0, were checked (line %d)"
+                    % row.line)
+        if kind == "text" and _shrunk(row) and not (pointed and int(row.fields[5]) // 100 == _MIDDLE_MIDDLE):
+            _refuse("text ending in ^1 was checked with the reference point 中中 on a pointed line only (line %d)"
+                    % row.line)
         if pointed and codes == (0, 0) and kind == "text" and int(row.fields[5]) // 100 != _MIDDLE_MIDDLE:
             _refuse("text 00 00 on a pointed line was checked with the reference point 中中 only (line %d)" % row.line)
         if kind == "circle" and not (float(row.fields[2]) == 0 and float(row.fields[3]) == 360):
@@ -1218,8 +1284,9 @@ def _plan(symbol, pointed, angle, scales):
             # (sk82, sk84, sk94, sk96) or turned (sk85); one scale other than 1 was not checked
             # scales that differ by almost nothing count as one scale
             if pointed:
-                if codes != (1, 1) or (sx, sy) not in ((1, 1), (-1, 1)):
-                    _refuse("pointed arcs require 01 01 and scale (1, 1) or (-1, 1)")
+                # 01 00 turns as 01 01 (104-s8e u01), with the ranges _stage8_arcs lets through
+                if not (codes == (1, 1) and (sx, sy) in ((1, 1), (-1, 1)) or codes == (1, 0) and (sx, sy) == (1, 1)):
+                    _refuse("pointed arcs require 01 01 and scale (1, 1) or (-1, 1), or 01 00 and scale (1, 1)")
             elif codes != (0, 0) or (sx == sy and (angle != 0 or sx != 1)) \
                     or (sx != sy and math.isclose(sx, sy, rel_tol=1e-6)):
                 _refuse("only arcs with control codes 00 00, placed with angle 0 and scale 1 or with different "
@@ -1357,7 +1424,10 @@ def _check_values(row, kind):
         reference, text_type = divmod(int(f[5]), 100)
         # 左中 and 右中 pass here only for text input rows 25006 06; _plan lets those rows
         # through in a symbol whose scale the mouse gives only (sk77, sk78).
+        # 中下 and 中上 pass here; _plan lets them through in the samples' rows only.
         references = {0, _MIDDLE_BOTTOM} | _PLACED_REFERENCES | (_SIDE_REFERENCES if row.code1 == _MOUSE_TEXT_INPUT else set())
+        if row.code1 in _TEXT_INPUT:
+            references.add(_MIDDLE_TOP)
         if reference not in references or (reference and reference not in _REFERENCES) \
                 or not 1 <= text_type <= 10 \
                 or (len(f) == 7 and f[6] != "-11"):
@@ -1368,28 +1438,35 @@ def _check_values(row, kind):
             _refuse("text with fonts or changes was not checked (line %d)" % row.line)
 
 
+def _checked_angle(theta):
+    """The angles of the pointed lines of the samples of #104 stage 8: 0 and 30 degrees."""
+    return theta == 0 or math.isclose(theta, math.pi / 6, rel_tol=0, abs_tol=1e-12)
+
+
 def _stage8_arcs(plan, theta, stretch, from_end):
-    """The pointed arcs of 104-s8b q13 and 104-s8c q01-q03: half arcs 0-180 and 180-360 with the
-    writing values, turned with the line, and an arc across 0 degrees on a 0 degree line, with the
-    cut rows 110 10 alone or 110 01 and 101 10, and other lines 01 01."""
-    if from_end or stretch != 1 or any(kind not in ("line", "arc") for kind, _, _ in plan):
+    """The pointed arcs of 104-s8b q13, 104-s8c q01-q03 and 104-s8e u01-u04: turned with the line, on a line
+    of 0 or 30 degrees, first the cut rows (110 10 alone, 110 01 and 101 10, or 110 01 alone), then lines
+    01 01 and quadrilateral or triangle solids a1.  The arcs 01 01: the half arcs 0-180, 180-360, -90-90 and
+    90-270, arcs across 0 degrees, and arcs across 180 degrees within 90-270, with the writing values or
+    their own; the arcs 01 00: -90-90 and 90-270."""
+    if from_end or stretch != 1 or not _checked_angle(theta):
         return False
-    slant = math.isclose(theta, math.pi / 6, rel_tol=0, abs_tol=1e-12)
     lines = [(row.code1, row.code2) for kind, row, _ in plan if kind == "line"]
     cuts = [c for c in lines if c != (1, 1)]
-    if cuts not in ([(110, 10)], [(110, 1), (101, 10)]) or lines[:len(cuts)] != cuts or any(
-            len(row.fields) != 4 for kind, row, _ in plan if kind == "line" and (row.code1, row.code2) == (1, 1)):
+    if cuts not in ([(110, 10)], [(110, 1), (101, 10)], [(110, 1)]) or lines[:len(cuts)] != cuts:
         return False
     for kind, row, _ in plan:
-        if kind != "arc":
+        if kind == "line" or (kind == "solid" and row.fields[7] == "a1"):
             continue
-        begin, end = _floats(row.fields[2:4])
-        if (row.code1, row.code2) != (1, 1):
+        if kind != "arc":
             return False
-        if (begin, end) in ((0, 180), (180, 360)):
-            if row.fields[4:6] != ("0", "0") or not (theta == 0 or slant):
+        begin, end = _floats(row.fields[2:4])
+        sideways = (begin, end) in ((-90, 90), (90, 270))
+        if (row.code1, row.code2) == (1, 0):
+            if not sideways:
                 return False
-        elif not (begin < 0 < end and theta == 0):
+        elif (row.code1, row.code2) != (1, 1) or not (
+                sideways or (begin, end) in ((0, 180), (180, 360)) or begin < 0 < end or 90 <= begin < 180 < end <= 270):
             return False
     return True
 
@@ -1442,10 +1519,12 @@ def _pointed(doc, index, point, plan, stretch, whole, from_end, positioned=False
     if length == 0:
         _refuse("the pointed line has no length")
     theta = math.atan2(dy, dx)
-    if (theta != 0 or from_end) and any((kind == "text" and row.code1 in _TEXT_INPUT) or kind == "point"
-                                        or (row.code1, row.code2) == _UNDERLINE for kind, row, _ in plan):
-        _refuse("text input and change rows, rows 300 302 and points on a pointed line were checked on a "
-                "0 degree line only")
+    if (from_end or not _checked_angle(theta)) and any(
+            (kind == "text" and (row.code1 in _TEXT_INPUT or _shrunk(row))) or kind == "point"
+            or (row.code1, row.code2) == _UNDERLINE for kind, row, _ in plan):
+        # 0 degrees: 104-s8b q07, q08, 104-s8c q06; 30 degrees: 104-s8e u05, u11, u13
+        _refuse("text input and change rows, text ending in ^1, rows 300 302 and points on a pointed line were "
+                "checked on a 0 degree line and a 30 degree line only, without from_end")
     if any(kind == "arc" for kind, _, _ in plan):
         _check_pointed_arc(plan, theta, stretch, from_end)
         if from_end:

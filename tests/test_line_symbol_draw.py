@@ -552,7 +552,7 @@ class DrawLineSymbolTests(unittest.TestCase):
             # instruction count 0 without a mouse scale: only the samples' forms (sk76)
             for s, why in ((symbol("15000"), "not readable|draws nothing"),
                            (symbol("15000", "08 00 0 0 1 0"), "draws nothing"),
-                           (symbol('20000 00 0 0 1 0 10000 102 -11 "A'), "only text types 1-10, with the reference")):
+                           (symbol('20000 00 0 0 1 0 10000 202 -11 "A'), "only text types 1-10, with the reference")):
                 with self.subTest(rows=[r.raw for r in s.rows]):
                     with self.assertRaisesRegex(ValueError, why):
                         draw_line_symbol(doc, s, point=P, texts=["X"] * sum(r.kind == "text" for r in s.rows))
@@ -665,24 +665,36 @@ class DrawLineSymbolTests(unittest.TestCase):
             self.assertEqual([repr(got_doc.entities[i]) for i in got.added],
                              [repr(want_doc.entities[i]) for i in want.added])
             text = symbol("762 10 5", '05 05 0 0 10 0 10000 2 -11 "A')
-            # 760 text: positive scales only; a y scale other than 1 was checked with one 左中 row on the
-            # base point's y only (104-s8d r04)
-            for at in (q(0, 10), q(20, -10)):
+            # 760 text: no scale 0; a y scale other than 1 was checked with one 左中 (104-s8d r04) or 右中
+            # (104-s8e u10) row on the base point's y only
+            for at in (q(0, 10), q(20, 0)):
                 with self.subTest(at=at), self.assertRaisesRegex(ValueError, "760 with positive scales"):
                     draw_line_symbol(doc, self.data["J"]["TEST53"], point=P, texts=["X"], scale_point=at)
                 self.assertIs(doc.entities, before)
             off_base = symbol("760 10 10", line, '25006 06 10.5 12 20 12 10000 302 -11 "A')
             right = symbol("760 10 10", line, '25006 06 10.5 10 20 10 10000 502 -11 "A')
             below = symbol("760 3 6", '25006 06 5.5 3 20 3 10000 302 -11 "A')  # the commander's case, offset -3
-            for s, at in ((off_base, q(20, 20)), (off_base, q(20, 5)), (right, q(20, 20)), (below, q(6, 12))):
+            for s, at in ((off_base, q(20, 20)), (off_base, q(20, 5)), (off_base, q(20, -10)), (below, q(6, 12))):
                 with self.subTest(rows=[r.raw for r in s.rows], at=at), \
                         self.assertRaisesRegex(ValueError, "y scale other than 1 was checked"):
                     draw_line_symbol(doc, s, point=P, texts=["X"], scale_point=at)
                 self.assertIs(doc.entities, before)
-            # text with a negative mouse scale was not checked, with 762 or 760
-            for s, at in ((text, q(0, -5)), (symbol("760 10 10", line, '25006 06 10.5 10 20 10 10000 302 -11 "A'),
-                                             q(-20, 10)),
-                          (self.data["I"]["TEST48"], q(-20, 5))):
+            # negative scales, compared with computed values: 左中 and 右中 keep their side and the offset from
+            # the base point (104-s8e u07-u10).  These have no sample of their own: 760 with 左中 and a negative
+            # x scale, with 右中 and the y scale 2, and with a negative y scale
+            for s, at, style, x, y in ((self.data["I"]["TEST48"], q(-20, 5), 4, -19.5, 0),
+                                       (right, q(20, 20), 6, 20.5, 20), (right, q(-20, 10), 6, -19.5, 10),
+                                       (self.data["J"]["TEST53"], q(20, -10), 4, 22.5, -10),
+                                       (right, q(-20, -20), 6, -19.5, -20)):
+                with self.subTest(rows=[r.raw for r in s.rows], at=at):
+                    drawn_doc = CadDocument.open(HERE / "sk60_moto.jww")
+                    drawn = draw_line_symbol(drawn_doc, s, point=P, texts=["XY"], scale_point=at)
+                    e = drawn_doc.entities[drawn.added[-1]]
+                    self.assertEqual((e.attributes["pen_style"], e.geometry.get("angle", 0)), (style, 0))
+                    self.assertAlmostEqual(e.geometry["end_x" if style == 6 else "start_x"], q(x, y)[0], 4)
+                    self.assertAlmostEqual(e.geometry["start_y"], q(x, y)[1] - 1.25, 4)
+            # text rows 05 05 with a negative mouse scale were not checked, with 762 or 760
+            for s, at in ((text, q(0, -5)), (symbol("760 10 10", line, '05 05 0 0 10 0 10000 2 -11 "A'), q(-20, 10))):
                 with self.subTest(rows=[r.raw for r in s.rows]), self.assertRaisesRegex(ValueError, "scales of 0 or more"):
                     draw_line_symbol(doc, s, point=P, texts=["X"], scale_point=at)
                 self.assertIs(doc.entities, before)
@@ -962,7 +974,7 @@ class DrawLineSymbolTests(unittest.TestCase):
                 (symbol(whole, "1 1 0 2 0 90 0 0 -11 e 2", header="2 S"), {}, "count 2"),      # arc
                 (symbol(whole, "1 1 -2 2 2 2", header="2 S"), dict(line_index=5, from_end=True), "horizontal"),
                 (symbol("101 10 3 0 10 0", "1 1 -2 2 2 2", header="2 S"), {}, "110 10 alone"),  # 101 10 alone
-                (symbol(whole, '1 1 0 0 10 0 10000 404 "K', header="2 S"), {}, "count 2"),
+                (symbol(whole, '1 1 0 0 10 0 10000 4 "K', header="2 S"), {}, "count 2"),        # no reference
                 (symbol(whole, "1 1 -2 -1 1 0 0 0 -1 a1 0.5 1.2 0 0", header="2 S"), {}, "count 2"),
                 (symbol(whole, "0 0 0 0 0 360 0 0 -11 e 2", header="2 S"), {}, "count 2"),
                 (symbol(whole, "10000 2", header="2 S"), {}, "next-symbol"),
@@ -996,7 +1008,9 @@ class DrawLineSymbolTests(unittest.TestCase):
             solid = symbol(*cut, "1 1 -2 -1 1 -0 0 0 -11 a1 0.5 1.2 0 0").rows[-1]
             self.assertEqual((solid.kind, len(solid.fields)), ("solid", 12))
 
-    # 104-s8b and 104-s8c: (folder, sample, symbol, line_index, point, keyword arguments); points on
+    # the right end of the colour 4 mark of s8e/b.jww: 20 mm off the middle of the 30 degree line
+    Q8E = (50 * math.cos(math.pi / 6) - 10, -75 + 20 * math.cos(math.pi / 6))
+    # 104-s8b to 104-s8e: (folder, sample, symbol, line_index, point, keyword arguments); points on
     # the lines, "mid<i>" the middle of line i; second_line: (index, point on that line)
     S8BC = [
         ("s8b", "q01", "TEST90", 0, (50, 0), {}),                     # F2: circle 01 00, 0 degrees
@@ -1026,6 +1040,25 @@ class DrawLineSymbolTests(unittest.TestCase):
         ("s8d", "r05", "TESTB4", 3, (225, 0), dict(second_line=(4, (250, 25)))),  # F7: 101 10 without 220 02
         ("s8d", "r06", "TESTB5", 0, (50, 20), {}),                    # count 2: 110 01 and 101 10, 101 01, circle
         ("s8d", "r07", "TESTB6", 0, (50, 20), {}),                    # count 2: 110 01 alone, 100 00
+        ("s8e", "u01", "TESTC0", 2, "mid2", {}),                      # arcs 01 00 and solids, 30 degrees
+        ("s8e", "u02", "TESTC1", 2, "mid2", {}),                      # three arcs 01 01 and solids
+        ("s8e", "u03", "TESTC2", 2, "mid2", {}),                      # arcs with their own values, 110 10
+        ("s8e", "u04", "TESTC3", 2, "mid2", {}),                      # ... cut on the left only
+        ("s8e", "u05", "TESTC6", 2, "mid2", {}),                      # text 00 00 ending in ^1
+        ("s8e", "u06", "TESTC7", None, (200, -60), dict(texts=["A", "BC"])),  # text input 中下 and 中上
+        ("s8e", "u07", "TESTD0", None, (200, -60),                    # 762, the scale -1.5, three 左中 rows
+         dict(scale_point=(192, -48), texts=["A", "B", "C"])),
+        ("s8e", "u08", "TESTD1", None, (200, -60),                    # 762, -2, three 右中 rows, a line 00 00
+         dict(scale_point=(192, -48), texts=["AB", "C", "D"])),
+        ("s8e", "u09", "TESTD2", None, (200, -60),                    # 760, x -1.2, y 1, two 右中 rows
+         dict(scale_point=(206, -48), texts=["AB", "C"])),
+        ("s8e", "u10", "TESTD3", None, (200, -60),                    # 760, x -1.5, y 2, one 右中 row
+         dict(scale_point=(206, -48), texts=["AB"])),
+        ("s8e", "u11", "TESTD4", 2, "mid2", dict(texts=["AB"])),      # points, text input, 300 302, 30 degrees
+        ("s8e", "u12", "TESTC4", 2, "mid2", {}),                      # codes 111 10 and 111 11
+        ("s8e", "u13", "TESTC5", 2, Q8E, {}),                         # count 2: code 101 21, text ending in ^1
+        ("s8e", "u14", "TESTC8", None, (200, -60), {}),               # the instruction count 1.1
+        ("s8e", "u15", "TESTC9", None, (200, -60), {}),               # the next symbol 4.1
     ]
 
     def test_stage8_more_samples(self):
@@ -1066,6 +1099,7 @@ class DrawLineSymbolTests(unittest.TestCase):
             two = ("110 01 -10 0 -2 0", "202 20 0 2 0 10")
             on_c = dict(line_index=4, point=(225, 0), second_line=(5, (250, 25)))
             on_b = dict(line_index=2, point=(43.30125, -75))
+            on_60 = dict(line_index=7, point=(250, -150))
             cases = [  # (symbol, keyword arguments, part of the reason)
                 # F7: two pointed lines
                 (symbol(*two, "1 1 -2 -2 2 2", header="2 S"), dict(line_index=4, point=(225, 0)), "second_line"),
@@ -1088,11 +1122,11 @@ class DrawLineSymbolTests(unittest.TestCase):
                 (symbol(two[0], "202 20 0 55 0 60", header="2 S"), on_c, "does not fit"),
                 # points near the crossing: the side is taken along the line, not toward the point (commander, #165)
                 (symbol(*two, header="2 S"), dict(on_c, point=(249.9995, 0.001)), "away from the crossing"),
-                # F2: 01 00 arcs stay refused
-                (symbol(*cut, "1 0 0 -4 0 180 0 0 -11 e 1.5"), dict(line_index=0, point=(50, 0)), "pointed arcs"),
+                # F2: 01 00 arcs other than -90-90 and 90-270 (104-s8e u01) stay refused
+                (symbol(*cut, "1 0 0 -4 0 180 0 0 -11 e 1.5"), dict(line_index=0, point=(50, 0)), "pointed arc"),
                 # F8, F9: text input on a pointed line: 中中, a 0 degree line; 300 302 after it
                 (symbol(whole, '20000 0 0 -3 10 -3 10000 1 "AB'), dict(line_index=0, point=(50, 0), texts=["A"]), "中中"),
-                (symbol(whole, '20000 0 0 -3 10 -3 10000 401 "AB'), dict(on_b, texts=["A"]), "0 degree line"),
+                (symbol(whole, '20000 0 0 -3 10 -3 10000 401 "AB'), dict(on_60, texts=["A"]), "0 degree line"),
                 (symbol(whole, '20000 0 0 -3 10 -3 10000 401 "AB'),
                  dict(line_index=0, point=(50, 0), texts=["A"], from_end=True), "0 degree line"),
                 (symbol(whole, '20000 0 0 -3 10 -3 10000 401 "AB', header="2 S"),
@@ -1116,15 +1150,15 @@ class DrawLineSymbolTests(unittest.TestCase):
                 # F14: 101 01 with own values: '0 1' only, on a solid line
                 (symbol("110 01 -10 0 -4 0", "101 1 -4 0 0 0 0 2"), dict(line_index=0, point=(50, 0)), "own values"),
                 (symbol("110 01 -10 0 -4 0", "101 1 -4 0 0 0 3 1"), dict(line_index=0, point=(50, 0)), "own values"),
-                # F15: 中下 as 01 01 on a pointed line only
+                # F15: 中下 as 01 01 on a pointed line, or as text input with the instruction count 0, only
                 (symbol('0 0 0 0 1 0 10000 102 "K', header="1 S"), dict(line_index=None), "中下"),
                 (symbol(*cut, '0 0 0.5 0 0.5 4 10000 102 "K'), dict(on_b), "中下"),
                 # F17, F18: the arcs of the samples only
                 (symbol(whole, "1 1 0 1.5 0 90 0 0 -11 e 1.5"), dict(line_index=0, point=(50, 0)), "pointed arc"),
-                (symbol(whole, "1 1 0 1.5 0 180 2 1 -11 e 1.5"), dict(line_index=0, point=(50, 0)), "pointed arc"),
+                (symbol(whole, "1 1 0 1.5 0 180 2 1 -11 e 1.5"), on_60, "pointed arc"),
                 (symbol(whole, "1 1 0 1.5 0 180 0 0 -11 e 1.5"), dict(line_index=0, point=(50, 0), from_end=True),
                  "pointed arc"),
-                (symbol(*cut, "1 1 -1 0 -60 60 2 1 -11 e 1.5"), dict(on_b), "pointed arc"),
+                (symbol(*cut, "1 1 -1 0 -60 60 2 1 -11 e 1.5"), on_60, "pointed arc"),
                 (symbol("0 0 -1 0 -60 60 2 1 -11 e 1.5", header="1 S"), dict(line_index=None), "across 0 degrees"),
                 # F4, F5: solids a2 and a3
                 (symbol(*cut, "1 1 0 2 0 180 0 0 -1 a2 1.2"), dict(line_index=0, point=(50, 0)), "full circles"),
@@ -1156,7 +1190,7 @@ class DrawLineSymbolTests(unittest.TestCase):
                 (symbol("101 10 3 0 10 0", "1 1 0 0 1 1", header="2 S"), dict(line_index=0, point=(50, 20)),
                  "checked with one row 110 10 alone, 110 01 and"),
                 # F16: points
-                (symbol(*cut, "1 1 0 3 1 0 30000"), dict(on_b), "0 degree line"),
+                (symbol(*cut, "1 1 0 3 1 0 30000"), on_60, "0 degree line"),
                 (symbol(*cut, "1 1 0 3 2 0 30000"), dict(line_index=0, point=(50, 0)), "only points"),
                 (symbol("1 1 0 3 1 0 30000", header="0 S"), dict(line_index=None), "instruction count 0"),
                 (symbol("1 1 0 3 1 0 30000", header="1 S"), dict(line_index=None), "only points"),
@@ -1174,6 +1208,124 @@ class DrawLineSymbolTests(unittest.TestCase):
             # a scale row takes exactly one value
             for row in ("700 2 3", "700"):
                 self.assertEqual([c for c, _ in symbol(row, "0 0 0 0 4 2", header="0 S").reasons], ["unexplained_row"])
+
+    def s8e(self):
+        return {s.name: s for s in LineSymbolFile.open(HERE / "s8e" / "JW_OPT4D.DAT").symbols()}
+
+    def test_s8e_next_symbols(self):
+        # Jw_cad went on to the 10th and the 4th symbol (the screens of u14 and u15)
+        for name, number in (("TESTC8", 10), ("TESTC9", 4)):
+            doc = CadDocument.open(HERE / "s8e" / "b.jww")
+            self.assertEqual(draw_line_symbol(doc, self.s8e()[name], point=(200, -60)).next_symbol, number)
+
+    def test_s8e_forms_at_0_degrees(self):
+        # u01-u05 were placed on the 30 degree line only.  At 0 degrees: the same elements turned back
+        # (text 00 00 is not turned at either angle)
+        cos, sin = math.cos(math.pi / 6), math.sin(math.pi / 6)
+        mid = (50 * cos, -100 + 50 * sin)
+        for name in ("TESTC0", "TESTC1", "TESTC2", "TESTC3", "TESTC6"):
+            with self.subTest(name):
+                docs = []
+                for index, point in ((0, (50, 0)), (2, mid)):
+                    doc = CadDocument.open(HERE / "s8e" / "b.jww")
+                    drawn = draw_line_symbol(doc, self.s8e()[name], point=point, line_index=index)
+                    docs.append([doc.entities[i] for i in drawn.added])
+                self.assertEqual(len(docs[0]), len(docs[1]))
+                for flat, turned in zip(*docs):
+                    self.assertEqual((flat.entity_type, flat.attributes), (turned.entity_type, turned.attributes))
+                    g, h = flat.geometry, turned.geometry
+                    for key in ("radius", "start_angle", "arc_angle"):
+                        if key in h:
+                            self.assertAlmostEqual(g[key], h[key], 9)
+                    if "tilt_angle" in h and name != "TESTC6":
+                        self.assertAlmostEqual(h["tilt_angle"] - g["tilt_angle"], math.pi / 6, 9)
+                    for kx in [k for k in h if k.endswith("_x") and k != "size_x"]:
+                        dx, dy = h[kx] - mid[0], h[kx[:-1] + "y"] - mid[1]
+                        if name != "TESTC6" or flat.entity_type == "LINE":
+                            dx, dy = dx * cos + dy * sin, dy * cos - dx * sin
+                        self.assertAlmostEqual(g[kx], 50 + dx, 9)
+                        self.assertAlmostEqual(g[kx[:-1] + "y"], dy, 9)
+
+    def test_s8e_text_change_is_placed_as_text_input(self):
+        # u11 had a text input row 20000; a change row 21000 at 30 degrees has no sample of its own (the two
+        # were alike at 0 degrees, 104-s8b q07, q08)
+        from dataclasses import replace
+        symbol = self.s8e()["TESTD4"]
+        changed = replace(symbol, rows=tuple(replace(r, code1=21000) if r.code1 == 20000 else r for r in symbol.rows))
+        doc = CadDocument.open(HERE / "s8e" / "b.jww")
+        a, b = doc.line_points(2, units="paper")
+        draw_line_symbol(doc, changed, point=((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), line_index=2,
+                         write=dict(WRITE), texts=["AB"])
+        same(self, doc.entities, CadDocument.open(HERE / "s8e" / "u11.jww").entities, "21000")
+
+    def test_s8e_shrunk_text_width(self):
+        # ^1 takes one byte, half a full-width character, off the whole text (Jw_cad's help), whatever the
+        # last character is
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "JW_OPT4.DAT"
+            for content, bytes_left in (("AB^1", 1), ("ABφ^1", 3), ("Ｔ8^1", 2), ("φ^1", 1)):
+                with self.subTest(content):
+                    path.write_bytes(('#G\r\n1\r\n999\r\n1 S\r\n110 10 -10 0 10 0\r\n00 00 0 0 9 0 10000 402 "%s\r\n999\r\n'
+                                      % content).encode("cp932"))
+                    doc = CadDocument.open(HERE / "s8e" / "b.jww")
+                    drawn = draw_line_symbol(doc, LineSymbolFile.open(path).symbols()[0], point=(50, 0), line_index=0)
+                    g = doc.entities[drawn.added[-1]].geometry
+                    self.assertEqual(g["content"], content)
+                    self.assertAlmostEqual(g["end_x"] - g["start_x"], g["size_x"] * bytes_left / 2, 9)
+                    self.assertAlmostEqual((g["end_x"] + g["start_x"]) / 2, 50, 9)
+
+    def test_s8e_refusals(self):
+        doc = CadDocument.open(HERE / "s8e" / "b.jww")
+        before = doc.entities
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+
+            def symbol(*rows, header="1 S"):
+                (folder / "JW_OPT4.DAT").write_bytes(
+                    ("#G\r\n1\r\n999\r\n" + header + "\r\n" + "\r\n".join(rows) + "\r\n999\r\n").encode("cp932"))
+                return LineSymbolFile.open(folder / "JW_OPT4.DAT").symbols()[0]
+
+            left, whole = "110 01 -10 0 -3 0", "110 10 -10 0 10 0"
+            codes = "rows 111 10 and 111 11 in a symbol with the instruction count 1"
+            shrunk = "text ending in ^1"
+            cases = [  # (symbol, keyword arguments, part of the reason); by default on the 0 degree line
+                (symbol(left, "111 10 3 0 10 0", header="2 S"), {}, codes),
+                (symbol(left, "111 11 -1 0 1 0 3 1"), {}, codes),                  # own values
+                (symbol(left, "111 10 3 0 10 0"), dict(scale=2), codes),
+                (symbol("111 11 -1 0 1 0"), dict(line_index=None), codes),         # placed
+                (symbol(whole, "101 21 0 2 0 6"), {}, codes),                      # the instruction count 1
+                (symbol(whole, "101 21 0 2 0 6 3 1", header="2 S"), {}, codes),
+                (symbol(whole, "101 21 0 2 0 6", header="2 S"), dict(from_end=True), "not checked with from_end"),
+                (symbol(left, "111 10 3 0 10 0"), dict(from_end=True), "not checked with from_end"),
+                (symbol(whole, '1 1 0 0 9 0 10000 402 "A', header="2 S"), dict(from_end=True), "not checked with from_end"),
+                (symbol(whole, '0 0 0 0 9 0 10000 402 "A', header="2 S"), {}, "text 01 01 of 中中"),
+                (symbol(whole, '0 0 0 0 9 0 10000 402 "AB^1'), dict(line_index=3, point=(50 * math.cos(math.pi / 6), -75)),
+                 "0 degree line and a 30 degree line only"),                         # the marker, -60 degrees
+                (symbol('0 0 0 0 9 0 10000 402 "AB^1'), dict(line_index=None), shrunk),
+                (symbol(whole, '1 1 0 0 9 0 10000 2 "AB^1'), {}, shrunk),          # no reference point
+                (symbol(whole, '0 0 0 0 9 0 10000 402 "A^1'), {}, "two bytes or more"),
+                (symbol("762 10 5", '05 05 0 0 10 0 10000 2 -11 "AB^1', header="0 S"),
+                 dict(line_index=None, scale_point=(70, 10)), shrunk),
+                (symbol(whole, '0 0 0 0 9 0 10000 402 "AB^2'), {}, "text controls"),
+                (symbol(whole, '0 0 0 0 9 0 10000 402 "^uA^1'), {}, "text controls"),
+                (symbol(whole, '20000 0 0 -3 9 -3 10000 402 "A'), dict(texts=["AB^1"]), "text controls"),  # typed
+                (symbol(whole, '1 1 0 0 9 0 10000 702 "A'), {}, "中上"),
+                (symbol('0 0 0 0 9 0 10000 702 "A', header="0 S"), dict(line_index=None), "only text types"),
+                (symbol('20000 0 0 0 9 0 10000 702 "A'), dict(line_index=None, texts=["A"]), "中上"),     # count 1
+                (symbol(whole, "1 0 0 0 0 90 0 0 -11 e 2"), {}, "pointed arc"),
+                (symbol(whole, "1 1 0 0 90 180 0 0 -11 e 2"), {}, "pointed arc"),
+                (symbol(whole, "1 1 0 0 -90 90 0 0 -11 e 2", "1 1 0 0 0 360 0 0 -11 e 2"), {}, "pointed arc"),
+                (symbol(whole, "1 0 0 0 -90 90 0 0 -11 e 2"), dict(scale=(-1, 1)), "pointed arcs require"),
+                (symbol("1 1 0 0 -90 90 0 0 -11 e 2", whole), dict(from_end=True), "pointed arc"),
+                (symbol("101 10 3 0 10 0", "1 1 0 0 -90 90 0 0 -11 e 2"), {}, "a symbol on a pointed line needs"),
+            ]
+            for s, options, reason in cases:
+                with self.subTest(rows=[r.raw for r in s.rows], options=options):
+                    args = dict(point=(50, 0), line_index=0)
+                    args.update(options)
+                    with self.assertRaisesRegex(ValueError, re.escape(reason)):
+                        draw_line_symbol(doc, s, **args)
+                    self.assertIs(doc.entities, before)
 
     def test_two_lines_keep_the_line_direction(self):
         # a point up to 0.001 mm off line 1 must not tilt the cut pieces or the turned rows (commander, #165)
