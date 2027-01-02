@@ -172,7 +172,7 @@ class DimensionPointTests(TempDirTestCase):
                 self.assertFalse(target.exists())
                 with self.assertRaises(ValueError) as caught:
                     CadDocument.open(path, allow_unverified_point_styles=True).add_line((0, 0), (1, 0))
-                self.assertIn('cannot be edited or saved', str(caught.exception))
+                self.assertIn('allow_unverified_point_styles and has points', str(caught.exception))
 
     def test_points_of_a_dimension_inside_a_definition(self):
         dimension = Dimension(Line((0, 20), (10, 20)), Text((4, 21), (6, 21), '10'))
@@ -180,20 +180,23 @@ class DimensionPointTests(TempDirTestCase):
         raw = drawing([Line((0, 0), (1, 0)).record(), BlockReference((3, 3), 1).record()], definitions, zero=False)
         data = with_dimension_point_style(raw, 31)
         path = self.write('inner.jww', data)
-        with self.assertRaises(RecordError):
+        with self.assertRaises(RecordError) as caught:
             CadDocument.open(path)
+        self.assertIn('Unsupported point style', str(caught.exception))
         result = read_document(path, allow_unverified_point_styles=True)
         self.assertEqual(result['unverified_points'],
                          [dict(where='block_defs', index=0, entity=1, part='aux_points[0]', pen_style=31)])
         self.assertIn('Unverified point style (allow_unverified_point_styles): block definition 0, element 1, '
                       'dimension aux_points[0], style 31; read as a point without the code fields, the meaning of '
                       'this style is not verified', result['diagnostics'])
+        target = self.folder / 'inner_copy.jww'
         with self.assertRaises(ValueError) as caught:
-            CadDocument.open(path, allow_unverified_point_styles=True).save(self.folder / 'inner_copy.jww')
+            CadDocument.open(path, allow_unverified_point_styles=True).save(target)
         self.assertIn('allow_unverified_point_styles', str(caught.exception))
+        self.assertFalse(target.exists())
         with self.assertRaises(ValueError) as caught:
             CadDocument.open(path, allow_unverified_point_styles=True).add_line((0, 0), (1, 0))
-        self.assertIn('cannot be edited or saved', str(caught.exception))
+        self.assertIn('allow_unverified_point_styles and has points', str(caught.exception))
 
 
 class TextEndingInZeroTests(TempDirTestCase):
