@@ -57,15 +57,19 @@ _CIRCLE_CODE2 = _NO_POINTED | {11, 12, 13, 14}  # section 3-9: 1* in code (2) re
 # Line codes the explanation does not have: Jw_cad drew 111 10 and 111 11 as 101 10 and 101 01 (104-s8e u12),
 # and 101 21 as 101 01 (u13).  Other rows with the codes 11 and 21 stay unread.
 _UNEXPLAINED_LINES = {(111, 10): (101, 10), (111, 11): (101, 1), (101, 21): (101, 1)}
+# What a symbol with 111 10 or 111 11 may draw besides: the cut rows (the codes as drawn), and text 01 01, as
+# Jw_cad's own data has it.
+_WITH_CODE_11 = {("line", (110, 1)), ("line", (101, 10)), ("line", (101, 1)), ("text", (1, 1))}
 # Section 10 lists 11400 and 12930.  15000 is not listed there, but the owner's samples
 # (Issue #104: sk43 at the end of a symbol, sk54 at the start) drew the other rows as usual.
 _COMMANDS = {"11400", "12930", "15000"}
 _CONTROL_HEAD = re.compile(r"500|700|800|75[01]|76[0-8]|10000|11400|12930|15000")
 _DECIMAL = re.compile(r"\d+\.\d+")
 # Two values Jw_cad read as the whole number before the point, as the samples wrote them (104-s8e):
-# the instruction count 1.1 (u14) and the next symbol 4.1 (u15).  Other decimals stay unread.
+# the instruction count 1.1 (u14) and the next symbol 4.1 (u15; any number from 1 with .1, as the number only
+# names a symbol and the data has others).  Other decimals stay unread.
 _COUNT_AS_ONE = "1.1"
-_NEXT_TENTH = re.compile(r"(\d+)\.1")
+_NEXT_TENTH = re.compile(r"[1-9]\d*\.1")
 _SHIFTING = {"possible_missing_separator", "no_separator"}
 
 
@@ -589,7 +593,8 @@ _SHRINK = "^1"  # at the end of a text: evenly narrowed by one byte, half a full
 
 def _shrunk(row):
     """A text row whose own text ends in ^1, with no other control (104-s8e u05, u13)."""
-    return row.kind == "text" and not _is_input(row) and row.text.endswith(_SHRINK) and "^" not in row.text[:-2]
+    return (row.kind == "text" and not _is_input(row) and row.text.endswith(_SHRINK)
+            and not set(row.text[:-2]) & set("^%&=$"))  # other controls and embedded texts: not checked
 
 
 def _advance(content, preset, shrunk):
@@ -1090,15 +1095,16 @@ def _mouse_scales(mouse, point, scale_point, plan):
         if len(rows) != 1 or not _side_input(rows[0]) or float(rows[0].fields[1]) != by:
             _refuse("text of 760 with a y scale other than 1 was checked with one text input row 25006 06 of 左中 "
                     "or 右中 on the base point's y only")
-    sides = all(_side_input(r) for kind, r, _ in plan if kind == "text")
+    texts = [r for kind, r, _ in plan if kind == "text"]
+    sides = all(_side_input(r) for r in texts) and len({int(r.fields[5]) // 100 for r in texts}) == 1
     if text and (((sx < 0 or sy < 0) and not sides) or (code == 760 and 0 in (sx, sy))):
         # Scales of 0 or more with 762 (sk65, sk69, sk73, sk75, sk77, sk78, sk89-sk92), positive ones with 760
         # (sk79, sk87, sk88, sk93, 104-s8d r04).  Negative: text input rows 25006 06 of 左中 and 右中, which stay
         # upright and keep their side: both scales of 762 (104-s8e u07, u08), the x scale of 760 (u09, u10).
         # A negative y scale of 760 is a combination of them: 760 puts the base point by the same formula.
         _refuse("text in a symbol whose scale the mouse gives was checked with 762 and scales of 0 or more, "
-                "or 760 with positive scales, only; negative scales with text input rows 25006 06 of 左中 or 右中 "
-                "only, and 760 not with a scale 0")
+                "or 760 with positive scales, only; negative scales with text input rows 25006 06 of 左中 alone "
+                "or 右中 alone only, and 760 not with a scale 0")
     return code, bx, by, sx, sy
 
 
@@ -1129,6 +1135,8 @@ def _plan(symbol, pointed, angle, scales):
                     or symbol.instruction_count != (2 if row.code2 == 21 else 1):
                 _refuse("rows 111 10 and 111 11 in a symbol with the instruction count 1, and 101 21 with 2, were "
                         "checked on a pointed line, without own values, at the scale 1 only (line %d)" % row.line)
+            if row.code2 == 21 and float(row.fields[0]) != float(row.fields[2]):
+                _refuse("rows 101 21 were checked upright to the pointed line only (line %d)" % row.line)
             code1, code2 = _UNEXPLAINED_LINES[row.code1, row.code2]
             row = replace(row, code1=code1, code2=code2)
         if row.kind == "command" and row.code1 == 15000:
@@ -1365,6 +1373,14 @@ def _plan(symbol, pointed, angle, scales):
             kind == "line" and (row.code1, row.code2) == (100, 0) for kind, row, _ in plan):
         # no sample had them with 110 10 (104-s8a q08-q12); 104-s8d r07: drawn with 110 01 alone, not turned
         _refuse("rows 100 00 in a symbol with the instruction count 2 were checked with one row 110 01 alone")
+    if symbol.instruction_count == 2 and cuts != [0, 0, 1] and (
+            any(kind == "text" for kind, _, _ in plan) or any((r.code1, r.code2) == (101, 21) for r in symbol.rows)):
+        _refuse("text and rows 101 21 in a symbol with the instruction count 2 were checked with one row 110 10 "
+                "alone (104-s8e u13)")
+    if any(r.kind == "line" and r.code1 == 111 for r in symbol.rows) and (cuts[2] or any(
+            (kind, (row.code1, row.code2)) not in _WITH_CODE_11 for kind, row, _ in plan)):
+        _refuse("rows 111 10 and 111 11 were checked with the cut rows 110 01 and 101 10 or 111 10 only "
+                "(104-s8e u12), and are drawn with text 01 01 besides")
     if erase and cuts != [0, 0, 0]:
         _refuse("a row 110 09 with rows with control code 10 was not checked with samples")
     if erase and not plan:
@@ -1448,7 +1464,7 @@ def _stage8_arcs(plan, theta, stretch, from_end):
     of 0 or 30 degrees, first the cut rows (110 10 alone, 110 01 and 101 10, or 110 01 alone), then lines
     01 01 and quadrilateral or triangle solids a1.  The arcs 01 01: the half arcs 0-180, 180-360, -90-90 and
     90-270, arcs across 0 degrees, and arcs across 180 degrees within 90-270, with the writing values or
-    their own; the arcs 01 00: -90-90 and 90-270."""
+    their own; the arcs 01 00: -90-90 and 90-270 with the writing values."""
     if from_end or stretch != 1 or not _checked_angle(theta):
         return False
     lines = [(row.code1, row.code2) for kind, row, _ in plan if kind == "line"]
@@ -1463,7 +1479,7 @@ def _stage8_arcs(plan, theta, stretch, from_end):
         begin, end = _floats(row.fields[2:4])
         sideways = (begin, end) in ((-90, 90), (90, 270))
         if (row.code1, row.code2) == (1, 0):
-            if not sideways:
+            if not sideways or row.fields[4:6] != ("0", "0"):
                 return False
         elif (row.code1, row.code2) != (1, 1) or not (
                 sideways or (begin, end) in ((0, 180), (180, 360)) or begin < 0 < end or 90 <= begin < 180 < end <= 270):

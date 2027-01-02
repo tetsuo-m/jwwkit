@@ -1258,6 +1258,19 @@ class DrawLineSymbolTests(unittest.TestCase):
                          write=dict(WRITE), texts=["AB"])
         same(self, doc.entities, CadDocument.open(HERE / "s8e" / "u11.jww").entities, "21000")
 
+    def test_s8e_code_11_with_text(self):
+        # Jw_cad's own data has 111 10 with text 01 01; drawn as with 101 10
+        drawn = []
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "JW_OPT4.DAT"
+            for code in ("111", "101"):
+                path.write_bytes(("#G\r\n1\r\n999\r\n1 S\r\n110 01 -10 0 -2 0\r\n%s 10 2 0 10 0\r\n"
+                                  '01 01 0 0 9 0 10000 402 "K\r\n999\r\n' % code).encode("cp932"))
+                doc = CadDocument.open(HERE / "s8e" / "b.jww")
+                draw_line_symbol(doc, LineSymbolFile.open(path).symbols()[0], point=(50, 0), line_index=0)
+                drawn.append([repr(e) for e in doc.entities])
+        self.assertEqual(*drawn)
+
     def test_s8e_shrunk_text_width(self):
         # ^1 takes one byte, half a full-width character, off the whole text (Jw_cad's help), whatever the
         # last character is
@@ -1290,6 +1303,21 @@ class DrawLineSymbolTests(unittest.TestCase):
             shrunk = "text ending in ^1"
             cases = [  # (symbol, keyword arguments, part of the reason); by default on the 0 degree line
                 (symbol(left, "111 10 3 0 10 0", header="2 S"), {}, codes),
+                # the codes 11 and 21 with the samples' other rows only
+                (symbol(left, "111 10 3 0 10 0", "1 1 0 0 -90 90 0 0 -11 e 2"), {}, "rows 111 10 and 111 11 were"),
+                (symbol(left, "111 10 3 0 10 0", "100 0 0 0 1 1"), {}, "rows 111 10 and 111 11 were"),
+                (symbol(left, "111 10 3 0 10 0", "1 1 0 0 1 1"), {}, "rows 111 10 and 111 11 were"),
+                (symbol(left, "111 10 3 0 10 0", '20000 0 0 -3 9 -3 10000 402 "A'), dict(texts=["A"]),
+                 "rows 111 10 and 111 11 were"),
+                (symbol(whole, "111 11 -1 0 1 0"), {}, "rows 111 10 and 111 11 were"),
+                (symbol(whole, "101 21 0 2 1 6", header="2 S"), {}, "upright to the pointed line"),
+                (symbol(left, "101 21 0 2 0 6", header="2 S"), {}, "one row 110 10 alone (104-s8e u13)"),
+                (symbol(left, "101 10 3 0 10 0", '1 1 0 0 9 0 10000 402 "A', header="2 S"), {},
+                 "one row 110 10 alone (104-s8e u13)"),
+                (symbol(whole, "1 0 0 0 -90 90 3 1 -11 e 2"), {}, "pointed arc"),      # 01 00 with its own values
+                # a negative scale with 左中 and 右中 mixed
+                (symbol("762 10 5", '25006 6 5 5 15 5 10000 302 -11 "A', '25006 6 5 2 15 2 10000 502 -11 "B', header="0 S"),
+                 dict(line_index=None, scale_point=(70, -10), texts=["A", "B"]), "左中 alone or 右中 alone"),
                 (symbol(left, "111 11 -1 0 1 0 3 1"), {}, codes),                  # own values
                 (symbol(left, "111 10 3 0 10 0"), dict(scale=2), codes),
                 (symbol("111 11 -1 0 1 0"), dict(line_index=None), codes),         # placed
@@ -1308,6 +1336,9 @@ class DrawLineSymbolTests(unittest.TestCase):
                  dict(line_index=None, scale_point=(70, 10)), shrunk),
                 (symbol(whole, '0 0 0 0 9 0 10000 402 "AB^2'), {}, "text controls"),
                 (symbol(whole, '0 0 0 0 9 0 10000 402 "^uA^1'), {}, "text controls"),
+                (symbol(whole, '0 0 0 0 9 0 10000 402 "%d1^1'), {}, "text controls"),
+                (symbol(whole, '0 0 0 0 9 0 10000 402 "&JA^1'), {}, "text controls"),
+                (symbol(whole, '0 0 0 0 9 0 10000 402 "=FA^1'), {}, "text controls"),
                 (symbol(whole, '20000 0 0 -3 9 -3 10000 402 "A'), dict(texts=["AB^1"]), "text controls"),  # typed
                 (symbol(whole, '1 1 0 0 9 0 10000 702 "A'), {}, "中上"),
                 (symbol('0 0 0 0 9 0 10000 702 "A', header="0 S"), dict(line_index=None), "only text types"),

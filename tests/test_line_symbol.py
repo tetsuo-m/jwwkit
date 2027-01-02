@@ -205,7 +205,7 @@ class LineSymbolTests(unittest.TestCase):
                              ("10 01 -9 0 -3 0", "1.1 S"), ("202 20 0 1 0 9", "1.1 S")):
             with self.subTest(rows=rows, header=header):
                 self.assertEqual([x for x, _ in self.one(rows, header).reasons], ["instruction_count"])
-        for row in ("10000 4.2", "10000 4.10", "10000 .1", "10000 4."):
+        for row in ("10000 4.2", "10000 4.10", "10000 .1", "10000 4.", "10000 0.1", "10000 04.1", "10000 -4.1"):
             with self.subTest(row=row):
                 self.assertEqual([x for x, _ in self.one(row + "\n00 00 0 0 1 0").reasons], ["unexplained_row"])
         for row in ("11 10 3 0 9 0", "111 01 3 0 9 0", "110 11 3 0 9 0", "111 21 3 0 9 0", "101 11 3 0 9 0",
