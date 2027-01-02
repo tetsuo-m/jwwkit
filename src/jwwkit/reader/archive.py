@@ -622,6 +622,8 @@ def read_document(path, *, schema_profile='strict', allow_truncated=False, allow
     最後まで読み切ったら False、照合していない限定の読取りなら None（分からない）。
     allow_invalid_text=True のときだけ、要素の文字の CP932 で読めないバイトの並びを U+FFFD にして読み、
     置き換えた所を invalid_text と診断に出す（#170。ezjww の文字と同じであることを確かめる）。"""
+    if type(allow_invalid_text) is not bool:
+        raise TypeError('allow_invalid_text must be bool')
     native = read_native_document(path)
     progress = {} if allow_truncated else None
     try:

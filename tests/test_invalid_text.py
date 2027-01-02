@@ -83,6 +83,10 @@ class DefaultRefusesTests(TempDirTestCase):
     def test_argument_must_be_bool(self):
         with self.assertRaises(TypeError):
             read_records_bytes(fixture(420).read_bytes(), allow_invalid_text='yes')
+        for truncated in (False, True):
+            with self.subTest(allow_truncated=truncated):
+                with self.assertRaises(TypeError):
+                    read_document(fixture(420), allow_truncated=truncated, allow_invalid_text='yes')
 
 
 class AllowInvalidTextTests(TempDirTestCase):
@@ -90,7 +94,7 @@ class AllowInvalidTextTests(TempDirTestCase):
         data = invalid_drawing()
         parsed = read_records_bytes(data, allow_invalid_text=True)
         index = first_text_index(parsed)
-        self.assertEqual(parsed['entities'][index]['content'], '�AQB')
+        self.assertEqual(parsed['entities'][index]['content'], '\ufffdAQB')
         self.assertEqual(parsed['invalid_text'], [dict(where='entities', index=index, entity=None, part=None,
                                                        field='content', char_index=0, bytes='86')])
         # the other texts are read as before
@@ -100,7 +104,7 @@ class AllowInvalidTextTests(TempDirTestCase):
         path = self.write('bad.jww', invalid_drawing())
         result = read_document(path, allow_invalid_text=True)
         index = first_text_index(result)
-        self.assertEqual(result['entities'][index]['content'], '�AQB')
+        self.assertEqual(result['entities'][index]['content'], '\ufffdAQB')
         self.assertEqual(len(result['invalid_text']), 1)
         self.assertIn(f'Invalid text replaced (allow_invalid_text): element {index} content, character 0, '
                       'bytes 86 -> U+FFFD', result['diagnostics'])
@@ -146,7 +150,7 @@ class AllowInvalidTextTests(TempDirTestCase):
     def test_open_reads_but_refuses_save_and_edit(self):
         path = self.write('bad.jww', invalid_drawing())
         document = CadDocument.open(path, allow_invalid_text=True)
-        self.assertIn('�AQB', [e.raw.get('content') for e in document.entities])
+        self.assertIn('\ufffdAQB', [e.raw.get('content') for e in document.entities])
         target = self.folder / 'copy.jww'
         with self.assertRaises(ValueError) as caught:
             document.save(target)
@@ -163,6 +167,27 @@ class AllowInvalidTextTests(TempDirTestCase):
         self.assertTrue(result['truncated'])
         self.assertEqual([i['bytes'] for i in result['invalid_text']], ['86'])
         self.assertTrue(any(d.startswith('Invalid text replaced') for d in result['diagnostics'] if isinstance(d, str)))
+
+
+class ImportSourceTests(TempDirTestCase):
+    def test_import_group_refuses_a_source_with_invalid_text(self):
+        # The source of import_group is always read the default way, so invalid text there is refused.
+        data = fixture(700).read_bytes()
+        parsed = read_records_bytes(data)
+        for entity in parsed['entities']:
+            if entity['type'] == 'TEXT':
+                entity['content'] = 'QAQB'
+                entity.source_strings = None
+        body = serialize_body(parsed['entities'], parsed['block_defs'], 700, encoding='cp932',
+                              raw_trailer=parsed['raw_trailer'])
+        raw = bytearray(data[:parsed['header_end']] + body)
+        raw[raw.find(MARK) + 1] = 0x86
+        source = self.write('source.jww', bytes(raw))
+        self.assertTrue(read_records_bytes(bytes(raw), allow_invalid_text=True)['invalid_text'])
+        destination = CadDocument.open(fixture(700))
+        with self.assertRaises(RecordError) as caught:
+            destination.import_group(source, 0, 1)
+        self.assertIn("'cp932' codec can't decode byte 0x86", str(caught.exception))
 
 
 class NothingReplacedTests(TempDirTestCase):
