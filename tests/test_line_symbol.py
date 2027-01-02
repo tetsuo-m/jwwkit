@@ -102,7 +102,7 @@ class LineSymbolTests(unittest.TestCase):
 
     def test_reasons(self):
         cases = {
-            "instruction_count": [("1 0 0 1 0", "1.1 S"), ("1 0 0 1 0", "3 S")],
+            "instruction_count": [("1 0 0 1 0", "1.2 S"), ("1 0 0 1 0", "3 S")],
             "missing_name": [("1 1 0 0 1 0", "1")],
             "unexplained_row": [("1 1 0 0 1 0 7", "1 S"), ("01 01 0 0 0 360 0 0 -11 e 2 0.5", "1 S"),
                                 ("01 01 0 0 0 360 0 0 -11 e -2", "1 S"), ("01 01 0 0 10 0 10 0 -1 a2 0 5 0 5", "1 S"),
@@ -190,6 +190,29 @@ class LineSymbolTests(unittest.TestCase):
         # another unread count (no number) still makes the later numbers uncertain
         f = self.write("\n".join(["#G", "2", "999", "A", "00 00 0 0 1 0", "999", "1 B", "999"]) + "\n")
         self.assertEqual([x for x, _ in f.groups[0].symbols[1].reasons], ["number_uncertain"])
+
+    def test_decimals_and_codes_jw_cad_drew(self):
+        # Issue #104, 104-s8e: the instruction count 1.1 is 1 (u14), the next symbol 4.1 is the 4th (u15), and the
+        # line codes 111 10, 111 11 (u12) and 101 21 (u13) are read; the rows keep what the file has
+        s = self.one("10000 4.1\n00 00 0 0 1 0", "1.1 S")
+        self.assertEqual((s.readable, s.instruction_count, s.rows[0].fields), (True, 1, ("4.1",)))
+        s = self.one("110 01 -9 0 -3 0\n111 10 3 0 9 0\n111 11 -1 0 1 0\n101 21 0 2 0 6")
+        self.assertEqual([(r.code1, r.code2) for r in s.rows], [(110, 1), (111, 10), (111, 11), (101, 21)])
+        self.assertTrue(s.readable)
+        # other decimals, 1.1 with a pointed line, and other rows with the codes 11 and 21 stay unread
+        for rows, header in (("00 00 0 0 1 0", "1.0 S"), ("00 00 0 0 1 0", "1.10 S"), ("00 00 0 0 1 0", "1.5 S"),
+                             ("00 00 0 0 1 0", "0.1 S"), ("00 00 0 0 1 0", "2.1 S"), ("110 10 -9 0 9 0", "1.1 S"),
+                             ("10 01 -9 0 -3 0", "1.1 S"), ("202 20 0 1 0 9", "1.1 S")):
+            with self.subTest(rows=rows, header=header):
+                self.assertEqual([x for x, _ in self.one(rows, header).reasons], ["instruction_count"])
+        for row in ("10000 4.2", "10000 4.10", "10000 .1", "10000 4.", "10000 0.1", "10000 04.1", "10000 -4.1"):
+            with self.subTest(row=row):
+                self.assertEqual([x for x, _ in self.one(row + "\n00 00 0 0 1 0").reasons], ["unexplained_row"])
+        for row in ("11 10 3 0 9 0", "111 01 3 0 9 0", "110 11 3 0 9 0", "111 21 3 0 9 0", "101 11 3 0 9 0",
+                    "211 10 3 0 9 0", "201 21 0 2 0 6", "101 22 0 2 0 6", "1 21 0 2 0 6",
+                    "111 11 0 0 0 360 0 0 -11 e 2"):
+            with self.subTest(row=row):
+                self.assertEqual([x for x, _ in self.one(row).reasons], ["unknown_control_code"])
 
     def test_numbers_after_a_possible_shift_are_uncertain(self):
         def group(*lines):
