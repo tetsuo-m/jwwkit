@@ -625,7 +625,8 @@ def read_document(path, *, schema_profile='strict', allow_truncated=False, allow
     native = read_native_document(path)
     progress = {} if allow_truncated else None
     try:
-        raw = (read_records(path, schema_profile=schema_profile, allow_invalid_text=allow_invalid_text)
+        extra = dict(allow_invalid_text=True) if allow_invalid_text else {}   # the default call is as before
+        raw = (read_records(path, schema_profile=schema_profile, **extra)
                if progress is None else _read_records_bytes(Path(path).read_bytes(), schema_profile, progress,
                                                             allow_invalid_text=allow_invalid_text))
     except (RecordError, UnicodeError, struct.error) as exc:
