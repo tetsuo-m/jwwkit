@@ -64,7 +64,8 @@ class CadDocument:
     _imported_group: bool = field(default=False, repr=False, compare=False)
 
     @classmethod
-    def open(cls, path: str | Path, *, include_metadata: bool = False, schema_profile: str = 'strict') -> "CadDocument":
+    def open(cls, path: str | Path, *, include_metadata: bool = False, schema_profile: str = 'strict',
+             allow_invalid_text: bool = False) -> "CadDocument":
         """strict既定で原ヘッダー・本文を保持する。rebro_schema0と古い版（v230/v300/v351/v420）は読取り/無編集別名保存のみ。v600でクラスの版700（今のJw_cad）は、既にあるクラスの編集だけ保存できる。"""
         source = Path(path)
         from jwwkit.writer.preserved import _capture_source, keeps_class_declarations
@@ -72,9 +73,12 @@ class CadDocument:
         # same bytes, so they share no containers and neither needs a deep copy (#25). The checks
         # (re-serialisation, ezjww cross-check) run on the first read, which becomes the snapshot;
         # the model is read from the same in-memory bytes only after ezjww's result is gone.
-        source_bytes, source_records = _capture_source(source, schema_profile=schema_profile)
+        # allow_invalid_text (#170): text that is not CP932 is read as U+FFFD; such a document is never saved or edited.
+        source_bytes, source_records = _capture_source(source, schema_profile=schema_profile,
+                                                       allow_invalid_text=allow_invalid_text)
         parsed = _read_document_with(source, source_records)
-        model_records = read_records_bytes(source_bytes, schema_profile=schema_profile)
+        model_records = read_records_bytes(source_bytes, schema_profile=schema_profile,
+                                           allow_invalid_text=allow_invalid_text)
         parsed['entities'], parsed['block_defs'] = model_records['entities'], model_records['block_defs']
         del model_records
         if source.read_bytes() != source_bytes:
@@ -105,6 +109,10 @@ class CadDocument:
         save_document(self, path)
 
     def _require_editable(self):
+        if self._source_records and self._source_records.get('invalid_text'):
+            from jwwkit.writer.preserved import INVALID_TEXT_SAVE_REFUSED
+            raise ValueError(INVALID_TEXT_SAVE_REFUSED.replace('cannot be saved, even unedited',
+                                                               'cannot be edited or saved'))
         if self._source_records and self._source_records.get('schema_profile') == 'rebro_schema0':
             raise ValueError('rebro_schema0 is read-only; editing is not yet supported')
         if self._source_records and is_read_only_version(self._source_records['version']):
