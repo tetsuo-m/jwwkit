@@ -10,7 +10,7 @@ import struct
 import unittest
 
 from jwwkit import CadDocument
-from jwwkit.line_document import Line
+from jwwkit.line_document import Circle, Line
 from jwwkit.normalization import inspect_schema_normalization
 from jwwkit.reader.archive import RecordError, read_records, read_records_bytes
 from jwwkit.writer.preserved import capture_source, serialize_body
@@ -184,6 +184,49 @@ class StillRejectedTests(TempDirTestCase):
         target = self.folder / 'short_form_copy.jww'
         CadDocument.open(self.write('short_form.jww', short)).save(target)
         self.assertEqual(target.read_bytes(), short)
+
+    def test_420_230_long_counts_and_long_references_with_two_classes(self):
+        # The form of the real drawings (#174, #176): 65535 or more elements (the long count) and the long class
+        # references from map index 32769 on, here with two classes (lines and circles).
+        data = fixture(420).read_bytes()
+        end = read_records_bytes(data)['header_end']
+        records = [Circle((i, 0), 1).record() if i % 3 == 1 else Line((i, 0), (i, 1)).record() for i in range(65540)]
+        def body(schema):
+            return data[:end] + serialize_body(records, [], 420, encoding='utf-16le', class_schema=schema,
+                                               old_extended_counts=True)
+        short = body(230)
+        self.assertEqual(struct.unpack_from('<HI', short, end), (65535, 65540))
+        # (420, 0) has the same bytes but the schema words, and reads in the short form: its element offsets
+        spans = [s for s in read_records_bytes(body(0))['spans'] if s['class_name'] in ('CDataSen', 'CDataEnko')]
+        self.assertEqual(len(spans), 65540)
+        # map indexes counted here, not by the writer: a new class takes one index and its element the next,
+        # an element of a declared class (short reference 0x8000 | class index) one
+        out, last, next_index, switched = bytearray(), 0, 1, 0
+        for span in spans:
+            start = span['base_offset']
+            tag, = struct.unpack_from('<H', short, start - 2)
+            if tag & 0x8000:
+                if next_index >= 32769:
+                    out += short[last:start - 2] + struct.pack('<HI', 0x7fff, 0x80000000 | (tag & 0x7fff))
+                    last, switched = start, switched + 1
+                next_index += 1
+            else:
+                next_index += 2
+        long_form = bytes(out + short[last:])
+        self.assertEqual(switched, 65540 - 32766)
+        parsed = read_records_bytes(long_form)
+        self.assertEqual((len(parsed['entities']), parsed['class_schema'], parsed['reference_form']),
+                         (65540, 230, 'map_count'))
+        path = self.write('long_counts.jww', long_form)
+        document = CadDocument.open(path)
+        self.assertEqual(document.entity_counts, {'LINE': 43693, 'CIRCLE': 21847})
+        target = self.folder / 'long_counts_copy.jww'
+        document.save(target)
+        self.assertEqual(target.read_bytes(), long_form)
+        with self.assertRaises(ValueError):
+            CadDocument.open(path).add_line((0, 0), (1, 0))
+        with self.assertRaises(RecordError):     # the short references with the long count stay refused
+            read_records_bytes(short)
 
     def test_other_long_class_reference_forms_are_rejected(self):
         cases = {'switch at map index 32768': (dict(switch=32766), 'Unobserved switch to long class references'),

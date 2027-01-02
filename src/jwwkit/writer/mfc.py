@@ -3,7 +3,7 @@ import struct
 from jwwkit.model.base import BASE_KEYS
 from .strings import cstring
 
-MAP_COUNT_LONG_FROM = 32769  # the same as jwwkit.reader.archive.MAP_COUNT_LONG_FROM (#174)
+from jwwkit.reader.archive import MAP_COUNT_LONG_FROM  # one value for reading and writing (#174)
 
 
 def records_bytes(records, registry=None, *, version=700, encoding="utf-16le", sequence="entities"):

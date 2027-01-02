@@ -65,6 +65,9 @@ class JwsDocument:
                 raise RecordError('Inverted JWS bounds')
             c.jws_observed_old_classes = JWS_OBSERVED_OLD_CLASSES
             entities, definitions, _ = read_entity_sequences(c, version)
+            if getattr(c, 'map_count_references', False):
+                # the long class references of (420, 230) JWW drawings (#174) are not observed in JWS
+                raise RecordError('Unobserved long class reference form in JWS')
             if c.pos != len(data):
                 raise RecordError('Unsupported JWS trailer')
             if any(d['type'] != 'BLOCK_DEF' for d in definitions):
