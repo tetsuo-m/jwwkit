@@ -56,8 +56,8 @@ OBSERVED_CLASS_SCHEMA_PAIRS = frozenset({
 JWW_VERSIONS = (230, 300, 351, 420, 600, 700)
 SAME_CLASS_SCHEMA_VERSIONS = frozenset({230, 300, 351, 420, 600, 700})
 # Canonical extended counts (65535 marker + DWORD >= 65535) in old versions were
-# observed only in (230, 700) and (420, 0) drawings (#41), and in one (420, 420) drawing (#170). Large (420, 230) drawings stay
-# rejected: they also write class references in a form jwwkit cannot write back (#40).
+# observed only in (230, 700) and (420, 0) drawings (#41), in one (420, 420) drawing (#170), and in 6 (420, 230)
+# drawings that also use the long class-reference form below (#174); (420, 230) is accepted only with that form.
 OLD_EXTENDED_COUNT_PAIRS = frozenset({(230, 700), (420, 0), (420, 420), (420, 230)})
 # A class-reference form of older Jw_cad (#174): from map index 32769 on, every class reference is written as
 # WORD 0x7FFF + DWORD, whatever the class index (before it, the usual short form). Found only in (420, 230)
@@ -363,6 +363,10 @@ def _check_sequences(c, version, definitions):
             raise RecordError(f'Old version {version} without class declarations is unobserved')
         if c.old_extended_counts and (version, class_schema) not in OLD_EXTENDED_COUNT_PAIRS:
             raise RecordError(f'Extended sequence count unobserved for ({version}, {class_schema})')
+    if (c.old_extended_counts and (version, class_schema) in MAP_COUNT_REFERENCE_PAIRS
+            and not getattr(c, 'map_count_references', False)):
+        raise RecordError(f'Extended sequence count unobserved for ({version}, {class_schema}) '
+                          'without the long class-reference form')
     if getattr(c, 'map_count_references', False) and (version, class_schema) not in MAP_COUNT_REFERENCE_PAIRS:
         raise RecordError(f'Map-count class-reference form unobserved for ({version}, {class_schema})')
     return class_schema, _count_forms(c, version, class_schema, definitions)

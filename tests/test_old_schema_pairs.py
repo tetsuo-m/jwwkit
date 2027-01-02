@@ -108,11 +108,12 @@ class StillRejectedTests(TempDirTestCase):
                         read_records_bytes(bytes(changed))
                     self.assertIn('Unsupported point style', str(caught.exception))
 
-    def test_extended_counts_only_for_420_0_420_and_230(self):
+    def test_extended_counts_only_for_420_0_and_420_in_the_short_form(self):
         data = fixture(420).read_bytes()
         end = read_records_bytes(data)['header_end']
         records = lines(65535)
-        for schema, accepted in ((0, True), (420, True), (230, True), (1, False), (310, False)):
+        # (420, 230) only with the long class-reference form (test_420_230_long_class_references_are_written_back)
+        for schema, accepted in ((0, True), (420, True), (230, False), (1, False), (310, False)):
             with self.subTest(schema=schema):
                 body = serialize_body(records, [], 420, encoding='utf-16le', old_extended_counts=True,
                                       class_schema=schema)
