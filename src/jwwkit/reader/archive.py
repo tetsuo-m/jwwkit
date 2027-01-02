@@ -58,7 +58,13 @@ SAME_CLASS_SCHEMA_VERSIONS = frozenset({230, 300, 351, 420, 600, 700})
 # Canonical extended counts (65535 marker + DWORD >= 65535) in old versions were
 # observed only in (230, 700) and (420, 0) drawings (#41), and in one (420, 420) drawing (#170). Large (420, 230) drawings stay
 # rejected: they also write class references in a form jwwkit cannot write back (#40).
-OLD_EXTENDED_COUNT_PAIRS = frozenset({(230, 700), (420, 0), (420, 420)})
+OLD_EXTENDED_COUNT_PAIRS = frozenset({(230, 700), (420, 0), (420, 420), (420, 230)})
+# A class-reference form of older Jw_cad (#174): from map index 32769 on, every class reference is written as
+# WORD 0x7FFF + DWORD, whatever the class index (before it, the usual short form). Found only in (420, 230)
+# drawings (6 real drawings, more than 65535 elements each, all switching at map index 32769); read read-only
+# and written back in the same form. Another switching point, or a short reference after it, is refused.
+MAP_COUNT_REFERENCE_PAIRS = frozenset({(420, 230)})
+MAP_COUNT_LONG_FROM = 32769
 # Old JWS versions have their own observed class lists; only the JWS reader applies them.
 JWS_OBSERVED_OLD_CLASSES = {
     230: frozenset({'CDataSen', 'CDataEnko', 'CDataMoji'}),
@@ -338,6 +344,8 @@ def _read_records(c):
     if count_forms is not None:
         # Only drawings that use the form get the key, so the result for every other drawing is unchanged.
         result['count_forms'] = count_forms
+    if c.map_count_references:
+        result['reference_form'] = 'map_count'     # only such drawings get the key (#174)
     return result
 
 
@@ -355,6 +363,8 @@ def _check_sequences(c, version, definitions):
             raise RecordError(f'Old version {version} without class declarations is unobserved')
         if c.old_extended_counts and (version, class_schema) not in OLD_EXTENDED_COUNT_PAIRS:
             raise RecordError(f'Extended sequence count unobserved for ({version}, {class_schema})')
+    if getattr(c, 'map_count_references', False) and (version, class_schema) not in MAP_COUNT_REFERENCE_PAIRS:
+        raise RecordError(f'Map-count class-reference form unobserved for ({version}, {class_schema})')
     return class_schema, _count_forms(c, version, class_schema, definitions)
 
 
@@ -402,6 +412,7 @@ def _count_forms(c, version, class_schema, definitions):
 def read_entity_sequences(c, version):
     """Shared bounded MFC sequences; caller verifies container/version/trailer."""
     classes, spans, next_index = {}, [], 1
+    c.map_count_references = False     # long class references from MAP_COUNT_LONG_FROM on (#174)
 
     def base():
         if version < 351:  # the pen width field exists from 351
@@ -546,8 +557,15 @@ def read_entity_sequences(c, version):
                 class_index = extended & 0x7fffffff
                 if not extended & 0x80000000 or class_index not in classes:
                     raise RecordError('Unsupported extended object/class reference')
+                if class_index < 32767 and not c.map_count_references:
+                    # the long form where the short one would do: the map-count form (#174)
+                    if next_index != MAP_COUNT_LONG_FROM:
+                        raise RecordError(f'Unobserved switch to long class references (map index {next_index})')
+                    c.map_count_references = True
                 name = classes[class_index]
             elif tag & 32768 and (tag & 32767) in classes:
+                if c.map_count_references:
+                    raise RecordError('Unsupported mix of class-reference forms (a short one after the long form)')
                 name = classes[tag & 32767]
             else:
                 raise RecordError('Unsupported object/class reference')

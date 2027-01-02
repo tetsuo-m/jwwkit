@@ -3,6 +3,8 @@ import struct
 from jwwkit.model.base import BASE_KEYS
 from .strings import cstring
 
+MAP_COUNT_LONG_FROM = 32769  # the same as jwwkit.reader.archive.MAP_COUNT_LONG_FROM (#174)
+
 
 def records_bytes(records, registry=None, *, version=700, encoding="utf-16le", sequence="entities"):
     """確認済みJWW230/300/351/420/600/700・JWS230/351/420/600/700のMFC要素列を保存する。
@@ -45,7 +47,9 @@ def records_bytes(records, registry=None, *, version=700, encoding="utf-16le", s
             classes[name] = registry['next_index']
             registry['next_index'] += 1
             data += struct.pack('<HHH', 65535, schema, len(name)) + name
-        elif classes[name] >= 32767:
+        elif classes[name] >= 32767 or (registry.get('reference_form') == 'map_count'
+                                        and registry['next_index'] >= MAP_COUNT_LONG_FROM):
+            # the form of older Jw_cad (#174): long from map index MAP_COUNT_LONG_FROM on, as read
             # WORD予約値0x7fffに続くDWORDクラス参照。既知の大規模図面と一致。
             data += struct.pack('<HI', 32767, 0x80000000 | classes[name])
         else:
