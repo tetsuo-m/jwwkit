@@ -57,9 +57,6 @@ _CIRCLE_CODE2 = _NO_POINTED | {11, 12, 13, 14}  # section 3-9: 1* in code (2) re
 # Line codes the explanation does not have: Jw_cad drew 111 10 and 111 11 as 101 10 and 101 01 (104-s8e u12),
 # and 101 21 as 101 01 (u13).  Other rows with the codes 11 and 21 stay unread.
 _UNEXPLAINED_LINES = {(111, 10): (101, 10), (111, 11): (101, 1), (101, 21): (101, 1)}
-# What a symbol with 111 10 or 111 11 may draw besides: the cut rows (the codes as drawn), and text 01 01, as
-# Jw_cad's own data has it.
-_WITH_CODE_11 = {("line", (110, 1)), ("line", (101, 10)), ("line", (101, 1)), ("text", (1, 1))}
 # Section 10 lists 11400 and 12930.  15000 is not listed there, but the owner's samples
 # (Issue #104: sk43 at the end of a symbol, sk54 at the start) drew the other rows as usual.
 _COMMANDS = {"11400", "12930", "15000"}
@@ -1377,10 +1374,15 @@ def _plan(symbol, pointed, angle, scales):
             any(kind == "text" for kind, _, _ in plan) or any((r.code1, r.code2) == (101, 21) for r in symbol.rows)):
         _refuse("text and rows 101 21 in a symbol with the instruction count 2 were checked with one row 110 10 "
                 "alone (104-s8e u13)")
-    if any(r.kind == "line" and r.code1 == 111 for r in symbol.rows) and (cuts[2] or any(
-            (kind, (row.code1, row.code2)) not in _WITH_CODE_11 for kind, row, _ in plan)):
+    if any(r.kind == "line" and r.code1 == 111 for r in symbol.rows) and (erase or cuts != [1, 1, 0] or any(
+            not (r.kind == "line" and len(r.fields) == 4 and (r.code1, r.code2) in (
+                 (110, 1), (101, 10), (111, 10), (111, 11))
+                 # Jw_cad's own data has text 01 01 of 中中 in such a symbol
+                 or r.kind == "text" and (r.code1, r.code2) == (1, 1) and int(r.fields[5]) // 100 == _MIDDLE_MIDDLE
+                 and not _shrunk(r)
+                 or r.code1 == 8) for r in symbol.rows)):
         _refuse("rows 111 10 and 111 11 were checked with the cut rows 110 01 and 101 10 or 111 10 only "
-                "(104-s8e u12), and are drawn with text 01 01 besides")
+                "(104-s8e u12), and are drawn with text 01 01 of 中中 besides")
     if erase and cuts != [0, 0, 0]:
         _refuse("a row 110 09 with rows with control code 10 was not checked with samples")
     if erase and not plan:

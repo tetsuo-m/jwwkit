@@ -1310,6 +1310,12 @@ class DrawLineSymbolTests(unittest.TestCase):
                 (symbol(left, "111 10 3 0 10 0", '20000 0 0 -3 9 -3 10000 402 "A'), dict(texts=["A"]),
                  "rows 111 10 and 111 11 were"),
                 (symbol(whole, "111 11 -1 0 1 0"), {}, "rows 111 10 and 111 11 were"),
+                (symbol(left, "111 11 -1 0 1 0"), {}, "rows 111 10 and 111 11 were"),              # cut on the left only
+                (symbol("110 9 -10 0 0 0", "111 11 -1 0 1 0"), {}, "rows 111 10 and 111 11 were"),  # the line removed
+                (symbol(left, "111 10 3 0 10 0", "101 1 -1 0 1 0"), {}, "rows 111 10 and 111 11 were"),
+                (symbol(left + " 3 1", "111 10 3 0 10 0"), {}, "rows 111 10 and 111 11 were"),
+                (symbol(left, "111 10 3 0 10 0", '1 1 0 0 9 0 10000 102 "A'), {}, "rows 111 10 and 111 11 were"),
+                (symbol(left, "111 10 3 0 10 0", '1 1 0 0 9 0 10000 402 "AB^1'), {}, "rows 111 10 and 111 11 were"),
                 (symbol(whole, "101 21 0 2 1 6", header="2 S"), {}, "upright to the pointed line"),
                 (symbol(left, "101 21 0 2 0 6", header="2 S"), {}, "one row 110 10 alone (104-s8e u13)"),
                 (symbol(left, "101 10 3 0 10 0", '1 1 0 0 9 0 10000 402 "A', header="2 S"), {},
