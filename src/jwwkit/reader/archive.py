@@ -22,9 +22,25 @@ REBRO_SCHEMA0_CLASSES = {600: ('CDataSen', 'CDataEnko', 'CDataMoji'),
                          700: ('CDataSen', 'CDataEnko', 'CDataMoji', 'CDataTen', 'CDataSolid')}
 REBRO_SCHEMA0_TYPES = {600: ('LINE', 'CIRCLE', 'ARC', 'TEXT'),
                        700: ('LINE', 'CIRCLE', 'ARC', 'TEXT', 'POINT', 'SOLID', 'CIRCLE_SOLID')}
+# Reading with rebro_schema0 (read-only) also accepts the classes and kinds found in 78 more real drawings (#174):
+# v600 with points, solids, blocks and block definitions, v700 with blocks, definitions and dimensions. There
+# jwwkit and ezjww agreed and the body re-serialised losslessly. Schema normalization (_normalization_inspection)
+# keeps using REBRO_SCHEMA0_CLASSES only, so no more drawings become editable through it.
+REBRO_SCHEMA0_READ_CLASSES = {600: ('CDataSen', 'CDataEnko', 'CDataMoji', 'CDataTen', 'CDataSolid', 'CDataBlock',
+                                    'CDataList'),
+                              700: ('CDataSen', 'CDataEnko', 'CDataMoji', 'CDataTen', 'CDataSolid', 'CDataBlock',
+                                    'CDataList', 'CDataSunpou')}
+REBRO_SCHEMA0_READ_TYPES = {600: ('LINE', 'CIRCLE', 'ARC', 'TEXT', 'POINT', 'SOLID', 'BLOCK'),
+                            700: ('LINE', 'CIRCLE', 'ARC', 'TEXT', 'POINT', 'SOLID', 'CIRCLE_SOLID', 'BLOCK',
+                                  'DIMENSION')}
 REBRO_SCHEMA0_HINT = ('; schema=0: explicit schema_profile="rebro_schema0" permits only observed '
-                      'v600 CDataSen/CDataEnko/CDataMoji and v700 CDataSen/CDataEnko/CDataMoji/CDataTen/CDataSolid '
+                      'v600 CDataSen/CDataEnko/CDataMoji/CDataTen/CDataSolid/CDataBlock/CDataList and '
+                      'v700 CDataSen/CDataEnko/CDataMoji/CDataTen/CDataSolid/CDataBlock/CDataList/CDataSunpou '
                       '(read-only)')
+# Point styles other than 1 and 100 (from v252), found in real drawings (#174): read only with
+# allow_unverified_point_styles=True, as points without the code fields (as ezjww reads them). What the style
+# means is not verified; each such point is reported and the document is never edited or saved.
+UNVERIFIED_POINT_STYLES = frozenset({2, 5, 31, 49})
 # ezjww 0.7.14 diagnostics for a list it could not read to the end: the main entity list (severity error;
 # the entities before that point are kept and no block definitions are read), the block definition list (error;
 # the definitions before that point are kept) and the v700 image archive after it (warning; the images before
@@ -130,6 +146,7 @@ class Record(dict):
     """公開辞書の値を変えず、無変更CStringの原バイトを内部保持する。"""
     source_strings = None
     invalid_text = None     # allow_invalid_text (#170): {field: [{char_index, bytes}]} for replaced text
+    unverified_point_style = False   # allow_unverified_point_styles (#174): a point read with such a style
 
 
 def invalid_text_items(entities, block_defs):
@@ -151,6 +168,37 @@ def invalid_text_items(entities, block_defs):
         for j, e in enumerate(d['entities']):
             walk(e, 'block_defs', i, j)
     return items
+
+
+def unverified_point_items(entities, block_defs):
+    """Points read with allow_unverified_point_styles (#174), in order: where, index, entity (as in
+    invalid_text_items), part (None, or 'aux_points[k]' for the k-th auxiliary point of a dimension; #175)
+    and the style value."""
+    items = []
+    def walk(record, where, index, entity):
+        if getattr(record, 'unverified_point_style', False):
+            items.append(dict(where=where, index=index, entity=entity, part=None,
+                              pen_style=record['base']['pen_style']))
+        if record.get('type') == 'DIMENSION':
+            for k, point in enumerate(record['aux_points']):
+                if getattr(point, 'unverified_point_style', False):
+                    items.append(dict(where=where, index=index, entity=entity, part=f'aux_points[{k}]',
+                                      pen_style=point['base']['pen_style']))
+    for i, e in enumerate(entities):
+        walk(e, 'entities', i, None)
+    for i, d in enumerate(block_defs):
+        for j, e in enumerate(d['entities']):
+            walk(e, 'block_defs', i, j)
+    return items
+
+
+def unverified_point_diagnostic(item):
+    place = (f'element {item["index"]}' if item['where'] == 'entities' else
+             f'block definition {item["index"]}, element {item["entity"]}')
+    if item.get('part'):
+        place += f', dimension {item["part"]}'
+    return (f'Unverified point style (allow_unverified_point_styles): {place}, style {item["pen_style"]}; '
+            'read as a point without the code fields, the meaning of this style is not verified')
 
 
 def invalid_text_diagnostic(item):
@@ -235,21 +283,26 @@ def _decode_replacing(raw, c):
     return ''.join(parts)
 
 
-def read_records(path, *, schema_profile='strict', allow_invalid_text=False):
-    """v600/v700と観測済みの古い版の本文を読む。strict既定、rebro_schema0はv600の3クラス・v700の5クラスの観測済みの形だけ。"""
+def read_records(path, *, schema_profile='strict', allow_invalid_text=False, allow_unverified_point_styles=False):
+    """v600/v700と観測済みの古い版の本文を読む。strict既定、rebro_schema0はv600の7クラス・v700の8クラス（ブロック定義の中も）の観測済みの形だけ。"""
     return read_records_bytes(Path(path).read_bytes(), schema_profile=schema_profile,
-                              allow_invalid_text=allow_invalid_text)
+                              allow_invalid_text=allow_invalid_text,
+                              allow_unverified_point_styles=allow_unverified_point_styles)
 
 
-def read_records_bytes(data, *, schema_profile='strict', allow_invalid_text=False):
+def read_records_bytes(data, *, schema_profile='strict', allow_invalid_text=False, allow_unverified_point_styles=False):
     """原バイト列の本文を読む。strict既定、限定schema0は明示指定し、位置付きで拒否する。
 
     allow_invalid_text=True のときだけ、要素の文字の CP932 で読めないバイトの並びを U+FFFD にし、
-    置き換えた所を結果の invalid_text に返す（置き換えがなければ、結果は既定と同じ。#170）。"""
-    return _read_records_bytes(data, schema_profile, allow_invalid_text=allow_invalid_text)
+    置き換えた所を結果の invalid_text に返す（置き換えがなければ、結果は既定と同じ。#170）。
+    allow_unverified_point_styles=True のときだけ、点の線種 2・5・31・49 をコードの欄のない点として読み、
+    その点を結果の unverified_points に返す（なければ、結果は既定と同じ。#174）。"""
+    return _read_records_bytes(data, schema_profile, allow_invalid_text=allow_invalid_text,
+                               allow_unverified_point_styles=allow_unverified_point_styles)
 
 
-def _read_records_bytes(data, schema_profile, progress=None, *, allow_invalid_text=False):
+def _read_records_bytes(data, schema_profile, progress=None, *, allow_invalid_text=False,
+                        allow_unverified_point_styles=False):
     """read_records_bytes; with a progress dict (read_document(allow_truncated=True), #130), what was read
     completely before the file ended is left in it (see _read_progress)."""
     if schema_profile not in ('strict', 'rebro_schema0'):
@@ -261,11 +314,18 @@ def _read_records_bytes(data, schema_profile, progress=None, *, allow_invalid_te
     if type(allow_invalid_text) is not bool:
         raise TypeError('allow_invalid_text must be bool')
     c.invalid_text = [] if allow_invalid_text else None
+    if type(allow_unverified_point_styles) is not bool:
+        raise TypeError('allow_unverified_point_styles must be bool')
+    c.unverified_points = [] if allow_unverified_point_styles else None
+    c.rebro_read_scope = True    # reading (#174); schema normalization builds its own cursor and keeps the #36 scope
     try:
         result = _read_records(c)
         items = invalid_text_items(result['entities'], result['block_defs'])
         if items:
             result['invalid_text'] = items
+        points = unverified_point_items(result['entities'], result['block_defs'])
+        if points:
+            result['unverified_points'] = points
         return result
     except (ValueError, UnicodeError, struct.error) as exc:
         if progress is not None and (_file_ended(exc) or _marked(exc, 'count_overrun')):
@@ -314,11 +374,19 @@ def _read_records(c):
     entities, definitions, spans = read_entity_sequences(c, version)
     class_schema, count_forms = _check_sequences(c, version, definitions)
     if c.schema_profile == 'rebro_schema0':
-        if definitions or any(r['type'] not in REBRO_SCHEMA0_TYPES[version] for r in entities):
+        wide = getattr(c, 'rebro_read_scope', False)
+        kinds = (REBRO_SCHEMA0_READ_TYPES if wide else REBRO_SCHEMA0_TYPES)[version]
+        inside = [r for d in definitions for r in d['entities']]
+        if (definitions and not wide) or any(r['type'] not in kinds for r in entities + inside):
             raise RecordError('Unobserved structure for rebro_schema0')
-        # Points and solids (v700, #36): only the forms observed in real drawings.
-        for r in entities:
-            if r['type'] == 'POINT' and (r['base']['pen_style'] != 1 or r['is_temporary'] or r['code']):
+        # Points and solids (v700 #36, v600 and definitions #174): only the forms observed in real drawings.
+        # A point style outside 1 is read only with allow_unverified_point_styles (it is checked when read).
+        for r in entities + inside:
+            # Style 100 with the code fields (point markers) is also found (7 drawings, #174); temporary points are not.
+            style = r['base']['pen_style'] if r['type'] == 'POINT' else None
+            styles = (1, 100) if wide else (1,)
+            if r['type'] == 'POINT' and ((style not in styles and not getattr(r, 'unverified_point_style', False))
+                                         or r['is_temporary'] or (r['code'] and style != 100)):
                 raise RecordError('Unobserved point form for rebro_schema0')
             if (r['type'] in ('SOLID', 'CIRCLE_SOLID') and (r['base']['pen_color'] == 10
                     or r['base']['pen_style'] != (1 if r['type'] == 'SOLID' else 101))):
@@ -458,7 +526,10 @@ def read_entity_sequences(c, version):
             elif b['pen_style'] == 100:
                 r.update(zip(('code','angle','scale'), c.unpack('<Idd')))
             elif b['pen_style'] != 1:
-                raise RecordError('Unsupported point style')
+                if getattr(c, 'unverified_points', None) is None or b['pen_style'] not in UNVERIFIED_POINT_STYLES:
+                    raise RecordError('Unsupported point style')
+                r = Record(r)                    # read as a point without the code fields (#174)
+                r.unverified_point_style = True
         elif name == 'CDataMoji':
             r = Record(type='TEXT', base=b, **dict(zip(TEXT_KEYS, c.unpack('<ddddIdddd'))))
             string_fields(r, ('font_name', 'content'))
@@ -543,8 +614,9 @@ def read_entity_sequences(c, version):
                 if schema == version and same_schema_versions is not None and version not in same_schema_versions:
                     raise RecordError(f'Unsupported class schema: {schema}, class={name} (unobserved for v{version})')
                 if schema != version:
-                    accepted = (profile == 'rebro_schema0' and version in REBRO_SCHEMA0_CLASSES
-                                and schema == 0 and name in REBRO_SCHEMA0_CLASSES[version])
+                    scope = REBRO_SCHEMA0_READ_CLASSES if getattr(c, 'rebro_read_scope', False) else REBRO_SCHEMA0_CLASSES
+                    accepted = (profile == 'rebro_schema0' and version in scope
+                                and schema == 0 and name in scope[version])
                     accepted = accepted or (profile == 'strict'
                                 and (version, schema) in getattr(c, 'accepted_schema_pairs', ()))
                     if not accepted:
@@ -633,7 +705,8 @@ def _marked(exc, mark):
     return False
 
 
-def read_document(path, *, schema_profile='strict', allow_truncated=False, allow_invalid_text=False):
+def read_document(path, *, schema_profile='strict', allow_truncated=False, allow_invalid_text=False,
+                  allow_unverified_point_styles=False):
     """既知本文を標準Readerと照合して文字・寸法属性を補う。未照合文字は診断を残し安全な編集保存を保証しない。
 
     jwwkit が読めない図面（strict で、クラスの版でない理由）は、ezjww の結果を照合せずに返す（限定の読取り）。
@@ -643,16 +716,25 @@ def read_document(path, *, schema_profile='strict', allow_truncated=False, allow
     そのときの結果には、いつも truncated と truncated_at を付ける。truncated は、切れて読み切った分を返したら True、
     最後まで読み切ったら False、照合していない限定の読取りなら None（分からない）。
     allow_invalid_text=True のときだけ、要素の文字の CP932 で読めないバイトの並びを U+FFFD にして読み、
-    置き換えた所を invalid_text と診断に出す（#170。ezjww の文字と同じであることを確かめる）。"""
+    置き換えた所を invalid_text と診断に出す（#170。ezjww の文字と同じであることを確かめる）。
+    allow_unverified_point_styles=True のときだけ、点の線種 2・5・31・49 を読み、その点を unverified_points と
+    診断に出す（#174）。"""
     if type(allow_invalid_text) is not bool:
         raise TypeError('allow_invalid_text must be bool')
+    if type(allow_unverified_point_styles) is not bool:
+        raise TypeError('allow_unverified_point_styles must be bool')
     native = read_native_document(path)
     progress = {} if allow_truncated else None
     try:
-        extra = dict(allow_invalid_text=True) if allow_invalid_text else {}   # the default call is as before
+        extra = {}   # the default call is as before
+        if allow_invalid_text:
+            extra['allow_invalid_text'] = True
+        if allow_unverified_point_styles:
+            extra['allow_unverified_point_styles'] = True
         raw = (read_records(path, schema_profile=schema_profile, **extra)
                if progress is None else _read_records_bytes(Path(path).read_bytes(), schema_profile, progress,
-                                                            allow_invalid_text=allow_invalid_text))
+                                                            allow_invalid_text=allow_invalid_text,
+                                                            allow_unverified_point_styles=allow_unverified_point_styles))
     except (RecordError, UnicodeError, struct.error) as exc:
         if schema_profile != 'strict' or 'Unsupported class schema' in str(exc):
             raise
@@ -801,11 +883,16 @@ def _cross_check(native, raw):
             mine, theirs = mine['entities'][item['entity']], theirs['entities'][item['entity']]
         if item['part'] is not None:
             mine, theirs = mine[item['part']], theirs[item['part']]
-        if mine[item['field']] != theirs.get(item['field']):
+        # ezjww drops the 0x00 bytes at the end of every text (#174); jwwkit keeps the bytes as in the file.
+        if mine[item['field']].rstrip('\x00') != (theirs.get(item['field']) or '').rstrip('\x00'):
             raise RecordError(f'Replaced text differs from ezjww ({invalid_text_diagnostic(item)})')
+    points = unverified_point_items(raw['entities'], raw['block_defs'])
     native['entities'] = raw['entities']
     native['block_defs'] = raw['block_defs']
     if items:
         native['invalid_text'] = items
         native['diagnostics'].extend(invalid_text_diagnostic(item) for item in items)
+    if points:
+        native['unverified_points'] = points
+        native['diagnostics'].extend(unverified_point_diagnostic(item) for item in points)
     return native
