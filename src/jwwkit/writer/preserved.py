@@ -121,13 +121,14 @@ def expected_count_forms(original, entities, definitions):
     return dict(entities=top, block_defs=listed, definition_entities=inside)
 
 
-def capture_source(path, *, schema_profile='strict', allow_invalid_text=False):
+def capture_source(path, *, schema_profile='strict', allow_invalid_text=False, allow_unverified_point_styles=False):
     """開く時点の原データを捕捉し、本文再直列化の全バイト一致を確認する。"""
-    raw, parsed = _capture_source(path, schema_profile=schema_profile, allow_invalid_text=allow_invalid_text)
+    raw, parsed = _capture_source(path, schema_profile=schema_profile, allow_invalid_text=allow_invalid_text,
+                                  allow_unverified_point_styles=allow_unverified_point_styles)
     return raw, copy.deepcopy(parsed)
 
 
-def _capture_source(path, *, schema_profile='strict', allow_invalid_text=False):
+def _capture_source(path, *, schema_profile='strict', allow_invalid_text=False, allow_unverified_point_styles=False):
     """capture_source without the final deep copy: the caller owns the returned records (#25).
 
     The records are a fresh read that nothing else references; CadDocument.open keeps them as
@@ -135,7 +136,8 @@ def _capture_source(path, *, schema_profile='strict', allow_invalid_text=False):
     """
     source = Path(path)
     raw = source.read_bytes()
-    parsed = read_records_bytes(raw, schema_profile=schema_profile, allow_invalid_text=allow_invalid_text)
+    parsed = read_records_bytes(raw, schema_profile=schema_profile, allow_invalid_text=allow_invalid_text,
+                                allow_unverified_point_styles=allow_unverified_point_styles)
     original = raw[parsed["header_end"]:]
     encodings = ["cp932"] if parsed["version"] == 600 else ["utf-16le", "cp932"]
     body = b''
@@ -550,6 +552,10 @@ def _readonly_bytes(document):
 
 INVALID_TEXT_SAVE_REFUSED = ('The drawing was opened with allow_invalid_text and some text was replaced with U+FFFD, '
                              'so it cannot be saved, even unedited (the text would differ from the original)')
+UNVERIFIED_POINTS_SAVE_REFUSED = ('The drawing was opened with allow_unverified_point_styles and has points whose style '
+                                 'is not verified, so it cannot be saved, even unedited')
+UNVERIFIED_POINTS_EDIT_REFUSED = ('The drawing was opened with allow_unverified_point_styles and has points whose style '
+                                  'is not verified, so it cannot be edited or saved')
 INVALID_TEXT_EDIT_REFUSED = ('The drawing was opened with allow_invalid_text and some text was replaced with U+FFFD, '
                              'so it cannot be edited or saved (the text would differ from the original)')
 
@@ -561,6 +567,8 @@ def save_document(document, path):
         raise ValueError("原ファイルを上書きできません。別名を指定してください")
     if (document._source_records or {}).get('invalid_text'):
         raise ValueError(INVALID_TEXT_SAVE_REFUSED)
+    if (document._source_records or {}).get('unverified_points'):
+        raise ValueError(UNVERIFIED_POINTS_SAVE_REFUSED)
     data = _document_bytes(document)
     with target.open("xb") as stream:
         stream.write(data)

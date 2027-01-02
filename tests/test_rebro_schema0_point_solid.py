@@ -2,8 +2,12 @@
 
 Accepted are only the forms observed in 37 real drawings (Issue #35): points of line type 1 that are
 not temporary and carry no symbol fields, solids of line type 1 and circle solids of line type 101,
-neither with an RGB colour. Everything else stays rejected: other forms, dimension and block
-declarations, line types 31 and 49, images, and points or solids in v600.
+neither with an RGB colour. Everything else stays rejected: other forms, line types 31 and 49 (without
+allow_unverified_point_styles), images.
+
+Issue #174: reading with rebro_schema0 (read-only) also accepts what 78 more real drawings have: v700
+dimensions, blocks and definitions, v600 points, solids, blocks and definitions, and points of line type 100
+with the symbol fields. The schema normalization keeps the #36 scope: those drawings stay 'unsupported' there.
 """
 import copy
 import hashlib
@@ -21,7 +25,8 @@ from jwwkit.writer.preserved import serialize_body
 from jwwkit._normalization_inspection import inspect_bytes
 
 FIXTURES = Path(__file__).resolve().parent / 'fixtures'
-HINT_700 = 'v700 CDataSen/CDataEnko/CDataMoji/CDataTen/CDataSolid'
+HINT_700 = 'v700 CDataSen/CDataEnko/CDataMoji/CDataTen/CDataSolid/CDataBlock/CDataList/CDataSunpou'
+HINT_600 = 'v600 CDataSen/CDataEnko/CDataMoji/CDataTen/CDataSolid/CDataBlock/CDataList'
 
 
 def circle_solid(**changes):
@@ -81,6 +86,19 @@ class RebroSchema0PointSolidTests(unittest.TestCase):
         path = self.folder / name
         path.write_bytes(data)
         return path
+
+    def assert_read_only_not_normalized(self, data, name='read.jww'):
+        """#174: opens with rebro_schema0, saves unedited byte-identically, refuses edits, is not normalized."""
+        path = self.write(name, data)
+        document = CadDocument.open(path, schema_profile='rebro_schema0')
+        target = self.folder / f'saved_{name}'
+        document.save(target)
+        self.assertEqual(target.read_bytes(), data)
+        with self.assertRaises(ValueError):
+            CadDocument.open(path, schema_profile='rebro_schema0').add_line((0, 0), (1, 0))
+        info, output = inspect_bytes(data, path)
+        self.assertEqual((info['status'], output), ('unsupported', None))
+        return document, info
 
     def assert_rejected(self, data, text, name='rejected.jww'):
         path = self.write(name, data)
@@ -150,8 +168,9 @@ class RebroSchema0PointSolidTests(unittest.TestCase):
         point, solid = Point((1, 1)).record(), Solid(((0, 0), (1, 0), (1, 1), (0, 1))).record()
         cases = {
             'temporary point': (Point((1, 1), is_temporary=True).record(), 'Unobserved point form for rebro_schema0'),
-            'symbol point (line type 100)': (with_style(point, 100, code=5, angle=0.5, scale=1.0),
-                                             'Unobserved point form for rebro_schema0'),
+            'temporary symbol point (line type 100)': (with_style(Point((1, 1), is_temporary=True).record(), 100,
+                                                                  code=5, angle=0.5, scale=1.0),
+                                                       'Unobserved point form for rebro_schema0'),
             'point line type 2': (with_style(point, 2), 'Unsupported point style'),
             'RGB solid': (Solid(((0, 0), (1, 0), (1, 1), (0, 1)), rgb=(255, 0, 0), color=10).record(),
                           'Unobserved solid form for rebro_schema0'),
@@ -173,7 +192,13 @@ class RebroSchema0PointSolidTests(unittest.TestCase):
                                                      'Unsupported point style')
                 self.assertTrue(message.startswith('Unsupported point style; element=entities[1]'), message)
 
-    def test_dimension_and_block_declarations_stay_rejected(self):
+    def test_symbol_points_are_read_but_not_normalized(self):
+        # #174: line type 100 with the symbol fields, found in 7 real drawings.
+        point = with_style(Point((1, 1)).record(), 100, code=5, angle=0.5, scale=1.0)
+        document, info = self.assert_read_only_not_normalized(drawing([Line((0, 0), (1, 0)).record(), point]))
+        self.assertTrue(info['reason'].startswith('Unobserved point form for rebro_schema0'), info['reason'])
+
+    def test_dimension_and_block_declarations_are_read_but_not_normalized(self):
         cases = {
             'dimension': ([Line((0, 0), (1, 0)).record(),
                            Dimension(Line((0, 20), (10, 20)), Text((4, 21), (6, 21), '10')).record()], [],
@@ -184,20 +209,18 @@ class RebroSchema0PointSolidTests(unittest.TestCase):
         }
         for name, (records, definitions, classes) in cases.items():
             with self.subTest(case=name):
-                message, info = self.assert_rejected(drawing(records, definitions), 'Unsupported class schema: 0, class=')
-                self.assertIn(message.split('class=')[1].split(';')[0], classes)
-                self.assertIn(HINT_700, message)
-                self.assertTrue(info['unsupported_declarations'])
+                document, info = self.assert_read_only_not_normalized(drawing(records, definitions), f'{name}.jww')
+                names = {d['name'] for d in info['unsupported_declarations']}
+                self.assertTrue(names and names <= classes, names)
                 self.assertEqual({d['reason'] for d in info['unsupported_declarations']},
                                  {'outside_observed_schema0_scope'})
 
-    def test_public_sample_with_dimension_and_block_stays_rejected(self):
+    def test_public_sample_stays_rejected_on_its_unobserved_solid(self):
+        # The public v700 sample has dimensions and blocks (now read) and a solid form that is not observed.
         data = bytearray((FIXTURES / 'jwcad_saved' / 'jwcad10036_save_v700.jww').read_bytes())
         for declaration in read_records_bytes(bytes(data))['class_declarations']:
             struct.pack_into('<H', data, declaration['offset'] + 2, 0)
-        message, info = self.assert_rejected(bytes(data), 'Unsupported class schema: 0')
-        rejected_class = message.split('class=')[1].split(';')[0]
-        self.assertIn(rejected_class, {'CDataSunpou', 'CDataBlock', 'CDataList'})
+        self.assert_rejected(bytes(data), 'Unobserved solid form for rebro_schema0')
 
     def test_images_stay_rejected(self):
         data = bytearray((FIXTURES / 'jwcad_images' / 'a5.jww').read_bytes())
@@ -207,14 +230,23 @@ class RebroSchema0PointSolidTests(unittest.TestCase):
             struct.pack_into('<H', data, declaration['offset'] + 2, 0)
         self.assert_rejected(bytes(data), 'Images unobserved for rebro_schema0')
 
-    def test_v600_points_and_solids_stay_rejected(self):
-        for name, record, cls in (('point', Point((1, 1)).record(), 'CDataTen'),
-                                  ('solid', Solid(((0, 0), (1, 0), (1, 1), (0, 1))).record(), 'CDataSolid'),
-                                  ('circle solid', circle_solid(), 'CDataSolid')):
+    def test_v600_points_solids_and_blocks_are_read_but_not_normalized(self):
+        # #174: found in 12 real v600 drawings. Circle solids and dimensions were not found in v600.
+        for name, records, definitions in (
+                ('point', [Point((1, 1)).record()], []),
+                ('solid', [Solid(((0, 0), (1, 0), (1, 1), (0, 1))).record()], []),
+                ('block', [BlockReference((3, 3), 1).record()],
+                 [BlockDefinition(1, 'synthetic block', [Line((0, 0), (1, 1)), Point((1, 1))]).record(True)])):
             with self.subTest(case=name):
-                message, info = self.assert_rejected(drawing([Line((0, 0), (1, 0)).record(), record], version=600),
-                                                     f'Unsupported class schema: 0, class={cls}')
-                self.assertIn('v600 CDataSen/CDataEnko/CDataMoji', message)
+                self.assert_read_only_not_normalized(
+                    drawing([Line((0, 0), (1, 0)).record(), *records], definitions, version=600), f'v600_{name}.jww')
+        self.assert_rejected(drawing([Line((0, 0), (1, 0)).record(), circle_solid()], version=600),
+                             'Unobserved structure for rebro_schema0')
+        message, _ = self.assert_rejected(
+            drawing([Line((0, 0), (1, 0)).record(),
+                     Dimension(Line((0, 20), (10, 20)), Text((4, 21), (6, 21), '10')).record()], version=600),
+            'Unsupported class schema: 0, class=CDataSunpou')
+        self.assertIn(HINT_600, message)
         # The three classes are still accepted in v600
         data = drawing([Line((0, 0), (10, 0)).record(), Circle((5, 5), 2).record(),
                         Text((0, 0), (5, 0), 'synthetic').record()], version=600)
@@ -227,9 +259,11 @@ class RebroSchema0PointSolidTests(unittest.TestCase):
 
     def test_rejection_hint_names_the_classes_per_version(self):
         message, _ = self.assert_rejected(
-            drawing([Line((0, 0), (1, 0)).record(), Point((1, 1)).record()], version=600), 'class=CDataTen')
+            drawing([Line((0, 0), (1, 0)).record(),
+                     Dimension(Line((0, 20), (10, 20)), Text((4, 21), (6, 21), '10')).record()], version=600),
+            'class=CDataSunpou')
         self.assertIn('; schema=0: explicit schema_profile="rebro_schema0" permits only observed '
-                      'v600 CDataSen/CDataEnko/CDataMoji and ' + HINT_700 + ' (read-only)', message)
+                      + HINT_600 + ' and ' + HINT_700 + ' (read-only)', message)
 
 
 if __name__ == '__main__':
