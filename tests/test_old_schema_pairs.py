@@ -12,7 +12,8 @@ import unittest
 from jwwkit import CadDocument
 from jwwkit.line_document import Circle, Line
 from jwwkit.normalization import inspect_schema_normalization
-from jwwkit.reader.archive import RecordError, read_records, read_records_bytes
+from jwwkit.reader.archive import Cursor, RecordError, read_entity_sequences, read_records, read_records_bytes
+from jwwkit.reader.jws import JwsDocument
 from jwwkit.writer.preserved import capture_source, serialize_body
 
 from test_old_versions import PUBLIC_TYPES, patch_schemas
@@ -223,10 +224,30 @@ class StillRejectedTests(TempDirTestCase):
         target = self.folder / 'long_counts_copy.jww'
         document.save(target)
         self.assertEqual(target.read_bytes(), long_form)
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ValueError) as caught:
             CadDocument.open(path).add_line((0, 0), (1, 0))
-        with self.assertRaises(RecordError):     # the short references with the long count stay refused
+        self.assertIn('read-only', str(caught.exception))
+        with self.assertRaises(RecordError) as caught:     # the short references with the long count stay refused
             read_records_bytes(short)
+        self.assertIn('without the long class-reference form', str(caught.exception))
+
+    def test_long_class_references_are_rejected_in_jws(self):
+        # #176: JWS reading does not go through the pair checks; the form is not observed in JWS.
+        body = serialize_body(lines(40000), [], 600, encoding='cp932')
+        spans = read_entity_sequences(Cursor(body), 600)[2]
+        out, last = bytearray(), 0
+        for span in spans[32767:]:                    # from map index 32769 on (one class)
+            start = span['base_offset']
+            self.assertEqual(body[start - 2:start], struct.pack('<H', 0x8001))
+            out += body[last:start - 2] + struct.pack('<HI', 0x7fff, 0x80000001)
+            last = start
+        long_body = bytes(out + body[last:])
+        header = (b'JwsData.' + b'.' * 192 + struct.pack('<I', 600) + struct.pack('<dd', 0, 0)
+                  + struct.pack('<16d', *([1.0] * 16)) + bytes(72) + struct.pack('<4d', 0, 0, 1, 1))
+        JwsDocument.from_bytes(header + body)         # the short form reads
+        with self.assertRaises(RecordError) as caught:
+            JwsDocument.from_bytes(header + long_body)
+        self.assertIn('Unobserved long class reference form in JWS', str(caught.exception))
 
     def test_other_long_class_reference_forms_are_rejected(self):
         cases = {'switch at map index 32768': (dict(switch=32766), 'Unobserved switch to long class references'),
