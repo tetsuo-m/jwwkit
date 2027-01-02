@@ -480,7 +480,7 @@ read_records(path, *, schema_profile='strict')
 
 対応範囲・拒否条件：strict既定。明示schema_profile="rebro_schema0"はv600はschema0のSen/Enko/Moji、v700は加えてTen/Solid（点は線種1・仮点でない・記号の欄なし、ソリッドは線種1、円のソリッドは線種101で、どちらもRGB指定なしの形だけ）で宣言の順序/値も返す。strictはクラスの版がファイルの版と同じ宣言（v230/v300/v351/v600/v700）と、観測済みの組（ファイルの版600・230・300・351・420でクラスの版700。宣言がすべて700のときだけ）と、古い版で手元の図面に観測した組（（420,0）（420,1）（420,230）（420,310）（300,1）（351,1）（230,65535）（420,420）。宣言がすべて同じ値のときだけ）を受け付け、結果のclass_schemaに宣言の版を返す。古い版のヘッダーは公式の説明の区間の表で読み、420未満にはSXFの色名・線種名がない（空の一覧）。（420,700）の根拠は見本1件だけ。600と700の混在は拒否。混在・他クラス・画像/定義は拒否。未知クラス/末尾、切断、64bit/非正規/上限超の個数と未知参照を拒否。65535以上はWORDマーカー+DWORD（古い版では（230,700）と（420,0）と（420,420）だけ）。65535未満をWORDマーカー+DWORDで書く個数は、ファイルの版700・クラスの版700の図面でだけ受け付け、並びの種類（図面直下・定義の並び・定義の中）ごとの書き方を結果のcount_formsに返す（その書き方の図面だけ。定義の中の並びは、定義どうしで同じ書き方のときだけ受け付け、混在は拒否）。それ以外の非正規の個数は拒否し、拒否の文に受け付ける組を示す。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/reader/archive.py#L171)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/reader/archive.py#L182)。
 
 ### `read_records_bytes`
 
@@ -492,7 +492,7 @@ read_records_bytes(data, *, schema_profile='strict')
 
 対応範囲・拒否条件：strict既定。明示schema_profile="rebro_schema0"はv600はschema0のSen/Enko/Moji、v700は加えてTen/Solid（点は線種1・仮点でない・記号の欄なし、ソリッドは線種1、円のソリッドは線種101で、どちらもRGB指定なしの形だけ）で宣言の順序/値も返す。strictはクラスの版がファイルの版と同じ宣言（v230/v300/v351/v600/v700）と、観測済みの組（ファイルの版600・230・300・351・420でクラスの版700。宣言がすべて700のときだけ）と、古い版で手元の図面に観測した組（（420,0）（420,1）（420,230）（420,310）（300,1）（351,1）（230,65535）（420,420）。宣言がすべて同じ値のときだけ）を受け付け、結果のclass_schemaに宣言の版を返す。古い版のヘッダーは公式の説明の区間の表で読み、420未満にはSXFの色名・線種名がない（空の一覧）。（420,700）の根拠は見本1件だけ。600と700の混在は拒否。混在・他クラス・画像/定義は拒否。未知クラス/末尾、切断、64bit/非正規/上限超の個数と未知参照を拒否。65535以上はWORDマーカー+DWORD（古い版では（230,700）と（420,0）と（420,420）だけ）。65535未満をWORDマーカー+DWORDで書く個数は、ファイルの版700・クラスの版700の図面でだけ受け付け、並びの種類（図面直下・定義の並び・定義の中）ごとの書き方を結果のcount_formsに返す（その書き方の図面だけ。定義の中の並びは、定義どうしで同じ書き方のときだけ受け付け、混在は拒否）。それ以外の非正規の個数は拒否し、拒否の文に受け付ける組を示す。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/reader/archive.py#L176)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/reader/archive.py#L187)。
 
 ### `read_document`
 
@@ -506,7 +506,7 @@ read_document(path, *, schema_profile='strict', allow_truncated=False)
 
 途中で切れた図面の、読めた分（`allow_truncated=True`、#130）：既定（`False`）では、上のとおり、途中で終わっている図面（`File truncated`）、個数の確かめで止まった図面（`Count exceeds the bytes left`）と、ezjwwが一覧を最後まで読めなかった図面（`Entity list truncated`など）を拒否する。`allow_truncated=True`を渡したときだけ、jwwkitの読取りがファイルの終わりで止まった図面について、jwwkitが最後まで読み切り、ezjwwの結果と照合して一致した記録（要素・ブロック定義。返すのはjwwkitの記録）だけを返す。途中で切れた記録（定義の中の要素を含む）は返さない。ezjwwの結果をそのままは返さない（末尾の近くで切れた図面で、最後の定義を、要素が欠けたまま診断なしで返すことがあるため）。このときの結果には、いつも`truncated`（真・偽・`None`）と`truncated_at`（切れていなければ`None`）を付ける。`truncated_at`は`reason`（`file_end`：ファイルの終わりで止まった、`count_check`：個数が残りの大きさを超えた。後者は切れていない図面のこともある）、`stopped_in`（`entities`・`block_defs`・`images`のどれで止まったか）、`offset`（止まったバイトの位置）、`file_bytes`、`entities`・`block_defs`（返した数）、`images`（読み切った同梱の画像の数。結果に画像は入らない）、`dropped_partial`（要素か定義の一覧の中で、始まった記録が途中で切れて、返さなかったか。画像で止まったときは偽）。`diagnostics`にも文を足す（`reason`が`file_end`なら`File truncated: …`、`count_check`なら`Count exceeds the bytes left: …`で始まる。見分けには`truncated`と`truncated_at`を使う）。ezjwwの診断（切断の診断を含む）は、そのまま残す（返さなかった記録を指すものもある）。見分けは#127と同じく「jwwkitが残りのバイトより長く読もうとした」ことなので、ファイルは切れていなくても長さの欄が壊れた図面も、`truncated`が真で頭の部分が返る。`entity_counts`・`block_def_names`・`validation`・`metadata_settings`は、返した記録から数え直す。参照する定義が読めていないブロックの参照は返し、`validation`の`has_unresolved`と`unresolved_def_numbers`で示す。`allow_truncated=True`でも、ヘッダーの中で切れた図面（`File truncated in the header`）、ezjww自身が読めない図面、クラスの版の理由、strict以外の読み方、ezjwwが返した記録の数が合わない図面（要素の一覧の数がjwwkitの読み切った数と違う、定義の一覧で止まったときに定義がjwwkitより少ないか2つ以上多い・それ以外のときに定義の数が違う、止まった一覧より後の一覧を返した）・照合が合わない図面は拒否する。jwwkitが個数の確かめ（要素の一覧・定義の中の要素の一覧の`Sequence count exceeds remaining record-tag capacity`、同梱の画像の枚数の`image count exceeds the remaining bytes`）で止まった図面も、個数の欄の直後で切れた図面と見分けられないので、同じく読み切って照合した分を返し`truncated`を真にする（数の書き方を知らずに止まった完全な図面も、頭の部分だけが返ることがある）。jwwkitがそれ以外の理由で止まった図面は、既定と同じ限定フォールバック（いつも診断）で、照合していないので`truncated`は`None`（分からない）。`truncated`が偽なのは、jwwkitが最後まで読み切った図面だけ。使う場面：元のファイルがもう無いときに、残った中身を取り出す。使ってはいけない場面：結果が図面の全部だと決めつける、編集や保存の元にする（`CadDocument.open`は今までどおり拒否する）。
 
-根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/reader/archive.py#L548)。
+根拠：[ソース](https://github.com/tetsuo-m/jwwkit/blob/main/src/jwwkit/reader/archive.py#L550)。
 
 ### `jwf_setting_catalog`
 
