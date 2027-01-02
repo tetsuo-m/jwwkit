@@ -166,21 +166,31 @@ def invalid_text_items(entities, block_defs):
 
 def unverified_point_items(entities, block_defs):
     """Points read with allow_unverified_point_styles (#174), in order: where, index, entity (as in
-    invalid_text_items), and the style value."""
+    invalid_text_items), part (None, or 'aux_points[k]' for the k-th auxiliary point of a dimension; #175)
+    and the style value."""
     items = []
+    def walk(record, where, index, entity):
+        if getattr(record, 'unverified_point_style', False):
+            items.append(dict(where=where, index=index, entity=entity, part=None,
+                              pen_style=record['base']['pen_style']))
+        if record.get('type') == 'DIMENSION':
+            for k, point in enumerate(record['aux_points']):
+                if getattr(point, 'unverified_point_style', False):
+                    items.append(dict(where=where, index=index, entity=entity, part=f'aux_points[{k}]',
+                                      pen_style=point['base']['pen_style']))
     for i, e in enumerate(entities):
-        if getattr(e, 'unverified_point_style', False):
-            items.append(dict(where='entities', index=i, entity=None, pen_style=e['base']['pen_style']))
+        walk(e, 'entities', i, None)
     for i, d in enumerate(block_defs):
         for j, e in enumerate(d['entities']):
-            if getattr(e, 'unverified_point_style', False):
-                items.append(dict(where='block_defs', index=i, entity=j, pen_style=e['base']['pen_style']))
+            walk(e, 'block_defs', i, j)
     return items
 
 
 def unverified_point_diagnostic(item):
     place = (f'element {item["index"]}' if item['where'] == 'entities' else
              f'block definition {item["index"]}, element {item["entity"]}')
+    if item.get('part'):
+        place += f', dimension {item["part"]}'
     return (f'Unverified point style (allow_unverified_point_styles): {place}, style {item["pen_style"]}; '
             'read as a point without the code fields, the meaning of this style is not verified')
 
@@ -480,16 +490,6 @@ def read_entity_sequences(c, version):
                 record.invalid_text = {**(record.invalid_text or {}), key: c.last_invalid}
         record.source_strings = original_strings
 
-    def dimension_points():
-        # Points inside a dimension: an unverified style stays rejected even with
-        # allow_unverified_point_styles (it is not reported or guarded there; #174, #175).
-        kept = getattr(c, 'unverified_points', None)
-        c.unverified_points = None
-        try:
-            return [payload('CDataTen') for _ in range(4)]
-        finally:
-            c.unverified_points = kept
-
     def payload(name):
         start = c.pos
         observed_old_classes = getattr(c, 'jws_observed_old_classes', {})
@@ -538,7 +538,7 @@ def read_entity_sequences(c, version):
                 mode, = c.unpack('<H')
                 r = dict(type='DIMENSION', base=b, line=line, text=text, sxf_mode=mode,
                          aux_lines=[payload('CDataSen') for _ in range(2)],
-                         aux_points=dimension_points())
+                         aux_points=[payload('CDataTen') for _ in range(4)])
         elif name == 'CDataSolid':
             values = c.unpack('<8d')
             if b['pen_style'] >= 101:

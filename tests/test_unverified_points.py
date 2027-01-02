@@ -71,7 +71,7 @@ class AllowTests(TempDirTestCase):
                 parsed = read_records_bytes(data, allow_unverified_point_styles=True)
                 index = point_indexes(parsed)[0]
                 self.assertEqual(parsed['unverified_points'], [dict(where='entities', index=index, entity=None,
-                                                                    pen_style=style)])
+                                                                    part=None, pen_style=style)])
                 path = self.write(f'p{style}.jww', data)
                 self.assertEqual(len(read_document(path, allow_unverified_point_styles=True)['unverified_points']), 1)
                 with self.assertRaises(ValueError):
@@ -82,7 +82,7 @@ class AllowTests(TempDirTestCase):
         index = point_indexes(parsed)[1]
         point = parsed['entities'][index]
         self.assertEqual((point['base']['pen_style'], point['code'], point['angle'], point['scale']), (31, 0, 0.0, 0.0))
-        self.assertEqual(parsed['unverified_points'], [dict(where='entities', index=index, entity=None, pen_style=31)])
+        self.assertEqual(parsed['unverified_points'], [dict(where='entities', index=index, entity=None, part=None, pen_style=31)])
         path = self.write('p31.jww', data)
         result = read_document(path, allow_unverified_point_styles=True)
         self.assertEqual(len(result['unverified_points']), 1)
@@ -135,23 +135,42 @@ class AllowTests(TempDirTestCase):
 
 
 class DimensionPointTests(TempDirTestCase):
-    def test_points_inside_dimensions_stay_refused_even_when_asked(self):
-        # #175: such a point inside a dimension is neither reported nor guarded, so it stays refused.
+    def test_points_inside_dimensions_are_reported_and_guarded(self):
+        # #175: a dimension's auxiliary point is reported too (one real drawing has such points), and guards the
+        # document like any other such point.
         for name in ('ac2_copy.jww', 'ac2_gun1_sou2.jww'):
             data = with_dimension_point_style((ARCHICAD / name).read_bytes(), 31)
             path = self.write(name, data)
-            for asked in (False, True):
-                with self.subTest(name=name, asked=asked):
-                    with self.assertRaises(RecordError) as caught:
-                        read_records_bytes(data, allow_unverified_point_styles=asked)
-                    self.assertIn('Unsupported point style', str(caught.exception))
-                    with self.assertRaises(RecordError) as caught:
-                        CadDocument.open(path, allow_unverified_point_styles=asked)
-                    self.assertIn('Unsupported point style', str(caught.exception))
-                    # read_document (strict): the limited reading, without unverified_points
-                    result = read_document(path, allow_unverified_point_styles=asked)
-                    self.assertNotIn('unverified_points', result)
-                    self.assertTrue(any('Unsupported point style' in d for d in result['diagnostics']))
+            with self.subTest(name=name, asked=False):
+                with self.assertRaises(RecordError) as caught:
+                    read_records_bytes(data)
+                self.assertIn('Unsupported point style', str(caught.exception))
+                with self.assertRaises(RecordError) as caught:
+                    CadDocument.open(path)
+                self.assertIn('Unsupported point style', str(caught.exception))
+                # read_document (strict): the limited reading, without unverified_points
+                result = read_document(path)
+                self.assertNotIn('unverified_points', result)
+                self.assertTrue(any('Unsupported point style' in d for d in result['diagnostics']))
+            with self.subTest(name=name, asked=True):
+                parsed = read_records_bytes(data, allow_unverified_point_styles=True)
+                index = next(i for i, e in enumerate(parsed['entities']) if e['type'] == 'DIMENSION')
+                self.assertEqual(parsed['entities'][index]['aux_points'][0]['base']['pen_style'], 31)
+                expected = [dict(where='entities', index=index, entity=None, part='aux_points[0]', pen_style=31)]
+                self.assertEqual(parsed['unverified_points'], expected)
+                result = read_document(path, allow_unverified_point_styles=True)
+                self.assertEqual(result['unverified_points'], expected)
+                self.assertIn(f'Unverified point style (allow_unverified_point_styles): element {index}, dimension '
+                              'aux_points[0], style 31; read as a point without the code fields, the meaning of '
+                              'this style is not verified', result['diagnostics'])
+                target = self.folder / f'copy_{name}'
+                with self.assertRaises(ValueError) as caught:
+                    CadDocument.open(path, allow_unverified_point_styles=True).save(target)
+                self.assertIn('allow_unverified_point_styles', str(caught.exception))
+                self.assertFalse(target.exists())
+                with self.assertRaises(ValueError):
+                    CadDocument.open(path, allow_unverified_point_styles=True).add_line((0, 0), (1, 0))
+
 
 class TextEndingInZeroTests(TempDirTestCase):
     def test_text_ending_in_0x96_0x00(self):
