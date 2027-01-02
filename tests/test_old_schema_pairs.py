@@ -1,5 +1,5 @@
 """Issue #41: old file versions with class schemas 0/1/230/310/65535 (observed in real drawings, #40),
-and (420, 420) (#170).
+and (420, 420) (#170, also with extended counts).
 
 Read-only, like the other old versions (#17). The body is read by the file version only. Only the
 observed values are accepted; other values, mixes, point styles 2/5, (420, 230) extended counts, the
@@ -86,7 +86,8 @@ class StillRejectedTests(TempDirTestCase):
 
     def test_mixes_of_added_values_are_rejected(self):
         # Each added value is accepted only when every declaration uses it.
-        for first, second in ((0, 230), (0, 1), (0, 310), (230, 310), (1, 310), (1, 230), (0, 420), (230, 420)):
+        for first, second in ((0, 230), (0, 1), (0, 310), (230, 310), (1, 310), (1, 230),
+                              (0, 420), (230, 420), (1, 420), (310, 420), (420, 700)):
             for a, b in ((first, second), (second, first)):
                 with self.subTest(declarations=(a, b)):
                     data = patch_schemas(patch_schemas(fixture(420).read_bytes(), a), b, index=0)
