@@ -4,6 +4,7 @@ By default such a drawing is refused as before. When asked, each byte sequence t
 U+FFFD (as ezjww gives), every replacement is reported with where it is and its original bytes, ezjww must give the
 same text, and the document cannot be edited or saved, even unedited.
 """
+import copy
 import unittest
 from unittest import mock
 
@@ -36,6 +37,34 @@ def invalid_drawing():
     at = raw.find(MARK)
     raw[at + 1] = 0x86
     return bytes(raw)
+
+
+def every_place_drawing():
+    """Invalid bytes in a text after a two-byte character (twice), a dimension's text, a definition's name, and a
+    text inside the definition. Each 'X?' marker's first byte becomes 0x86."""
+    data = fixture(420).read_bytes()
+    parsed = read_records_bytes(data)
+    entities, definitions = parsed['entities'], parsed['block_defs']
+    texts = [e for e in entities if e['type'] == 'TEXT']
+    for entity in texts:
+        entity['content'] = 'QAQB'
+        entity.source_strings = None
+    texts[1]['content'] = '\u3042XCQXD'
+    dimension = next(e for e in entities if e['type'] == 'DIMENSION')
+    dimension['text']['content'] = 'XEQ'
+    dimension['text'].source_strings = None
+    definitions[0]['name'] = 'XFname'
+    definitions[0].source_strings = None
+    inner = copy.deepcopy(texts[2])
+    inner['content'] = 'XGQ'
+    inner.source_strings = None
+    definitions[0]['entities'].append(inner)
+    body = serialize_body(entities, definitions, 420, encoding='cp932', raw_trailer=parsed['raw_trailer'])
+    raw = bytearray(data[:parsed['header_end']] + body)
+    for marker in (b'XC', b'XD', b'XE', b'XF', b'XG'):
+        assert raw.count(marker) == 1
+        raw[raw.find(marker)] = 0x86
+    return bytes(raw), entities.index(texts[1]), entities.index(dimension), len(definitions[0]['entities']) - 1
 
 
 def first_text_index(parsed):
@@ -89,6 +118,30 @@ class AllowInvalidTextTests(TempDirTestCase):
             with self.assertRaises(RecordError) as caught:
                 read_document(path, allow_invalid_text=True)
         self.assertIn('Replaced text differs from ezjww', str(caught.exception))
+
+    def test_every_place_is_reported_and_matches_ezjww(self):
+        data, text, dimension, inner = every_place_drawing()
+        path = self.write('places.jww', data)
+        result = read_document(path, allow_invalid_text=True)
+        place = lambda i: (i['where'], i['index'], i['entity'], i['part'], i['field'], i['char_index'], i['bytes'])
+        self.assertEqual([place(i) for i in result['invalid_text']], [
+            ('entities', text, None, None, 'content', 1, '86'),
+            ('entities', text, None, None, 'content', 4, '86'),
+            ('entities', dimension, None, 'text', 'content', 0, '86'),
+            ('block_defs', 0, None, None, 'name', 0, '86'),
+            ('block_defs', 0, inner, None, 'content', 0, '86')])
+        self.assertEqual(result['entities'][text]['content'], '\u3042\ufffdCQ\ufffdD')
+        self.assertEqual(result['entities'][dimension]['text']['content'], '\ufffdEQ')
+        self.assertEqual(result['block_defs'][0]['name'], '\ufffdFname')
+        self.assertEqual(result['block_defs'][0]['entities'][inner]['content'], '\ufffdGQ')
+        self.assertEqual(sum(d.startswith('Invalid text replaced') for d in result['diagnostics']
+                             if isinstance(d, str)), 5)
+        self.assertIn(f'Invalid text replaced (allow_invalid_text): element {dimension} text content, character 0, '
+                      'bytes 86 -> U+FFFD', result['diagnostics'])
+        self.assertIn(f'Invalid text replaced (allow_invalid_text): block definition 0, element {inner} content, '
+                      'character 0, bytes 86 -> U+FFFD', result['diagnostics'])
+        with self.assertRaises(ValueError):
+            CadDocument.open(path, allow_invalid_text=True).save(self.folder / 'copy.jww')
 
     def test_open_reads_but_refuses_save_and_edit(self):
         path = self.write('bad.jww', invalid_drawing())

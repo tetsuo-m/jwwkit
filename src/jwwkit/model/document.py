@@ -110,9 +110,8 @@ class CadDocument:
 
     def _require_editable(self):
         if self._source_records and self._source_records.get('invalid_text'):
-            from jwwkit.writer.preserved import INVALID_TEXT_SAVE_REFUSED
-            raise ValueError(INVALID_TEXT_SAVE_REFUSED.replace('cannot be saved, even unedited',
-                                                               'cannot be edited or saved'))
+            from jwwkit.writer.preserved import INVALID_TEXT_EDIT_REFUSED
+            raise ValueError(INVALID_TEXT_EDIT_REFUSED)
         if self._source_records and self._source_records.get('schema_profile') == 'rebro_schema0':
             raise ValueError('rebro_schema0 is read-only; editing is not yet supported')
         if self._source_records and is_read_only_version(self._source_records['version']):

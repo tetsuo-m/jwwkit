@@ -550,6 +550,8 @@ def _readonly_bytes(document):
 
 INVALID_TEXT_SAVE_REFUSED = ('The drawing was opened with allow_invalid_text and some text was replaced with U+FFFD, '
                              'so it cannot be saved, even unedited (the text would differ from the original)')
+INVALID_TEXT_EDIT_REFUSED = ('The drawing was opened with allow_invalid_text and some text was replaced with U+FFFD, '
+                             'so it cannot be edited or saved (the text would differ from the original)')
 
 
 def save_document(document, path):
