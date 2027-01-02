@@ -203,8 +203,8 @@
     },
     {
       "path": "pyproject.toml",
-      "size": 1077,
-      "sha256": "e1ee18634d8d4665b52c8211efcdfa8c124acdd496b0db640e033ed9144f1d68"
+      "size": 1074,
+      "sha256": "318c3c744d2e75afdc3d426a383de409a7c34564bf448599506fe79a9e66c453"
     },
     {
       "path": "README.md",
@@ -2698,8 +2698,8 @@
     },
     {
       "path": "VERIFICATION.md",
-      "size": 249395,
-      "sha256": "d4271f148403d4f8c10d5eb348ddf74b5b0e4c0db2dbc1b324b32f9c83dbe0db"
+      "size": 249843,
+      "sha256": "83ea9414c1da40ee4b3ccc81cdc826e9c3d9ea8391aba5c4c23fb0601f13cae3"
     }
   ]
 }
