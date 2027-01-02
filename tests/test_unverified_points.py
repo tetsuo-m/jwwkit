@@ -9,12 +9,13 @@ import unittest
 from pathlib import Path
 
 from jwwkit import CadDocument
-from jwwkit.line_document import BlockDefinition, BlockReference, Line, Point
+from jwwkit.line_document import BlockDefinition, BlockReference, Dimension, Line, Point, Text
 from jwwkit.reader.archive import RecordError, read_document, read_records_bytes
 
 from test_invalid_text import MARK, cp932_drawing
 from test_rebro_schema0_point_solid import drawing, with_style
 from test_v600_schema700 import TempDirTestCase, fixture
+
 
 ARCHICAD = Path(__file__).resolve().parent / 'fixtures' / 'archicad_dimensions'
 
@@ -76,6 +77,7 @@ class AllowTests(TempDirTestCase):
                 self.assertEqual(len(read_document(path, allow_unverified_point_styles=True)['unverified_points']), 1)
                 with self.assertRaises(ValueError):
                     CadDocument.open(path, allow_unverified_point_styles=True).save(self.folder / f'c{style}.jww')
+
     def test_read_report_match_ezjww_and_refuse_save_and_edit(self):
         data = with_point_style(fixture(700).read_bytes(), 31, which=1)
         parsed = read_records_bytes(data, allow_unverified_point_styles=True)
@@ -168,8 +170,30 @@ class DimensionPointTests(TempDirTestCase):
                     CadDocument.open(path, allow_unverified_point_styles=True).save(target)
                 self.assertIn('allow_unverified_point_styles', str(caught.exception))
                 self.assertFalse(target.exists())
-                with self.assertRaises(ValueError):
+                with self.assertRaises(ValueError) as caught:
                     CadDocument.open(path, allow_unverified_point_styles=True).add_line((0, 0), (1, 0))
+                self.assertIn('cannot be edited or saved', str(caught.exception))
+
+    def test_points_of_a_dimension_inside_a_definition(self):
+        dimension = Dimension(Line((0, 20), (10, 20)), Text((4, 21), (6, 21), '10'))
+        definitions = [BlockDefinition(1, 'synthetic block', [Line((0, 0), (1, 1)), dimension]).record(True)]
+        raw = drawing([Line((0, 0), (1, 0)).record(), BlockReference((3, 3), 1).record()], definitions, zero=False)
+        data = with_dimension_point_style(raw, 31)
+        path = self.write('inner.jww', data)
+        with self.assertRaises(RecordError):
+            CadDocument.open(path)
+        result = read_document(path, allow_unverified_point_styles=True)
+        self.assertEqual(result['unverified_points'],
+                         [dict(where='block_defs', index=0, entity=1, part='aux_points[0]', pen_style=31)])
+        self.assertIn('Unverified point style (allow_unverified_point_styles): block definition 0, element 1, '
+                      'dimension aux_points[0], style 31; read as a point without the code fields, the meaning of '
+                      'this style is not verified', result['diagnostics'])
+        with self.assertRaises(ValueError) as caught:
+            CadDocument.open(path, allow_unverified_point_styles=True).save(self.folder / 'inner_copy.jww')
+        self.assertIn('allow_unverified_point_styles', str(caught.exception))
+        with self.assertRaises(ValueError) as caught:
+            CadDocument.open(path, allow_unverified_point_styles=True).add_line((0, 0), (1, 0))
+        self.assertIn('cannot be edited or saved', str(caught.exception))
 
 
 class TextEndingInZeroTests(TempDirTestCase):
