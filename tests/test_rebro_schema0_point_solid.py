@@ -184,6 +184,19 @@ class RebroSchema0PointSolidTests(unittest.TestCase):
             with self.subTest(case=name):
                 self.assert_rejected(drawing([Line((0, 0), (1, 0)).record(), record]), text)
 
+    def test_unobserved_forms_inside_definitions_are_rejected(self):
+        # #175: the same checks apply to the elements of a block definition.
+        cases = {
+            'temporary point': (Point((1, 1), is_temporary=True), 'Unobserved point form for rebro_schema0'),
+            'RGB solid': (Solid(((0, 0), (1, 0), (1, 1), (0, 1)), rgb=(255, 0, 0), color=10),
+                          'Unobserved solid form for rebro_schema0'),
+        }
+        for name, (inner, text) in cases.items():
+            with self.subTest(case=name):
+                definition = BlockDefinition(1, 'synthetic block', [Line((0, 0), (1, 1)), inner]).record(True)
+                self.assert_rejected(drawing([Line((0, 0), (1, 0)).record(), BlockReference((3, 3), 1).record()],
+                                             [definition]), text)
+
     def test_point_line_types_31_and_49_keep_the_current_rejection(self):
         for style in (31, 49):
             with self.subTest(style=style):

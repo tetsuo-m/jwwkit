@@ -268,7 +268,7 @@ def _decode_replacing(raw, c):
 
 
 def read_records(path, *, schema_profile='strict', allow_invalid_text=False, allow_unverified_point_styles=False):
-    """v600/v700と観測済みの古い版の本文を読む。strict既定、rebro_schema0はv600の3クラス・v700の5クラスの観測済みの形だけ。"""
+    """v600/v700と観測済みの古い版の本文を読む。strict既定、rebro_schema0はv600の7クラス・v700の8クラス（ブロック定義の中も）の観測済みの形だけ。"""
     return read_records_bytes(Path(path).read_bytes(), schema_profile=schema_profile,
                               allow_invalid_text=allow_invalid_text,
                               allow_unverified_point_styles=allow_unverified_point_styles)
@@ -480,6 +480,16 @@ def read_entity_sequences(c, version):
                 record.invalid_text = {**(record.invalid_text or {}), key: c.last_invalid}
         record.source_strings = original_strings
 
+    def dimension_points():
+        # Points inside a dimension: an unverified style stays rejected even with
+        # allow_unverified_point_styles (it is not reported or guarded there; #174, #175).
+        kept = getattr(c, 'unverified_points', None)
+        c.unverified_points = None
+        try:
+            return [payload('CDataTen') for _ in range(4)]
+        finally:
+            c.unverified_points = kept
+
     def payload(name):
         start = c.pos
         observed_old_classes = getattr(c, 'jws_observed_old_classes', {})
@@ -528,7 +538,7 @@ def read_entity_sequences(c, version):
                 mode, = c.unpack('<H')
                 r = dict(type='DIMENSION', base=b, line=line, text=text, sxf_mode=mode,
                          aux_lines=[payload('CDataSen') for _ in range(2)],
-                         aux_points=[payload('CDataTen') for _ in range(4)])
+                         aux_points=dimension_points())
         elif name == 'CDataSolid':
             values = c.unpack('<8d')
             if b['pen_style'] >= 101:

@@ -6,6 +6,7 @@ saved, even unedited. Other values stay refused. Also: text ending in 0x96 0x00 
 the 0x00 at the end of a text; jwwkit keeps it as in the file).
 """
 import unittest
+from pathlib import Path
 
 from jwwkit import CadDocument
 from jwwkit.line_document import BlockDefinition, BlockReference, Line, Point
@@ -15,6 +16,18 @@ from test_invalid_text import MARK, cp932_drawing
 from test_rebro_schema0_point_solid import drawing, with_style
 from test_v600_schema700 import TempDirTestCase, fixture
 
+ARCHICAD = Path(__file__).resolve().parent / 'fixtures' / 'archicad_dimensions'
+
+
+def with_dimension_point_style(data, style):
+    """The sample with the first auxiliary point inside a dimension changed to the line type."""
+    spans = read_records_bytes(data)['spans']
+    dimensions = [s for s in spans if s['class_name'] == 'CDataSunpou']
+    inner = [s for s in spans if s['class_name'] == 'CDataTen'
+             and any(d['base_offset'] < s['base_offset'] < d['end'] for d in dimensions)]
+    changed = bytearray(data)
+    changed[inner[0]['base_offset'] + 4] = style
+    return bytes(changed)
 
 def with_point_style(data, style, which=0):
     """The sample with its which-th point's line type byte changed (points of line type 1 have no code fields)."""
@@ -51,6 +64,18 @@ class DefaultRefusesTests(TempDirTestCase):
 
 
 class AllowTests(TempDirTestCase):
+    def test_line_types_2_and_5_are_read_when_asked(self):
+        for style in (2, 5):
+            with self.subTest(style=style):
+                data = with_point_style(fixture(700).read_bytes(), style)
+                parsed = read_records_bytes(data, allow_unverified_point_styles=True)
+                index = point_indexes(parsed)[0]
+                self.assertEqual(parsed['unverified_points'], [dict(where='entities', index=index, entity=None,
+                                                                    pen_style=style)])
+                path = self.write(f'p{style}.jww', data)
+                self.assertEqual(len(read_document(path, allow_unverified_point_styles=True)['unverified_points']), 1)
+                with self.assertRaises(ValueError):
+                    CadDocument.open(path, allow_unverified_point_styles=True).save(self.folder / f'c{style}.jww')
     def test_read_report_match_ezjww_and_refuse_save_and_edit(self):
         data = with_point_style(fixture(700).read_bytes(), 31, which=1)
         parsed = read_records_bytes(data, allow_unverified_point_styles=True)
@@ -108,6 +133,25 @@ class AllowTests(TempDirTestCase):
                 CadDocument.open(path, allow_unverified_point_styles=True).save(target)
                 self.assertEqual(target.read_bytes(), data)
 
+
+class DimensionPointTests(TempDirTestCase):
+    def test_points_inside_dimensions_stay_refused_even_when_asked(self):
+        # #175: such a point inside a dimension is neither reported nor guarded, so it stays refused.
+        for name in ('ac2_copy.jww', 'ac2_gun1_sou2.jww'):
+            data = with_dimension_point_style((ARCHICAD / name).read_bytes(), 31)
+            path = self.write(name, data)
+            for asked in (False, True):
+                with self.subTest(name=name, asked=asked):
+                    with self.assertRaises(RecordError) as caught:
+                        read_records_bytes(data, allow_unverified_point_styles=asked)
+                    self.assertIn('Unsupported point style', str(caught.exception))
+                    with self.assertRaises(RecordError) as caught:
+                        CadDocument.open(path, allow_unverified_point_styles=asked)
+                    self.assertIn('Unsupported point style', str(caught.exception))
+                    # read_document (strict): the limited reading, without unverified_points
+                    result = read_document(path, allow_unverified_point_styles=asked)
+                    self.assertNotIn('unverified_points', result)
+                    self.assertTrue(any('Unsupported point style' in d for d in result['diagnostics']))
 
 class TextEndingInZeroTests(TempDirTestCase):
     def test_text_ending_in_0x96_0x00(self):
