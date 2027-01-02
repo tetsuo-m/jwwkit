@@ -123,6 +123,36 @@ class RecordError(ValueError):
 class Record(dict):
     """公開辞書の値を変えず、無変更CStringの原バイトを内部保持する。"""
     source_strings = None
+    invalid_text = None     # allow_invalid_text (#170): {field: [{char_index, bytes}]} for replaced text
+
+
+def invalid_text_items(entities, block_defs):
+    """The replaced text of records read with allow_invalid_text (#170), one item per replaced sequence, in order:
+    where (entities or block_defs), index (in that list), entity (index inside the definition, or None),
+    part (None, or 'text' for a dimension's text), field, char_index, bytes (hex)."""
+    items = []
+    def add(record, where, index, entity, part):
+        for field, replaced in (getattr(record, 'invalid_text', None) or {}).items():
+            items.extend(dict(where=where, index=index, entity=entity, part=part, field=field, **r) for r in replaced)
+    def walk(record, where, index, entity):
+        add(record, where, index, entity, None)
+        if record.get('type') == 'DIMENSION':
+            add(record['text'], where, index, entity, 'text')
+    for i, e in enumerate(entities):
+        walk(e, 'entities', i, None)
+    for i, d in enumerate(block_defs):
+        add(d, 'block_defs', i, None, None)
+        for j, e in enumerate(d['entities']):
+            walk(e, 'block_defs', i, j)
+    return items
+
+
+def invalid_text_diagnostic(item):
+    place = (f'element {item["index"]}' if item['where'] == 'entities' else
+             f'block definition {item["index"]}' + ('' if item['entity'] is None else f', element {item["entity"]}'))
+    part = '' if item['part'] is None else f' {item["part"]}'
+    return (f'Invalid text replaced (allow_invalid_text): {place}{part} {item["field"]}, '
+            f'character {item["char_index"]}, bytes {item["bytes"]} -> U+FFFD')
 
 
 def _count_overrun(exc):
@@ -176,20 +206,44 @@ class Cursor:
         # ヘッダーは生バイトを保持するため、不完全な旧CP932名も可逆に表現する。
         # 要素本文では復号エラーを引き続き拒否する。
         errors = 'surrogateescape' if preserve_header_bytes and not unicode else 'strict'
-        return raw.decode(encoding, errors=errors)
+        if unicode or preserve_header_bytes or getattr(self, 'invalid_text', None) is None:
+            return raw.decode(encoding, errors=errors)
+        return _decode_replacing(raw, self)
 
 
-def read_records(path, *, schema_profile='strict'):
+def _decode_replacing(raw, c):
+    """Element text with allow_invalid_text (#170): each byte sequence that is not CP932 becomes U+FFFD, the same
+    as ezjww gives. What was replaced (character index, original bytes) is left in c.last_invalid for the caller;
+    the original bytes stay in the record's source_strings, so an unedited body still re-serialises losslessly."""
+    parts, replaced, pos = [], [], 0
+    while True:
+        try:
+            parts.append(raw[pos:].decode('cp932'))
+            break
+        except UnicodeDecodeError as exc:
+            parts.append(raw[pos:pos + exc.start].decode('cp932'))
+            replaced.append(dict(char_index=sum(map(len, parts)), bytes=raw[pos + exc.start:pos + exc.end].hex()))
+            parts.append('\ufffd')
+            pos += exc.end
+    c.last_invalid = replaced
+    return ''.join(parts)
+
+
+def read_records(path, *, schema_profile='strict', allow_invalid_text=False):
     """v600/v700と観測済みの古い版の本文を読む。strict既定、rebro_schema0はv600の3クラス・v700の5クラスの観測済みの形だけ。"""
-    return read_records_bytes(Path(path).read_bytes(), schema_profile=schema_profile)
+    return read_records_bytes(Path(path).read_bytes(), schema_profile=schema_profile,
+                              allow_invalid_text=allow_invalid_text)
 
 
-def read_records_bytes(data, *, schema_profile='strict'):
-    """原バイト列の本文を読む。strict既定、限定schema0は明示指定し、位置付きで拒否する。"""
-    return _read_records_bytes(data, schema_profile)
+def read_records_bytes(data, *, schema_profile='strict', allow_invalid_text=False):
+    """原バイト列の本文を読む。strict既定、限定schema0は明示指定し、位置付きで拒否する。
+
+    allow_invalid_text=True のときだけ、要素の文字の CP932 で読めないバイトの並びを U+FFFD にし、
+    置き換えた所を結果の invalid_text に返す（置き換えがなければ、結果は既定と同じ。#170）。"""
+    return _read_records_bytes(data, schema_profile, allow_invalid_text=allow_invalid_text)
 
 
-def _read_records_bytes(data, schema_profile, progress=None):
+def _read_records_bytes(data, schema_profile, progress=None, *, allow_invalid_text=False):
     """read_records_bytes; with a progress dict (read_document(allow_truncated=True), #130), what was read
     completely before the file ended is left in it (see _read_progress)."""
     if schema_profile not in ('strict', 'rebro_schema0'):
@@ -198,8 +252,15 @@ def _read_records_bytes(data, schema_profile, progress=None):
     c.schema_profile = schema_profile
     c.class_declarations = []
     c.partial = progress
+    if type(allow_invalid_text) is not bool:
+        raise TypeError('allow_invalid_text must be bool')
+    c.invalid_text = [] if allow_invalid_text else None
     try:
-        return _read_records(c)
+        result = _read_records(c)
+        items = invalid_text_items(result['entities'], result['block_defs'])
+        if items:
+            result['invalid_text'] = items
+        return result
     except (ValueError, UnicodeError, struct.error) as exc:
         if progress is not None and (_file_ended(exc) or _marked(exc, 'count_overrun')):
             progress.update(offset=c.pos, file_bytes=len(data))
@@ -353,9 +414,12 @@ def read_entity_sequences(c, version):
         original_strings = {}
         for key in keys:
             start = c.pos
+            c.last_invalid = None
             value = c.string()
             record[key] = value
             original_strings[key] = (value, c.data[start:c.pos])
+            if c.last_invalid:
+                record.invalid_text = {**(record.invalid_text or {}), key: c.last_invalid}
         record.source_strings = original_strings
 
     def payload(name):
@@ -547,7 +611,7 @@ def _marked(exc, mark):
     return False
 
 
-def read_document(path, *, schema_profile='strict', allow_truncated=False):
+def read_document(path, *, schema_profile='strict', allow_truncated=False, allow_invalid_text=False):
     """既知本文を標準Readerと照合して文字・寸法属性を補う。未照合文字は診断を残し安全な編集保存を保証しない。
 
     jwwkit が読めない図面（strict で、クラスの版でない理由）は、ezjww の結果を照合せずに返す（限定の読取り）。
@@ -555,12 +619,18 @@ def read_document(path, *, schema_profile='strict', allow_truncated=False):
     jwwkit が知らない個数の書き方）は、返さずに拒否する（#127・#132）。
     allow_truncated=True のときだけ、途中で終わっている図面の、jwwkit が読み切り ezjww と一致した分を返す（#130）。
     そのときの結果には、いつも truncated と truncated_at を付ける。truncated は、切れて読み切った分を返したら True、
-    最後まで読み切ったら False、照合していない限定の読取りなら None（分からない）。"""
+    最後まで読み切ったら False、照合していない限定の読取りなら None（分からない）。
+    allow_invalid_text=True のときだけ、要素の文字の CP932 で読めないバイトの並びを U+FFFD にして読み、
+    置き換えた所を invalid_text と診断に出す（#170。ezjww の文字と同じであることを確かめる）。"""
+    if type(allow_invalid_text) is not bool:
+        raise TypeError('allow_invalid_text must be bool')
     native = read_native_document(path)
     progress = {} if allow_truncated else None
     try:
-        raw = (read_records(path, schema_profile=schema_profile) if progress is None
-               else _read_records_bytes(Path(path).read_bytes(), schema_profile, progress))
+        extra = dict(allow_invalid_text=True) if allow_invalid_text else {}   # the default call is as before
+        raw = (read_records(path, schema_profile=schema_profile, **extra)
+               if progress is None else _read_records_bytes(Path(path).read_bytes(), schema_profile, progress,
+                                                            allow_invalid_text=allow_invalid_text))
     except (RecordError, UnicodeError, struct.error) as exc:
         if schema_profile != 'strict' or 'Unsupported class schema' in str(exc):
             raise
@@ -700,6 +770,20 @@ def _cross_check(native, raw):
                           'the drawing cannot be cross-checked')
     check(raw['block_defs'], native['block_defs'])
     del check  # check calls itself: drop the closure cycle (#29)
+    # Text replaced with allow_invalid_text (#170): ezjww must give the same text (with U+FFFD in the same places).
+    # The check above skips text contents, so the replaced fields are compared here.
+    items = invalid_text_items(raw['entities'], raw['block_defs'])
+    for item in items:
+        mine, theirs = raw[item['where']][item['index']], native[item['where']][item['index']]
+        if item['entity'] is not None:
+            mine, theirs = mine['entities'][item['entity']], theirs['entities'][item['entity']]
+        if item['part'] is not None:
+            mine, theirs = mine[item['part']], theirs[item['part']]
+        if mine[item['field']] != theirs.get(item['field']):
+            raise RecordError(f'Replaced text differs from ezjww ({invalid_text_diagnostic(item)})')
     native['entities'] = raw['entities']
     native['block_defs'] = raw['block_defs']
+    if items:
+        native['invalid_text'] = items
+        native['diagnostics'].extend(invalid_text_diagnostic(item) for item in items)
     return native
