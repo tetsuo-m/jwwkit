@@ -43,6 +43,8 @@ IMAGE_LIST_TRUNCATED = 'IMAGE_LIST_TRUNCATED'
 # Old file versions (#17) are read-only. Accepted only in the observed pairs:
 # schema == version for 230/300/351 (real drawings, #8), and schema 700 for
 # 230/300/351/420 (Jw_cad 10.03.6 saving in the old formats; 420 from one sample only).
+# (420, 420) (#170): real drawings only, where jwwkit and ezjww agreed and the body re-serialised
+# losslessly (163 drawings, one with extended counts); read-only like the other old versions.
 # (420, 0/1/230/310), (300, 1), (351, 1), (230, 65535) (#41): real drawings only (#40), where
 # jwwkit and ezjww agreed and the body re-serialised losslessly. Jw_cad 10.03.6 re-saves differed
 # only by its own re-save changes, most of them also seen in controls (VERIFICATION.md 5 and 6).
@@ -52,11 +54,11 @@ OBSERVED_CLASS_SCHEMA_PAIRS = frozenset({
     (420, 0), (420, 1), (420, 230), (420, 310), (300, 1), (351, 1), (230, 65535),
 })
 JWW_VERSIONS = (230, 300, 351, 420, 600, 700)
-SAME_CLASS_SCHEMA_VERSIONS = frozenset({230, 300, 351, 600, 700})
+SAME_CLASS_SCHEMA_VERSIONS = frozenset({230, 300, 351, 420, 600, 700})
 # Canonical extended counts (65535 marker + DWORD >= 65535) in old versions were
-# observed only in (230, 700) and (420, 0) drawings (#41). Large (420, 230) drawings stay
+# observed only in (230, 700) and (420, 0) drawings (#41), and in one (420, 420) drawing (#170). Large (420, 230) drawings stay
 # rejected: they also write class references in a form jwwkit cannot write back (#40).
-OLD_EXTENDED_COUNT_PAIRS = frozenset({(230, 700), (420, 0)})
+OLD_EXTENDED_COUNT_PAIRS = frozenset({(230, 700), (420, 0), (420, 420)})
 # Old JWS versions have their own observed class lists; only the JWS reader applies them.
 JWS_OBSERVED_OLD_CLASSES = {
     230: frozenset({'CDataSen', 'CDataEnko', 'CDataMoji'}),

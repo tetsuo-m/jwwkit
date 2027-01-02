@@ -1,4 +1,5 @@
-"""Issue #41: old file versions with class schemas 0/1/230/310/65535 (observed in real drawings, #40).
+"""Issue #41: old file versions with class schemas 0/1/230/310/65535 (observed in real drawings, #40),
+and (420, 420) (#170, also with extended counts).
 
 Read-only, like the other old versions (#17). The body is read by the file version only. Only the
 observed values are accepted; other values, mixes, point styles 2/5, (420, 230) extended counts, the
@@ -16,8 +17,8 @@ from jwwkit.writer.preserved import capture_source, serialize_body
 from test_old_versions import PUBLIC_TYPES, patch_schemas
 from test_v600_schema700 import EDIT_OPERATIONS, TempDirTestCase, fixture
 
-ADDED = ((420, 0), (420, 1), (420, 230), (420, 310), (300, 1), (351, 1), (230, 65535))
-NOT_ADDED = ((420, 420), (420, 2), (420, 699), (300, 0), (300, 230), (351, 0), (351, 230),
+ADDED = ((420, 420), (420, 0), (420, 1), (420, 230), (420, 310), (300, 1), (351, 1), (230, 65535))
+NOT_ADDED = ((420, 2), (420, 699), (300, 0), (300, 230), (351, 0), (351, 230),
              (230, 0), (230, 1), (420, 65535))
 
 
@@ -85,7 +86,8 @@ class StillRejectedTests(TempDirTestCase):
 
     def test_mixes_of_added_values_are_rejected(self):
         # Each added value is accepted only when every declaration uses it.
-        for first, second in ((0, 230), (0, 1), (0, 310), (230, 310), (1, 310), (1, 230)):
+        for first, second in ((0, 230), (0, 1), (0, 310), (230, 310), (1, 310), (1, 230),
+                              (0, 420), (230, 420), (1, 420), (310, 420), (420, 700)):
             for a, b in ((first, second), (second, first)):
                 with self.subTest(declarations=(a, b)):
                     data = patch_schemas(patch_schemas(fixture(420).read_bytes(), a), b, index=0)
@@ -105,11 +107,11 @@ class StillRejectedTests(TempDirTestCase):
                         read_records_bytes(bytes(changed))
                     self.assertIn('Unsupported point style', str(caught.exception))
 
-    def test_extended_counts_only_for_420_0(self):
+    def test_extended_counts_only_for_420_0_and_420(self):
         data = fixture(420).read_bytes()
         end = read_records_bytes(data)['header_end']
         records = lines(65535)
-        for schema, accepted in ((0, True), (230, False), (1, False), (310, False)):
+        for schema, accepted in ((0, True), (420, True), (230, False), (1, False), (310, False)):
             with self.subTest(schema=schema):
                 body = serialize_body(records, [], 420, encoding='utf-16le', old_extended_counts=True,
                                       class_schema=schema)
@@ -118,9 +120,9 @@ class StillRejectedTests(TempDirTestCase):
                 path = self.write(f'extended{schema}.jww', raw)
                 if accepted:
                     source, parsed = capture_source(path)
-                    self.assertEqual((len(parsed['entities']), parsed['class_schema']), (65535, 0))
+                    self.assertEqual((len(parsed['entities']), parsed['class_schema']), (65535, schema))
                     document = CadDocument.open(path)
-                    target = self.folder / 'extended0_copy.jww'
+                    target = self.folder / f'extended{schema}_copy.jww'
                     document.save(target)
                     self.assertEqual(target.read_bytes(), raw)
                 else:
